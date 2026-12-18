@@ -28,24 +28,26 @@ func (s State) Active() bool { return s == StateQueued || s.OnWorker() }
 func (s State) OnWorker() bool { return s == StateAssigned || s == StateRunning }
 
 type Run struct {
-	ID            int64      `json:"id"`
-	TaskID        int64      `json:"task_id"`
-	Persona       string     `json:"persona"`
-	State         State      `json:"state"`
-	WorkerID      string     `json:"worker_id"`
-	Agent         string     `json:"agent"`
-	Model         string     `json:"model"`
-	Effort        string     `json:"effort"`
-	Env           string     `json:"env"`
-	Token         string     `json:"-"`
-	ReadCursor    int64      `json:"read_cursor"`
-	Summary       string     `json:"summary"`
-	Error         string     `json:"error"`
-	AttachCommand string     `json:"attach_command"`
-	CreatedAt     time.Time  `json:"created_at"`
-	AssignedAt    *time.Time `json:"assigned_at"`
-	StartedAt     *time.Time `json:"started_at"`
-	FinishedAt    *time.Time `json:"finished_at"`
+	ID            int64  `json:"id"`
+	TaskID        int64  `json:"task_id"`
+	Persona       string `json:"persona"`
+	State         State  `json:"state"`
+	WorkerID      string `json:"worker_id"`
+	Agent         string `json:"agent"`
+	Model         string `json:"model"`
+	Effort        string `json:"effort"`
+	Env           string `json:"env"`
+	Token         string `json:"-"`
+	ReadCursor    int64  `json:"read_cursor"`
+	Summary       string `json:"summary"`
+	Error         string `json:"error"`
+	AttachCommand string `json:"attach_command"`
+	// Usage is what the run used so far, as its agent reports it.
+	Usage      protocol.Usage `json:"usage"`
+	CreatedAt  time.Time      `json:"created_at"`
+	AssignedAt *time.Time     `json:"assigned_at"`
+	StartedAt  *time.Time     `json:"started_at"`
+	FinishedAt *time.Time     `json:"finished_at"`
 }
 
 type LogLine struct {
@@ -67,6 +69,7 @@ type Store interface {
 	// ActiveRuns lists runs that are queued or on a worker.
 	ActiveRuns(ctx context.Context) ([]Run, error)
 	AppendLogs(ctx context.Context, runID int64, lines []string) error
+	SetRunUsage(ctx context.Context, runID int64, u protocol.Usage) error
 	ListLogs(ctx context.Context, runID, afterID int64, limit int) ([]LogLine, error)
 }
 

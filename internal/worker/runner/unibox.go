@@ -1,34 +1,41 @@
 package runner
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
+	"github.com/bitbyone/uniflow/internal/worker/acp"
 )
 
-// Unibox runs an agent as `unibox run --spec` in a session of Rex's
-// server, which keeps it whether or not anyone looks, and in which a
-// person can open it (see ADR 0009).
+// Unibox runs an agent as `unibox run --spec … --acp`, and drives it over
+// the Agent Client Protocol: the run's prompt, then each notification, as
+// turns of one session (see ADR 0012).
 type Unibox struct {
 	Bin string // unibox binary
-	Rex string // rex binary
 	Dir string // where specs go
-	// Poll is how often the screen is read for the run's log.
-	Poll time.Duration
+	// MCPURL is where agents in a sandbox reach the worker's tools.
+	MCPURL string
+	// Version is the worker's, told to the agent.
+	Version string
 }
 
 func (u *Unibox) Name() string { return "unibox" }
 
-// UniboxSpec is the unibox.run/v1 spec of a run.
+// UniboxSpec is the unibox.run/v1 spec of a run. Its prompt is empty: over
+// ACP the worker sends it as the first turn, and picks the model.
 func UniboxSpec(spec protocol.RunSpec) map[string]any {
 	nullable := func(s string) any {
 		if s == "" {
@@ -45,19 +52,20 @@ func UniboxSpec(spec protocol.RunSpec) map[string]any {
 	}
 	return map[string]any{
 		"kind": "unibox.run/v1", "name": TaskName(spec), "env": spec.Env, "sandbox": nil,
-		"agent": nullable(spec.Agent), "model": nullable(spec.Model), "effort": nullable(spec.Effort),
+		"agent": nullable(spec.Agent), "model": nil, "effort": nil,
 		// Removed by uniflow when the task ends, not when a session does,
 		// so that an interrupted one can be resumed.
 		"resume": false, "rm": false,
-		"prompt": spec.Prompt, "repos": repos,
+		"prompt": "", "repos": repos,
 	}
 }
 
 // TaskName is the unibox task of a run.
 func TaskName(spec protocol.RunSpec) string { return fmt.Sprintf("uf-%d-%d", spec.TaskID, spec.RunID) }
 
-// SessionName is the Rex session of a run.
-func SessionName(runID int64) string { return fmt.Sprintf("uniflow-%d", runID) }
+// TaskDir is the task's directory in its sandbox, where the session
+// works.
+func TaskDir(spec protocol.RunSpec) string { return "/work/" + TaskName(spec) }
 
 func (u *Unibox) Start(ctx context.Context, spec protocol.RunSpec) (Session, error) {
 	if err := os.MkdirAll(u.Dir, 0o700); err != nil {
@@ -71,137 +79,324 @@ func (u *Unibox) Start(ctx context.Context, spec protocol.RunSpec) (Session, err
 	if err := os.WriteFile(specFile, b, 0o600); err != nil {
 		return nil, err
 	}
-	name := SessionName(spec.RunID)
-	out, err := u.rex(ctx, "new", name, "--json", "--shell=none", "--", u.Bin, "run", "--spec", specFile)
+	cmd := exec.Command(u.Bin, "run", "--spec", specFile, "--acp")
+	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
 	}
-	var made struct {
-		Session string `json:"session_id"`
-		Windows []struct {
-			Blocks []string `json:"block_ids"`
-		} `json:"initial_windows"`
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
 	}
-	if err := json.Unmarshal([]byte(out), &made); err != nil || made.Session == "" || len(made.Windows) == 0 || len(made.Windows[0].Blocks) == 0 {
-		return nil, fmt.Errorf("rex said nothing of the session it made: %s", strings.TrimSpace(out))
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return nil, err
 	}
-	s := &rexSession{u: u, name: name, id: made.Session, block: made.Windows[0].Blocks[0], task: TaskName(spec),
-		done: make(chan struct{}), logs: make(chan string, 256), stopped: make(chan struct{})}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("start unibox: %w", err)
+	}
+	s := &acpSession{u: u, spec: spec, cmd: cmd,
+		done: make(chan struct{}), logs: make(chan string, 256), usage: make(chan protocol.Usage, 1),
+		turns: make(chan string, 64), stopped: make(chan struct{})}
+	s.conn = acp.Connect(stdout, stdin, s)
+	s.turns <- spec.Prompt
+	go s.lines(stderr)
 	go s.wait()
-	go s.capture()
+	go s.drive(context.WithoutCancel(ctx))
 	return s, nil
 }
 
-type rexSession struct {
-	u                     *Unibox
-	name, id, block, task string
-	done                  chan struct{}
-	err                   error
-	logs                  chan string
-	stopped               chan struct{}
-	stopOnce              sync.Once
+type acpSession struct {
+	u    *Unibox
+	spec protocol.RunSpec
+	cmd  *exec.Cmd
+	conn *acp.Conn
+
+	done     chan struct{}
+	err      error
+	logs     chan string
+	usage    chan protocol.Usage
+	turns    chan string
+	stopped  chan struct{}
+	stopOnce sync.Once
+
+	mu      sync.Mutex
+	session string
+	inTurn  chan struct{} // closed when the turn on ends; nil between turns
+	text    strings.Builder // the agent's message, until a line ends
+	total   protocol.Usage
 }
 
-// AttachCommand opens the session in Rex on the worker's machine; a Rex
-// that reaches the machine as a remote host opens it with -S.
-func (s *rexSession) AttachCommand() string { return s.u.Rex + " focus -s " + s.name }
+// AttachCommand says how a person picks the conversation up at a
+// terminal, once the run is over.
+func (s *acpSession) AttachCommand() string { return s.u.Bin + " resume " + TaskName(s.spec) }
 
-func (s *rexSession) Done() <-chan struct{} { return s.done }
-func (s *rexSession) Err() error            { return s.err }
-func (s *rexSession) Logs() <-chan string   { return s.logs }
+func (s *acpSession) Done() <-chan struct{}        { return s.done }
+func (s *acpSession) Err() error                   { return s.err }
+func (s *acpSession) Logs() <-chan string          { return s.logs }
+func (s *acpSession) Usage() <-chan protocol.Usage { return s.usage }
 
-// Notify types one line into the agent's terminal, as a person would.
-func (s *rexSession) Notify(ctx context.Context, text string) error {
-	_, err := s.u.rex(ctx, "send", "--submit", "-s", s.id, "-b", s.block, "--", text)
-	return err
+// Notify gives the agent text as its next turn, once the turn it is on
+// ends.
+func (s *acpSession) Notify(_ context.Context, text string) error {
+	select {
+	case <-s.done:
+		return errors.New("the session is over")
+	case s.turns <- text:
+		return nil
+	default:
+		return errors.New("too many turns waiting")
+	}
 }
 
-func (s *rexSession) Stop(ctx context.Context) error {
+// EndTurn waits for the turn the agent is on, as after it calls finish:
+// its usage comes as the turn ends.
+func (s *acpSession) EndTurn(ctx context.Context) {
+	s.mu.Lock()
+	ended := s.inTurn
+	s.mu.Unlock()
+	if ended == nil {
+		return
+	}
+	select {
+	case <-ended:
+	case <-s.done:
+	case <-ctx.Done():
+	}
+}
+
+func (s *acpSession) Stop(ctx context.Context) error {
 	var err error
 	s.stopOnce.Do(func() {
 		close(s.stopped)
-		_, _ = s.u.rex(ctx, "api", "call", "-s", s.id, "session.destroy")
+		s.mu.Lock()
+		id := s.session
+		s.mu.Unlock()
+		if id != "" {
+			_ = s.conn.Notify("session/cancel", acp.CancelNotification{SessionID: id})
+		}
+		// unibox passes the signal on to the agent in the sandbox.
+		_ = s.cmd.Process.Signal(syscall.SIGTERM)
+		select {
+		case <-s.done:
+		case <-time.After(10 * time.Second):
+			_ = s.cmd.Process.Kill()
+			<-s.done
+		}
 		// Refused while the task holds work the forge lacks; it stays then.
-		out, rmErr := exec.CommandContext(ctx, s.u.Bin, "--yes", "task", "rm", s.task).CombinedOutput()
+		out, rmErr := exec.CommandContext(ctx, s.u.Bin, "--yes", "task", "rm", TaskName(s.spec)).CombinedOutput()
 		if rmErr != nil {
-			err = fmt.Errorf("unibox task rm %s: %w: %s", s.task, rmErr, strings.TrimSpace(string(out)))
+			err = fmt.Errorf("unibox task rm %s: %w: %s", TaskName(s.spec), rmErr, strings.TrimSpace(string(out)))
 		}
 	})
 	return err
 }
 
-// wait ends the session when unibox exits in it.
-func (s *rexSession) wait() {
-	defer close(s.done)
-	_, err := s.u.rex(context.Background(), "wait", "-s", s.id, s.block)
+func (s *acpSession) wait() {
+	err := s.cmd.Wait()
 	select {
 	case <-s.stopped:
 	default:
 		if err != nil {
-			s.err = fmt.Errorf("the session ended: %w", err)
+			s.err = fmt.Errorf("unibox: %w", err)
 		} else {
-			s.err = errors.New("the session ended")
+			s.err = errors.New("the agent ended")
 		}
+	}
+	close(s.done)
+}
+
+// lines logs what unibox and the agent say on the side: the task being
+// prepared, and what went wrong.
+func (s *acpSession) lines(r io.Reader) {
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		s.log("[unibox] " + sc.Text())
 	}
 }
 
-// capture reads the terminal every Poll and logs the lines that are new
-// on it. An agent's TUI redraws its screen, so a log line is a line that
-// was not there the last time.
-func (s *rexSession) capture() {
-	t := time.NewTicker(s.u.Poll)
-	defer t.Stop()
-	seen := map[string]int{}
+// drive opens the session once unibox has the task ready, then sends the
+// turns one after another.
+func (s *acpSession) drive(ctx context.Context) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		select {
+		case <-s.done:
+		case <-s.stopped:
+		}
+		cancel()
+	}()
+	id, err := s.open(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.log("[acp] " + err.Error())
+			_ = s.cmd.Process.Signal(syscall.SIGTERM)
+		}
+		return
+	}
 	for {
 		select {
-		case <-s.stopped:
+		case <-ctx.Done():
 			return
-		case <-s.done:
-			return
-		case <-t.C:
+		case text := <-s.turns:
+			ended := make(chan struct{})
+			s.mu.Lock()
+			s.inTurn = ended
+			s.mu.Unlock()
+			var r acp.PromptResponse
+			err := s.conn.Call(ctx, "session/prompt", acp.PromptRequest{SessionID: id, Prompt: acp.Text(text)}, &r)
+			s.flush()
+			s.mu.Lock()
+			s.inTurn = nil
+			s.mu.Unlock()
+			close(ended)
+			if err != nil {
+				if ctx.Err() == nil {
+					s.log("[acp] " + err.Error())
+				}
+				continue
+			}
+			s.turnEnded(r)
 		}
-		out, err := s.u.rex(context.Background(), "capture", "-s", s.id, "-b", s.block, "--trim")
-		if err != nil {
-			continue
+	}
+}
+
+func (s *acpSession) open(ctx context.Context) (string, error) {
+	var init acp.InitializeResponse
+	if err := s.conn.Call(ctx, "initialize", acp.InitializeRequest{ProtocolVersion: acp.ProtocolVersion,
+		ClientInfo: &acp.Implementation{Name: "uniworker", Version: s.u.Version}}, &init); err != nil {
+		return "", err
+	}
+	var ns acp.NewSessionResponse
+	if err := s.conn.Call(ctx, "session/new", acp.NewSessionRequest{Cwd: TaskDir(s.spec), MCPServers: []acp.MCPServer{
+		{Type: "http", Name: "uniflow", URL: s.u.MCPURL, Headers: []acp.HTTPHeader{}},
+	}}, &ns); err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	s.session = ns.SessionID
+	s.mu.Unlock()
+	for _, set := range Settings(ns.ConfigOptions, s.spec.Model, s.spec.Effort) {
+		if err := s.conn.Call(ctx, "session/set_config_option", acp.SetConfigOptionRequest{SessionID: ns.SessionID, ConfigID: set[0], Value: set[1]}, nil); err != nil {
+			s.log(fmt.Sprintf("[acp] %s %s: %v", set[0], set[1], err))
 		}
-		for _, l := range NewLines(seen, out) {
-			select {
-			case s.logs <- l:
-			default:
+	}
+	return ns.SessionID, nil
+}
+
+// Settings are the config options to change for a run: the mode that
+// asks nothing, as the sandbox is the boundary, and the model and effort
+// asked for, where the agent offers them.
+func Settings(options []acp.ConfigOption, model, effort string) [][2]string {
+	var out [][2]string
+	for _, o := range options {
+		values := o.Values()
+		pick := func(want ...string) {
+			for _, w := range want {
+				if w != "" && slices.Contains(values, w) {
+					if w != o.CurrentValue {
+						out = append(out, [2]string{o.ID, w})
+					}
+					return
+				}
 			}
 		}
+		switch o.ID {
+		case "mode":
+			pick("bypassPermissions", "agent-full-access", "https://agentclientprotocol.com/protocol/session-modes#autopilot")
+		case "allow_all":
+			pick("on")
+		case "model":
+			pick(model)
+		case "effort", "reasoning_effort":
+			pick(effort)
+		}
+	}
+	return out
+}
+
+// Update takes what the agent says as it works.
+func (s *acpSession) Update(n acp.SessionNotification) {
+	u := n.Update
+	switch u.Kind {
+	case acp.UpdateAgentMessage:
+		if u.Content == nil || u.Content.Type != "text" {
+			return
+		}
+		s.mu.Lock()
+		s.text.WriteString(u.Content.Text)
+		text := s.text.String()
+		i := strings.LastIndexByte(text, '\n')
+		if i >= 0 {
+			s.text.Reset()
+			s.text.WriteString(text[i+1:])
+		}
+		s.mu.Unlock()
+		if i >= 0 {
+			for _, l := range strings.Split(text[:i], "\n") {
+				s.log(l)
+			}
+		}
+	case acp.UpdateToolCall:
+		s.flush()
+		s.log("[tool] " + u.Title)
+	case acp.UpdateUsage:
+		s.mu.Lock()
+		s.total.ContextUsed, s.total.ContextSize = u.Used, u.Size
+		if u.Cost != nil {
+			s.total.Cost, s.total.Currency = u.Cost.Amount, u.Cost.Currency
+		}
+		total := s.total
+		s.mu.Unlock()
+		s.report(total)
 	}
 }
 
-// NewLines are the lines of screen that seen did not have, each as often
-// as it is there more than before; seen then holds screen's lines.
-func NewLines(seen map[string]int, screen string) []string {
-	now := map[string]int{}
-	var fresh []string
-	for _, l := range strings.Split(screen, "\n") {
-		l = strings.TrimRight(l, " \r")
-		if strings.TrimSpace(l) == "" {
-			continue
-		}
-		if now[l]++; now[l] > seen[l] {
-			fresh = append(fresh, l)
-		}
+// Permission allows what the agent asks: the sandbox is the boundary.
+func (s *acpSession) Permission(r acp.PermissionRequest) acp.PermissionOutcome { return r.Allow() }
+
+func (s *acpSession) turnEnded(r acp.PromptResponse) {
+	s.mu.Lock()
+	s.total.Turns++
+	if u := r.Usage; u != nil {
+		s.total.InputTokens += u.InputTokens
+		s.total.OutputTokens += u.OutputTokens
+		s.total.CachedReadTokens += u.CachedReadTokens
+		s.total.CachedWriteTokens += u.CachedWriteTokens
+		s.total.ThoughtTokens += u.ThoughtTokens
 	}
-	clear(seen)
-	for l, n := range now {
-		seen[l] = n
-	}
-	return fresh
+	total := s.total
+	s.mu.Unlock()
+	s.log("[turn] " + r.StopReason)
+	s.report(total)
 }
 
-func (u *Unibox) rex(ctx context.Context, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, u.Rex, args...).Output()
-	if err != nil {
-		var ee *exec.ExitError
-		if errors.As(err, &ee) {
-			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(ee.Stderr)))
-		}
-		return string(out), fmt.Errorf("rex %s: %w", args[0], err)
+// flush logs what the agent said that has not ended in a newline.
+func (s *acpSession) flush() {
+	s.mu.Lock()
+	rest := s.text.String()
+	s.text.Reset()
+	s.mu.Unlock()
+	if strings.TrimSpace(rest) != "" {
+		s.log(rest)
 	}
-	return string(out), nil
+}
+
+func (s *acpSession) log(l string) {
+	select {
+	case s.logs <- l:
+	default:
+	}
+}
+
+// report hands on the latest usage; an older one still waiting goes.
+func (s *acpSession) report(u protocol.Usage) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	select {
+	case <-s.usage:
+	default:
+	}
+	s.usage <- u
 }

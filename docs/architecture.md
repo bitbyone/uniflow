@@ -21,7 +21,7 @@ flowchart LR
     Server --- Cfg[(~/.config/uniflow: configuration)]
     Server -- Kroki --> PNG[diagrams]
     Server <== WebSocket + JSON, Tailscale ==> Worker[uniworker]
-    Worker -- "unibox run, in Rex" --> Agent
+    Worker -- "ACP over unibox run --acp" --> Agent
     Agent -- "MCP tools + job token" --> Worker
 ```
 
@@ -84,11 +84,12 @@ flowchart LR
 | `cmd/uniflow`, `cmd/uniworker` | the two binaries and their commands |
 | `internal/worker/bridge` | connection to the server, settings it pushes, heartbeat, run lifecycle |
 | `internal/worker/toolserver` | MCP endpoint for agents, job token check |
-| `internal/worker/runner` | `unibox` (in Rex, [ADR 0009](adr/0009-runs-in-rex.md)) and `demo` runners |
-| `internal/worker/machine` | what the machine has for runs: unibox, Rex, envs with uniflow's kit |
+| `internal/worker/runner` | `unibox` (an ACP session, [ADR 0012](adr/0012-agents-speak-acp.md)) and `demo` runners |
+| `internal/worker/acp` | a client of the Agent Client Protocol, as much as a run needs |
+| `internal/worker/machine` | what the machine has for runs: unibox and its envs with uniflow's kit |
 | `internal/worker/metrics` | host CPU, memory, disk |
 | `internal/e2e` | the end-to-end test: server, worker, MCP and demo agent in one process |
-| `kit/` | uniflow's sbx kit: the agents' MCP server and the network policy that reaches the worker |
+| `kit/` | uniflow's sbx kit: the ACP adapters for Claude Code and Codex, and the network policy that reaches the worker |
 | `web/` | the web UI: SvelteKit SPA with TanStack Query and Web Awesome ([ADR 0007](adr/0007-web-ui-stack.md)), embedded with `//go:embed` |
 
 ## How a task goes
@@ -98,15 +99,16 @@ flowchart LR
    message is.
 2. `runs` queues a run of the project's persona and dispatches it to a
    worker with free capacity whose machine has the project's env with
-   uniflow's kit. The worker runs `unibox run --spec` in a Rex session: a
-   fresh unibox task, with the project's repositories cloned, in the
-   project's env.
+   uniflow's kit. The worker runs `unibox run --spec … --acp`: a fresh
+   unibox task, with the project's repositories cloned, in the project's
+   env, whose agent the worker drives over ACP, the run's prompt its first
+   turn.
 3. The agent works and reports through tools: `update_status`,
    `ask_human` (which blocks until answered), `read_messages`,
    `render_and_post_diagram`, `finish`.
 4. Messages in the task's thread go to the running agent. The server pushes
-   them to the worker, the worker notifies the agent, and the agent reads them
-   with `read_messages`. A reply while a question is open answers it.
+   them to the worker, the worker tells the agent in its next turn, and the
+   agent reads them with `read_messages`. A reply while a question is open answers it.
 5. The task ends when the agent calls `finish`, or when the person closes
    it. The worker then ends the session and removes the unibox task. A new
    message in the thread of a finished task starts a fresh run.

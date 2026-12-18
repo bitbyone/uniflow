@@ -26,13 +26,14 @@ uniflow start                      # control plane and web UI → http://localho
 On each machine that is to run agents:
 
 1. Install [unibox](https://github.com/bitbyone/unibox) and set up an env
-   whose kits include uniflow's, `docker.io/bitbyone/uniflow-kit:0.1.0`
-   ([kit/](kit)), such as
+   whose kits include uniflow's, `docker.io/bitbyone/uniflow-kit:0.2.0`
+   ([kit/](kit): the agents' ACP adapters and the way to the worker), such
+   as
    [agent-sandboxes' `personal`](https://github.com/jantobola/agent-sandboxes):
-   `unibox init <env repository>`.
-2. Start a [Rex](https://www.superlogical.com/rex/) server (`rex server
-   start`, or Rex for Mac); each run is a Rex session you can open.
-3. Register and start the worker. `register` prints what it found on the
+   `unibox init <env repository>`. The worker drives agents over the
+   [Agent Client Protocol](https://agentclientprotocol.com) (`unibox run
+   --acp`): Claude Code, Codex, Copilot, opencode and Antigravity.
+2. Register and start the worker. `register` prints what it found on the
    machine, as `uniworker check` does later:
 
    ```sh

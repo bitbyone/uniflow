@@ -1,11 +1,9 @@
-// Package machine finds what a worker's machine has for runs: unibox, the
-// Rex server the runs' terminals live in, and the unibox envs, each with
-// whether its files name uniflow's kit. The person sets these up on the
+// Package machine finds what a worker's machine has for runs: unibox, and
+// its envs, each with whether its files name uniflow's kit. The person sets these up on the
 // machine (ADR 0008); the worker only reports them.
 package machine
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -29,7 +27,6 @@ const KitProvides = "uniflow"
 
 type Finder struct {
 	Unibox string // unibox binary
-	Rex    string // rex binary
 }
 
 // Find looks at the machine. What it cannot find is said in the
@@ -46,11 +43,6 @@ func (f Finder) Find(ctx context.Context) protocol.Machine {
 		return m
 	}
 	m.Unibox = v.Version
-	if out, err := exec.CommandContext(ctx, f.Rex, "api", "call", "server.version").Output(); err != nil {
-		problem("no Rex server answers (rex server start): %v", err)
-	} else {
-		m.Rex = rexVersion(out)
-	}
 
 	var envs struct {
 		Envs map[string]struct {
@@ -103,22 +95,6 @@ func (f Finder) unibox(ctx context.Context, v any, args ...string) error {
 		return err
 	}
 	return json.Unmarshal(out, v)
-}
-
-// rexVersion reads what server.version answers: an object with the
-// version, or the version alone.
-func rexVersion(out []byte) string {
-	var v struct {
-		Version string `json:"version"`
-	}
-	if json.Unmarshal(out, &v) == nil && v.Version != "" {
-		return v.Version
-	}
-	var s string
-	if json.Unmarshal(out, &s) == nil && s != "" {
-		return s
-	}
-	return cmp.Or(strings.TrimSpace(string(out)), "unknown")
 }
 
 // Kit is uniflow's kit as an env's sbxenv files name it: the image, or a

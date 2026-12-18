@@ -29,6 +29,7 @@ type Handler interface {
 	WorkerHeartbeat(ctx context.Context, workerID string, hb protocol.Heartbeat) error
 	RunStarted(ctx context.Context, workerID string, s protocol.RunStarted) error
 	RunLog(ctx context.Context, workerID string, l protocol.RunLog) error
+	RunUsage(ctx context.Context, workerID string, u protocol.RunUsage) error
 	RunFinished(ctx context.Context, workerID string, f protocol.RunFinished) error
 	ToolCall(ctx context.Context, workerID string, c protocol.ToolCall) (*protocol.ToolResult, error)
 }
@@ -162,6 +163,8 @@ func (h *Hub) handle(ctx context.Context, id string, c *conn, env protocol.Envel
 		return decodeThen(env, func(v protocol.RunStarted) error { return h.handler.RunStarted(ctx, id, v) })
 	case protocol.TypeRunLog:
 		return decodeThen(env, func(v protocol.RunLog) error { return h.handler.RunLog(ctx, id, v) })
+	case protocol.TypeRunUsage:
+		return decodeThen(env, func(v protocol.RunUsage) error { return h.handler.RunUsage(ctx, id, v) })
 	case protocol.TypeRunFinished:
 		return decodeThen(env, func(v protocol.RunFinished) error { return h.handler.RunFinished(ctx, id, v) })
 	case protocol.TypeToolCall:

@@ -41,6 +41,20 @@ export interface Question {
   answered_at: string | null
 }
 
+// What a run used, as its agent reports it; 0 where it does not.
+export interface Usage {
+  turns: number
+  context_used: number
+  context_size: number
+  input_tokens: number
+  output_tokens: number
+  cached_read_tokens: number
+  cached_write_tokens: number
+  thought_tokens: number
+  cost: number
+  currency: string
+}
+
 export interface Run {
   id: number
   task_id: number
@@ -53,6 +67,7 @@ export interface Run {
   summary: string
   error: string
   attach_command: string
+  usage: Usage
   created_at: string
   started_at: string | null
   finished_at: string | null
@@ -110,7 +125,6 @@ export interface WorkerSettings {
 // What a worker found on its machine for runs.
 export interface Machine {
   unibox: string
-  rex: string
   envs: MachineEnv[] | null
   problems: string[] | null
 }

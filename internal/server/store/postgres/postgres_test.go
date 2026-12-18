@@ -37,7 +37,7 @@ func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	must(t, err)
 	must(t, d.Fleet.Register(ctx, protocol.Register{WorkerID: "w1", Secret: "0123456789abcdef0123456789abcdef"}))
 	must(t, d.Fleet.Approve(ctx, "w1"))
-	must(t, d.Runs.WorkerHello(ctx, protocol.Hello{WorkerID: "w1", Machine: protocol.Machine{Unibox: "0.30.0", Rex: "1.4.0",
+	must(t, d.Runs.WorkerHello(ctx, protocol.Hello{WorkerID: "w1", Machine: protocol.Machine{Unibox: "0.30.0",
 		Envs: []protocol.Env{{Name: "dev", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0"}}}}))
 
 	task, err := d.Tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: "Do it", By: "jan", SlackChannel: "C1", SlackThreadTS: "1.1"})
@@ -49,7 +49,9 @@ func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	}
 	rs, _ := d.Runs.List(ctx, task.ID)
 	run := rs[0].ID
-	must(t, d.Runs.RunStarted(ctx, "w1", protocol.RunStarted{RunID: run, AttachCommand: "tmux attach"}))
+	must(t, d.Runs.RunStarted(ctx, "w1", protocol.RunStarted{RunID: run, AttachCommand: "unibox resume uf-1-1"}))
+	used := protocol.Usage{Turns: 1, ContextUsed: 25000, ContextSize: 1000000, InputTokens: 4, OutputTokens: 138, Cost: 0.21, Currency: "USD"}
+	must(t, d.Runs.RunUsage(ctx, "w1", protocol.RunUsage{RunID: run, Usage: used}))
 	call(t, d, run, protocol.ToolAskHuman, `{"question":"Sure?","options":["Yes"]}`)
 	qs, _ := d.Tasks.Questions(ctx, task.ID)
 	must(t, d.Tasks.Answer(ctx, qs[0].ID, "Yes", "jan"))
@@ -66,7 +68,7 @@ func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 		t.Fatalf("task %+v", got)
 	}
 	r, _ := d.Runs.Get(ctx, run)
-	if r.State != runs.StateFinished || r.AttachCommand != "tmux attach" || r.FinishedAt == nil {
+	if r.State != runs.StateFinished || r.AttachCommand != "unibox resume uf-1-1" || r.Usage != used || r.FinishedAt == nil {
 		t.Fatalf("run %+v", r)
 	}
 	if ms, _ := d.Tasks.Messages(ctx, task.ID, 0); len(ms) != 5 {

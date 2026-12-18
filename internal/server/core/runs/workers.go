@@ -87,6 +87,22 @@ func (s *Service) RunLog(ctx context.Context, workerID string, l protocol.RunLog
 	return nil
 }
 
+// RunUsage keeps what a run used so far.
+func (s *Service) RunUsage(ctx context.Context, workerID string, u protocol.RunUsage) error {
+	r, err := s.Store.GetRun(ctx, u.RunID)
+	if err != nil {
+		return err
+	}
+	if r.WorkerID != workerID {
+		return fmt.Errorf("run %d is not on worker %s: %w", r.ID, workerID, core.ErrConflict)
+	}
+	if err := s.Store.SetRunUsage(ctx, r.ID, u.Usage); err != nil {
+		return err
+	}
+	s.Pub.Publish(core.LiveEvent{Kind: core.LiveRunUpdated, TaskID: r.TaskID, ID: r.ID})
+	return nil
+}
+
 // RunFinished is the worker saying the run's session ended. A run the
 // agent finished, or the person stopped, has ended already; any other
 // ending fails the task.

@@ -1,0 +1,4 @@
+#!/bin/sh
+# The ACP adapter for Codex, on the sandbox's own codex: its kit signs it
+# in and sets it up.
+CODEX_PATH=${CODEX_PATH:-$(command -v codex)} exec "${UNIFLOW_ACP_DIR:-/opt/uniflow/acp}/codex-acp" "$@"

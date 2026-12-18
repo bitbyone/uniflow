@@ -5,6 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
@@ -135,11 +136,11 @@ func (s *Store) GetAttachment(ctx context.Context, id int64) (tasks.Attachment, 
 // runs.Store
 
 const runCols = `id, task_id, persona, state, worker_id, agent, model, effort, env, token, read_cursor, summary, error,
-	attach_command, created_at, assigned_at, started_at, finished_at`
+	attach_command, usage, created_at, assigned_at, started_at, finished_at`
 
 func scanRun(r pgx.CollectableRow) (x runs.Run, err error) {
 	err = r.Scan(&x.ID, &x.TaskID, &x.Persona, &x.State, &x.WorkerID, &x.Agent, &x.Model, &x.Effort, &x.Env, &x.Token,
-		&x.ReadCursor, &x.Summary, &x.Error, &x.AttachCommand, &x.CreatedAt, &x.AssignedAt, &x.StartedAt, &x.FinishedAt)
+		&x.ReadCursor, &x.Summary, &x.Error, &x.AttachCommand, &x.Usage, &x.CreatedAt, &x.AssignedAt, &x.StartedAt, &x.FinishedAt)
 	return x, err
 }
 
@@ -167,6 +168,11 @@ func (s *Store) UpdateRun(ctx context.Context, r runs.Run) error {
 		r.ID, r.State, r.WorkerID, r.Agent, r.Model, r.Effort, r.Env, r.Token, r.ReadCursor, r.Summary, r.Error,
 		r.AttachCommand, r.AssignedAt, r.StartedAt, r.FinishedAt)
 	return affected(tag, err, "run", r.ID)
+}
+
+func (s *Store) SetRunUsage(ctx context.Context, runID int64, u protocol.Usage) error {
+	tag, err := s.q(ctx).Exec(ctx, `UPDATE runs SET usage = $2 WHERE id = $1`, runID, u)
+	return affected(tag, err, "run", runID)
 }
 
 func (s *Store) ListRuns(ctx context.Context, taskID int64) ([]runs.Run, error) {

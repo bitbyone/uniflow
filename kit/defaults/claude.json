@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "uniflow": {
-      "type": "http",
-      "url": "http://host.docker.internal:7071/mcp"
-    }
-  }
-}

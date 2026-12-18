@@ -1,4 +1,4 @@
-// Package runner starts agents for runs: unibox in Rex on a real worker,
+// Package runner starts agents for runs: unibox over ACP on a real worker,
 // a scripted demo agent for local runs and tests.
 package runner
 
@@ -11,6 +11,13 @@ import (
 type Runner interface {
 	Name() string
 	Start(ctx context.Context, spec protocol.RunSpec) (Session, error)
+}
+
+// TurnEnder is a session whose agent can end the turn it is on before
+// the session stops, so that what the turn used is reported.
+type TurnEnder interface {
+	// EndTurn waits until the agent's turn ends, or ctx does.
+	EndTurn(ctx context.Context)
 }
 
 // Session is one agent at work.
@@ -29,4 +36,6 @@ type Session interface {
 	Err() error
 	// Logs delivers the session's output, line by line.
 	Logs() <-chan string
+	// Usage delivers what the session used so far, each time it changes.
+	Usage() <-chan protocol.Usage
 }

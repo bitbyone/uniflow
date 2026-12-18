@@ -57,10 +57,11 @@ type demoSession struct {
 	stopOnce sync.Once
 }
 
-func (s *demoSession) AttachCommand() string { return "" }
-func (s *demoSession) Done() <-chan struct{} { return s.done }
-func (s *demoSession) Err() error            { return s.err }
-func (s *demoSession) Logs() <-chan string   { return s.logs }
+func (s *demoSession) AttachCommand() string        { return "" }
+func (s *demoSession) Usage() <-chan protocol.Usage { return nil }
+func (s *demoSession) Done() <-chan struct{}        { return s.done }
+func (s *demoSession) Err() error                   { return s.err }
+func (s *demoSession) Logs() <-chan string          { return s.logs }
 
 func (s *demoSession) Notify(_ context.Context, text string) error {
 	s.log("notified: " + text)

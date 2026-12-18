@@ -37,7 +37,10 @@ type Identity struct {
 	Version   string
 }
 
-// notifyText is typed into an agent's session when messages arrive.
+// turnGrace is how long an agent that finished has to end its turn.
+const turnGrace = 30 * time.Second
+
+// notifyText is the agent's next turn when messages arrive.
 const notifyText = "[uniflow] You have new messages from the person. Call the read_messages tool."
 
 // machineEvery is how often the machine is looked at again: the person
@@ -49,8 +52,7 @@ type Bridge struct {
 	dir   string
 	tools *toolserver.Server
 	log   *slog.Logger
-	// Machine finds what the machine has for runs; unibox and Rex by
-	// default.
+	// Machine finds what the machine has for runs; unibox by default.
 	Machine func(ctx context.Context) protocol.Machine
 
 	mu       sync.Mutex
@@ -82,7 +84,7 @@ type run struct {
 // their files.
 func New(id Identity, dir string, log *slog.Logger) *Bridge {
 	b := &Bridge{id: id, dir: dir, log: log, runs: map[int64]*run{}, calls: map[string]chan protocol.ToolResult{},
-		Machine: machine.Finder{Unibox: "unibox", Rex: "rex"}.Find}
+		Machine: machine.Finder{Unibox: "unibox"}.Find}
 	b.tools = toolserver.New(b, id.Version)
 	return b
 }
@@ -350,6 +352,13 @@ func (b *Bridge) stop(runID int64, reason string) {
 		return
 	}
 	b.log.Info("stopping run", "run", runID, "reason", reason)
+	if t, ok := r.session.(runner.TurnEnder); ok && reason == "finished" {
+		// The agent finished; its last turn ends shortly, saying what it
+		// used.
+		ctx, cancel := context.WithTimeout(context.Background(), turnGrace)
+		t.EndTurn(ctx)
+		cancel()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	if err := r.session.Stop(ctx); err != nil {
@@ -357,6 +366,7 @@ func (b *Bridge) stop(runID int64, reason string) {
 	}
 }
 
+// forwardLogs passes a run's log and usage on to the control plane.
 func (b *Bridge) forwardLogs(runID int64, s runner.Session) {
 	var batch []string
 	flush := func() {
@@ -374,6 +384,8 @@ func (b *Bridge) forwardLogs(runID int64, s runner.Session) {
 			if len(batch) >= 100 {
 				flush()
 			}
+		case u := <-s.Usage():
+			b.sendLater(protocol.TypeRunUsage, protocol.RunUsage{RunID: runID, Usage: u})
 		case <-t.C:
 			flush()
 		case <-s.Done():

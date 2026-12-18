@@ -1,0 +1,16 @@
+#!/bin/sh
+# The ACP adapter for Claude Code. It hands a session its MCP servers on
+# Claude Code 2.1.327 and newer: the sandbox's own claude when it is that
+# new, else the one that comes with the adapter. Both read the same home.
+dir=${UNIFLOW_ACP_DIR:-/opt/uniflow/acp}
+if [ -z "${CLAUDE_CODE_EXECUTABLE:-}" ]; then
+  CLAUDE_CODE_EXECUTABLE=$dir/claude
+  if own=$(command -v claude); then
+    v=$("$own" --version 2>/dev/null | cut -d' ' -f1)
+    if [ -n "$v" ] && [ "$(printf '%s\n2.1.327\n' "$v" | sort -V | head -n 1)" = 2.1.327 ]; then
+      CLAUDE_CODE_EXECUTABLE=$own
+    fi
+  fi
+fi
+export CLAUDE_CODE_EXECUTABLE
+exec "$dir/claude-agent-acp" "$@"
