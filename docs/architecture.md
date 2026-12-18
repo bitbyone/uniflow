@@ -1,0 +1,105 @@
+# Architecture
+
+The rules that hold uniflow together. They are kept short on purpose:
+anything not written here is left to judgment and the
+[guidelines](guidelines.md). A change that breaks a rule changes this
+file in the same pull request and comes with an ADR.
+
+## What it is
+
+A person talks to AI agents in Slack: one project per channel, and one task
+per thread. Agents run in [unibox](https://github.com/bitbyone/unibox)
+sandboxes on the person's machines, ask when they need a decision, and say
+when they are done. A web UI is used for monitoring, debugging and
+configuration.
+
+```mermaid
+flowchart LR
+    Slack -- Socket Mode --> Server
+    Web[Web UI] -- REST + SSE --> Server
+    Server[uniflow-server] --- DB[(PostgreSQL)]
+    Server -- Kroki --> PNG[diagrams]
+    Server <== WebSocket + JSON, Tailscale ==> Worker[uniflow-worker]
+    Worker -- "unibox run, in tmux" --> Agent
+    Agent -- "MCP tools + job token" --> Worker
+```
+
+## Rules
+
+1. **Two binaries meet only in `internal/protocol`.** `internal/server/...`
+   and `internal/worker/...` never import each other. The protocol is only
+   ever extended. A breaking change bumps `protocol.Version`.
+2. **The domain is in slices, and adapters wrap it.** Each slice under
+   `internal/server/core/` owns its types, its rules and the ports it
+   needs. Slices never import adapters, and adapters never import each other.
+   Only `internal/server/app` wires things together.
+3. **Slices form a DAG, lower to higher:** `config`, `projects`, `fleet` →
+   `tasks` → `runs`. A lower slice that has to trigger a higher one
+   declares a hook interface, and the higher one implements it.
+4. **PostgreSQL is the source of truth** for projects, tasks, messages,
+   runs, workers and configuration. Git and unibox own repositories and
+   branches, and uniflow does not reach into either.
+5. **Nothing in a sandbox holds a real credential.** An agent gets only
+   its job token, which is valid for its own run and for the uniflow tools
+   alone.
+6. **Configuration lives in the database** (personas, prompts, agents,
+   models, settings) and can be changed at run time. Environment variables
+   are only for deployment (addresses, tokens).
+7. **It all runs locally.** `make dev` runs the whole system with no
+   Slack, no unibox and no LLM: a demo runner stands in for the agent.
+
+`internal/archtest` checks rules 1–3 on every `go test ./...`.
+
+## Modules
+
+| Path | Owns |
+| --- | --- |
+| `internal/protocol` | server ↔ worker messages, job spec, agent tool names and arguments |
+| `internal/server/core` | shared kernel: errors, live events, `Publisher`, transactions |
+| `core/config` | personas (prompt template, agent, model) and settings |
+| `core/projects` | projects: Slack channel, repositories, unibox env, persona |
+| `core/fleet` | worker registry, capacity, metrics |
+| `core/tasks` | tasks, their thread (messages), open questions, closing |
+| `core/runs` | agent runs: queue, dispatch, prompt, tool calls, message delivery |
+| `internal/server/store` | PostgreSQL, migrations; implements every slice's store port |
+| `internal/server/hub` | worker WebSocket connections |
+| `internal/server/bus` | in-process live events (SSE, Slack) |
+| `internal/server/api` | REST, SSE, the embedded SPA |
+| `internal/server/slack` | Slack adapter: thread ↔ task, persona posts, buttons, status message |
+| `internal/server/render` | Kroki client |
+| `internal/server/app` | configuration from env, wiring, lifecycle |
+| `internal/worker/bridge` | connection to the server, heartbeat, run lifecycle |
+| `internal/worker/toolserver` | MCP endpoint for agents, job token check |
+| `internal/worker/runner` | `unibox` (tmux) and `demo` runners |
+| `internal/worker/metrics` | host CPU, memory, disk |
+| `web/` | Svelte 5 SPA, embedded with `//go:embed` |
+
+## How a task goes
+
+1. A top-level message in a project's channel (or *New task* in the web UI)
+   creates a task. Later an orchestrator agent will decide what such a
+   message is.
+2. `runs` queues a run of the project's persona and dispatches it to a
+   worker with free capacity. The worker runs `unibox run --spec`
+   in tmux: a fresh unibox task, with the project's repositories cloned.
+3. The agent works and reports through tools: `update_status`,
+   `ask_human` (which blocks until answered), `read_messages`,
+   `render_and_post_diagram`, `finish`.
+4. Messages in the task's thread go to the running agent. The server pushes
+   them to the worker, the worker notifies the agent, and the agent reads them
+   with `read_messages`. A reply while a question is open answers it.
+5. The task ends when the agent calls `finish`, or when the person closes
+   it. The worker then ends the session and removes the unibox task. A new
+   message in the thread of a finished task starts a fresh run.
+
+Task states: `QUEUED → RUNNING ⇄ WAITING_HUMAN → DONE | FAILED | CANCELLED`
+(`core/tasks/state.go`).
+
+## Not decided yet
+
+Kept here until each one gets an ADR: an orchestrator agent for project
+channels and for managing projects; agent-to-agent messages (a person's
+input is one more message among them); workflow graphs; routing by usage
+limits; resuming idle sessions; timeouts; web UI authentication (until
+then it is reachable over Tailscale only); how a sandbox reaches the worker's MCP
+endpoint.
