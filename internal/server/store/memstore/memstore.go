@@ -1,5 +1,5 @@
-// Package memstore keeps everything in memory: the store of fast tests and
-// of quick local runs. A transaction holds one lock and rolls back on
+// Package memstore keeps everything in memory, state and configuration:
+// the store of fast tests. A transaction holds one lock and rolls back on
 // error.
 package memstore
 
@@ -22,6 +22,7 @@ import (
 
 type data struct {
 	seq         int64
+	settings    config.Settings
 	personas    map[string]config.Persona
 	projects    map[int64]projects.Project
 	workers     map[string]fleet.Worker
@@ -129,6 +130,14 @@ func (s *Store) UpsertPersona(ctx context.Context, p config.Persona) error {
 	return do(s, ctx, func(d *data) error { p.UpdatedAt = s.now(); d.personas[p.Name] = p; return nil })
 }
 
+func (s *Store) GetSettings(ctx context.Context) (config.Settings, error) {
+	return with(s, ctx, func(d *data) (config.Settings, error) { return d.settings, nil })
+}
+
+func (s *Store) SaveSettings(ctx context.Context, v config.Settings) error {
+	return do(s, ctx, func(d *data) error { d.settings = v; return nil })
+}
+
 // projects.Store
 
 func (s *Store) CreateProject(ctx context.Context, p *projects.Project) error {
@@ -174,6 +183,16 @@ func (s *Store) GetWorker(ctx context.Context, id string) (fleet.Worker, error) 
 
 func (s *Store) ListWorkers(ctx context.Context) ([]fleet.Worker, error) {
 	return with(s, ctx, func(d *data) ([]fleet.Worker, error) { return sorted(d.workers, nil), nil })
+}
+
+func (s *Store) DeleteWorker(ctx context.Context, id string) error {
+	return do(s, ctx, func(d *data) error {
+		if _, err := get(d.workers, id, "worker"); err != nil {
+			return err
+		}
+		delete(d.workers, id)
+		return nil
+	})
 }
 
 // tasks.Store

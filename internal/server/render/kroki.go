@@ -11,19 +11,21 @@ import (
 )
 
 type Kroki struct {
-	URL    string
+	// URL gives Kroki's address as the settings say it now; "" is none.
+	URL    func() string
 	Client *http.Client
 }
 
-func NewKroki(url string) *Kroki {
-	return &Kroki{URL: strings.TrimRight(url, "/"), Client: &http.Client{Timeout: 30 * time.Second}}
+func NewKroki(url func() string) *Kroki {
+	return &Kroki{URL: url, Client: &http.Client{Timeout: 30 * time.Second}}
 }
 
 func (k *Kroki) RenderMermaid(ctx context.Context, src string) ([]byte, error) {
-	if k.URL == "" {
-		return nil, fmt.Errorf("no Kroki configured")
+	url := strings.TrimRight(k.URL(), "/")
+	if url == "" {
+		return nil, fmt.Errorf("no Kroki configured; set its address in the web UI's settings")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, k.URL+"/mermaid/png", strings.NewReader(src))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url+"/mermaid/png", strings.NewReader(src))
 	if err != nil {
 		return nil, err
 	}

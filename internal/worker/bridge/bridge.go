@@ -1,14 +1,19 @@
-// Package bridge connects a worker to the server: it registers, sends
-// heartbeats, runs what it is given and carries the agents' tool calls.
+// Package bridge connects a worker to the control plane: it registers,
+// takes the settings the person gives it, sends heartbeats, runs what it is
+// given and carries the agents' tool calls.
 package bridge
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -21,26 +26,39 @@ import (
 	"github.com/bitbyone/uniflow/internal/worker/toolserver"
 )
 
-type Config struct {
-	ServerURL string // ws(s)://host/api/workers/connect
-	Token     string
-	Hello     protocol.Hello
-	Heartbeat time.Duration
-	// NotifyText is typed into an agent's session when messages arrive.
-	NotifyText string
+// Identity is what a worker keeps of itself; everything else comes from
+// the control plane.
+type Identity struct {
+	ServerURL string // http(s)://host:port of the control plane
+	WorkerID  string
+	Secret    string
+	Hostname  string
+	Version   string
 }
 
-type Bridge struct {
-	cfg    Config
-	runner runner.Runner
-	tools  *toolserver.Server
-	log    *slog.Logger
+// notifyText is typed into an agent's session when messages arrive.
+const notifyText = "[uniflow] You have new messages from the person. Call the read_messages tool."
 
-	mu    sync.Mutex
-	conn  *websocket.Conn
-	runs  map[int64]*run
-	calls map[string]chan protocol.ToolResult
-	seq   atomic.Int64
+type Bridge struct {
+	id    Identity
+	dir   string
+	tools *toolserver.Server
+	log   *slog.Logger
+
+	mu       sync.Mutex
+	conn     *websocket.Conn
+	settings *protocol.WorkerSettings // nil until the control plane sends them
+	runner   runner.Runner
+	mcp      *mcpServer
+	runs     map[int64]*run
+	calls    map[string]chan protocol.ToolResult
+	seq      atomic.Int64
+}
+
+type mcpServer struct {
+	listen string // as the settings say it
+	addr   string // as it is bound
+	srv    *http.Server
 }
 
 type run struct {
@@ -48,20 +66,35 @@ type run struct {
 	session runner.Session
 }
 
-func New(cfg Config, r runner.Runner, log *slog.Logger) *Bridge {
-	if cfg.Heartbeat == 0 {
-		cfg.Heartbeat = 10 * time.Second
-	}
-	if cfg.NotifyText == "" {
-		cfg.NotifyText = "[uniflow] You have new messages from the person. Call the read_messages tool."
-	}
-	b := &Bridge{cfg: cfg, runner: r, log: log, runs: map[int64]*run{}, calls: map[string]chan protocol.ToolResult{}}
-	b.tools = toolserver.New(b, cfg.Hello.Version)
+// New makes a bridge for a registered worker; dir is where runs keep
+// their files.
+func New(id Identity, dir string, log *slog.Logger) *Bridge {
+	b := &Bridge{id: id, dir: dir, log: log, runs: map[int64]*run{}, calls: map[string]chan protocol.ToolResult{}}
+	b.tools = toolserver.New(b, id.Version)
 	return b
 }
 
-// Tools is the MCP endpoint agents call.
-func (b *Bridge) Tools() http.Handler { return b.tools.Handler() }
+// Register announces a worker to the control plane; the person approves
+// it in the web UI.
+func Register(ctx context.Context, serverURL string, r protocol.Register) error {
+	body, _ := json.Marshal(r)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(serverURL, "/")+protocol.RegisterPath, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("control plane at %s: %w", serverURL, err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode/100 != 2 {
+		var e struct{ Error string }
+		_ = json.NewDecoder(res.Body).Decode(&e)
+		return fmt.Errorf("control plane refused: %s: %s", res.Status, e.Error)
+	}
+	return nil
+}
 
 // Run keeps the worker connected until ctx ends, reconnecting with backoff.
 func (b *Bridge) Run(ctx context.Context) {
@@ -86,10 +119,14 @@ func (b *Bridge) Run(ctx context.Context) {
 }
 
 func (b *Bridge) session(ctx context.Context) error {
+	url := "ws" + strings.TrimPrefix(strings.TrimRight(b.id.ServerURL, "/"), "http") + protocol.ConnectPath
 	//nolint:bodyclose // coder/websocket owns the upgraded response
-	conn, _, err := websocket.Dial(ctx, b.cfg.ServerURL, &websocket.DialOptions{
-		HTTPHeader: http.Header{"Authorization": {"Bearer " + b.cfg.Token}},
+	conn, res, err := websocket.Dial(ctx, url, &websocket.DialOptions{
+		HTTPHeader: http.Header{"Authorization": {"Bearer " + b.id.WorkerID + ":" + b.id.Secret}},
 	})
+	if res != nil && res.StatusCode == http.StatusUnauthorized {
+		return errors.New("the control plane does not know this worker: register it again (uniworker register)")
+	}
 	if err != nil {
 		return err
 	}
@@ -107,14 +144,14 @@ func (b *Bridge) session(ctx context.Context) error {
 		b.mu.Unlock()
 	}()
 
-	hello := b.cfg.Hello
-	hello.ProtocolVersion = protocol.Version
-	hello.Runner = b.runner.Name()
-	hello.RunningRuns = b.runIDs()
+	hello := protocol.Hello{
+		ProtocolVersion: protocol.Version, WorkerID: b.id.WorkerID, Hostname: b.id.Hostname,
+		Version: b.id.Version, RunningRuns: b.runIDs(),
+	}
 	if err := b.send(ctx, protocol.TypeHello, hello); err != nil {
 		return err
 	}
-	b.log.Info("connected to server", "url", b.cfg.ServerURL)
+	b.log.Info("connected to the control plane", "url", b.id.ServerURL)
 	go b.heartbeats(ctx)
 	for {
 		_, data, err := conn.Read(ctx)
@@ -133,25 +170,80 @@ func (b *Bridge) session(ctx context.Context) error {
 }
 
 func (b *Bridge) heartbeats(ctx context.Context) {
-	t := time.NewTicker(b.cfg.Heartbeat)
-	defer t.Stop()
 	for {
 		hb := protocol.Heartbeat{Metrics: metrics.Read(ctx, "/"), RunningRuns: b.runIDs()}
 		if err := b.send(ctx, protocol.TypeHeartbeat, hb); err != nil {
 			return
 		}
+		every := 10 * time.Second
+		b.mu.Lock()
+		if b.settings != nil && b.settings.HeartbeatSeconds > 0 {
+			every = time.Duration(b.settings.HeartbeatSeconds) * time.Second
+		}
+		b.mu.Unlock()
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-time.After(every):
 		}
+	}
+}
+
+// configure takes the settings the person gave this worker: the MCP
+// endpoint moves when its address changed, and new runs use the runner
+// they name. Runs already going keep theirs.
+func (b *Bridge) configure(s protocol.WorkerSettings) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.mcp == nil || b.mcp.listen != s.MCPListen {
+		ln, err := net.Listen("tcp", s.MCPListen)
+		if err != nil {
+			return fmt.Errorf("MCP endpoint on %s: %w", s.MCPListen, err)
+		}
+		if b.mcp != nil {
+			_ = b.mcp.srv.Close()
+		}
+		mux := http.NewServeMux()
+		mux.Handle("/mcp", b.tools.Handler())
+		srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+		go func() { _ = srv.Serve(ln) }()
+		b.mcp = &mcpServer{listen: s.MCPListen, addr: ln.Addr().String(), srv: srv}
+		b.log.Info("agent tools (MCP) listening", "addr", b.mcp.addr)
+	}
+	r, err := runner.New(s, "http://"+b.mcp.addr+"/mcp", b.dir)
+	if err != nil {
+		return err
+	}
+	b.runner, b.settings = r, &s
+	b.log.Info("settings from the control plane", "runner", s.Runner, "slots", s.Slots)
+	return nil
+}
+
+// Close stops the MCP endpoint.
+func (b *Bridge) Close() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.mcp != nil {
+		_ = b.mcp.srv.Close()
 	}
 }
 
 func (b *Bridge) handle(ctx context.Context, env protocol.Envelope) error {
 	switch env.Type {
 	case protocol.TypeWelcome:
-		return nil
+		var v protocol.Welcome
+		if err := json.Unmarshal(env.Payload, &v); err != nil {
+			return err
+		}
+		if !v.Approved {
+			b.log.Warn("waiting for approval: approve this worker in the web UI (Workers)", "worker", v.WorkerID)
+		}
+	case protocol.TypeConfigure:
+		var v protocol.Configure
+		if err := json.Unmarshal(env.Payload, &v); err != nil {
+			return err
+		}
+		return b.configure(v.Settings)
 	case protocol.TypeStartRun:
 		var v protocol.StartRun
 		if err := json.Unmarshal(env.Payload, &v); err != nil {
@@ -184,7 +276,7 @@ func (b *Bridge) handle(ctx context.Context, env protocol.Envelope) error {
 		if r == nil {
 			return fmt.Errorf("deliver to run %d, which is not here", v.RunID)
 		}
-		return r.session.Notify(ctx, b.cfg.NotifyText)
+		return r.session.Notify(ctx, notifyText)
 	default:
 		return fmt.Errorf("unknown message type %q", env.Type)
 	}
@@ -198,8 +290,13 @@ func (b *Bridge) start(ctx context.Context, spec protocol.RunSpec) {
 	r := &run{spec: spec}
 	b.mu.Lock()
 	b.runs[spec.RunID] = r
+	rn := b.runner
 	b.mu.Unlock()
-	session, err := b.runner.Start(context.WithoutCancel(ctx), spec)
+	var session runner.Session
+	err := errors.New("this worker has no settings yet")
+	if rn != nil {
+		session, err = rn.Start(context.WithoutCancel(ctx), spec)
+	}
 	if err != nil {
 		log.Error("start run", "err", err)
 		b.forget(spec)

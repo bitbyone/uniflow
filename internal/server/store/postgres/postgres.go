@@ -1,5 +1,6 @@
-// Package postgres is uniflow's PostgreSQL store. Migrations are embedded
-// and applied on open; a transaction travels in the context.
+// Package postgres is uniflow's state store: tasks, messages, questions,
+// runs. Migrations are embedded and applied on open; a transaction travels
+// in the context.
 package postgres
 
 import (

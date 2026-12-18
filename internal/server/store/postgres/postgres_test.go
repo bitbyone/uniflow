@@ -20,6 +20,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/store/memstore"
 	"github.com/bitbyone/uniflow/internal/server/store/postgres"
 )
 
@@ -28,12 +29,15 @@ import (
 func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	ctx := context.Background()
 	st := open(t, ctx)
-	d := app.NewDomain(st, nop{}, nopGateway{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	cfg := memstore.New()
+	d := app.NewDomain(st, cfg, nop{}, nopGateway{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	must(t, d.Config.EnsureDefaults(ctx))
 	p, err := d.Projects.Save(ctx, projects.Project{Name: "demo", Env: "dev", Persona: "engineer", SlackChannel: "C1",
 		Repos: []projects.Repo{{URL: "https://example.com/x.git", BaseBranch: "main"}}})
 	must(t, err)
-	must(t, d.Runs.WorkerHello(ctx, protocol.Hello{WorkerID: "w1", Slots: 1, Envs: []string{"dev"}}))
+	must(t, d.Fleet.Register(ctx, protocol.Register{WorkerID: "w1", Secret: "0123456789abcdef0123456789abcdef"}))
+	must(t, d.Fleet.Approve(ctx, "w1"))
+	must(t, d.Runs.WorkerHello(ctx, protocol.Hello{WorkerID: "w1"}))
 
 	task, err := d.Tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: "Do it", By: "jan", SlackChannel: "C1", SlackThreadTS: "1.1"})
 	must(t, err)
@@ -74,13 +78,13 @@ func TestATransactionThatFailsLeavesNothingBehind(t *testing.T) {
 	st := open(t, ctx)
 
 	err := st.InTx(ctx, func(ctx context.Context) error {
-		must(t, st.CreateProject(ctx, &projects.Project{Name: "x", Env: "dev", Persona: "p"}))
+		must(t, st.CreateTask(ctx, &tasks.Task{ProjectID: 1, Title: "x", State: tasks.StateQueued}))
 		return core.ErrConflict
 	})
 
-	ps, _ := st.ListProjects(ctx)
-	if err == nil || len(ps) != 0 {
-		t.Fatalf("err=%v projects=%v", err, ps)
+	ts, _ := st.ListTasks(ctx, tasks.Filter{})
+	if err == nil || len(ts) != 0 {
+		t.Fatalf("err=%v tasks=%v", err, ts)
 	}
 }
 
@@ -127,7 +131,9 @@ func (nop) Publish(core.LiveEvent) {}
 
 type nopGateway struct{}
 
-func (nopGateway) StartRun(context.Context, string, protocol.RunSpec) error       { return nil }
-func (nopGateway) StopRun(context.Context, string, protocol.StopRun) error        { return nil }
-func (nopGateway) ToolResult(context.Context, string, protocol.ToolResult) error  { return nil }
-func (nopGateway) Deliver(context.Context, string, protocol.DeliverMessage) error { return nil }
+func (nopGateway) StartRun(context.Context, string, protocol.RunSpec) error         { return nil }
+func (nopGateway) StopRun(context.Context, string, protocol.StopRun) error          { return nil }
+func (nopGateway) ToolResult(context.Context, string, protocol.ToolResult) error    { return nil }
+func (nopGateway) Deliver(context.Context, string, protocol.DeliverMessage) error   { return nil }
+func (nopGateway) Configure(context.Context, string, protocol.WorkerSettings) error { return nil }
+func (nopGateway) Disconnect(string)                                                {}

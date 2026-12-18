@@ -2,117 +2,12 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/bitbyone/uniflow/internal/server/core/config"
-	"github.com/bitbyone/uniflow/internal/server/core/fleet"
-	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
-
-// config.Store
-
-const personaCols = `name, display_name, icon, description, prompt_template, agent, model, effort, updated_at`
-
-func scanPersona(r pgx.CollectableRow) (p config.Persona, err error) {
-	err = r.Scan(&p.Name, &p.DisplayName, &p.Icon, &p.Description, &p.PromptTemplate, &p.Agent, &p.Model, &p.Effort, &p.UpdatedAt)
-	return p, err
-}
-
-func (s *Store) ListPersonas(ctx context.Context) ([]config.Persona, error) {
-	rows, err := s.q(ctx).Query(ctx, `SELECT `+personaCols+` FROM personas ORDER BY name`)
-	return all(rows, err, scanPersona)
-}
-
-func (s *Store) GetPersona(ctx context.Context, name string) (config.Persona, error) {
-	rows, err := s.q(ctx).Query(ctx, `SELECT `+personaCols+` FROM personas WHERE name = $1`, name)
-	return one(rows, err, scanPersona, "persona", name)
-}
-
-func (s *Store) UpsertPersona(ctx context.Context, p config.Persona) error {
-	_, err := s.q(ctx).Exec(ctx, `
-		INSERT INTO personas (name, display_name, icon, description, prompt_template, agent, model, effort, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
-		ON CONFLICT (name) DO UPDATE SET display_name = $2, icon = $3, description = $4,
-			prompt_template = $5, agent = $6, model = $7, effort = $8, updated_at = now()`,
-		p.Name, p.DisplayName, p.Icon, p.Description, p.PromptTemplate, p.Agent, p.Model, p.Effort)
-	return err
-}
-
-// projects.Store
-
-const projectCols = `id, name, slack_channel, repos, env, persona, created_at`
-
-func scanProject(r pgx.CollectableRow) (p projects.Project, err error) {
-	err = r.Scan(&p.ID, &p.Name, &p.SlackChannel, &p.Repos, &p.Env, &p.Persona, &p.CreatedAt)
-	return p, err
-}
-
-func (s *Store) CreateProject(ctx context.Context, p *projects.Project) error {
-	return s.q(ctx).QueryRow(ctx, `
-		INSERT INTO projects (name, slack_channel, repos, env, persona) VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, created_at`, p.Name, p.SlackChannel, repos(p.Repos), p.Env, p.Persona).Scan(&p.ID, &p.CreatedAt)
-}
-
-func (s *Store) UpdateProject(ctx context.Context, p projects.Project) error {
-	tag, err := s.q(ctx).Exec(ctx, `UPDATE projects SET name = $2, slack_channel = $3, repos = $4, env = $5, persona = $6 WHERE id = $1`,
-		p.ID, p.Name, p.SlackChannel, repos(p.Repos), p.Env, p.Persona)
-	return affected(tag, err, "project", p.ID)
-}
-
-func repos(r []projects.Repo) []projects.Repo {
-	if r == nil {
-		return []projects.Repo{}
-	}
-	return r
-}
-
-func (s *Store) GetProject(ctx context.Context, id int64) (projects.Project, error) {
-	rows, err := s.q(ctx).Query(ctx, `SELECT `+projectCols+` FROM projects WHERE id = $1`, id)
-	return one(rows, err, scanProject, "project", id)
-}
-
-func (s *Store) ListProjects(ctx context.Context) ([]projects.Project, error) {
-	rows, err := s.q(ctx).Query(ctx, `SELECT `+projectCols+` FROM projects ORDER BY id`)
-	return all(rows, err, scanProject)
-}
-
-func (s *Store) ProjectBySlackChannel(ctx context.Context, channel string) (projects.Project, error) {
-	rows, err := s.q(ctx).Query(ctx, `SELECT `+projectCols+` FROM projects WHERE slack_channel = $1 AND $1 <> ''`, channel)
-	return one(rows, err, scanProject, "project of channel", channel)
-}
-
-// fleet.Store
-
-func scanWorker(r pgx.CollectableRow) (w fleet.Worker, err error) {
-	var data []byte
-	if err = r.Scan(&data); err == nil {
-		err = json.Unmarshal(data, &w)
-	}
-	return w, err
-}
-
-func (s *Store) UpsertWorker(ctx context.Context, w fleet.Worker) error {
-	data, err := json.Marshal(w)
-	if err != nil {
-		return err
-	}
-	_, err = s.q(ctx).Exec(ctx, `INSERT INTO workers (id, data) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET data = $2`, w.ID, data)
-	return err
-}
-
-func (s *Store) GetWorker(ctx context.Context, id string) (fleet.Worker, error) {
-	rows, err := s.q(ctx).Query(ctx, `SELECT data FROM workers WHERE id = $1`, id)
-	return one(rows, err, scanWorker, "worker", id)
-}
-
-func (s *Store) ListWorkers(ctx context.Context) ([]fleet.Worker, error) {
-	rows, err := s.q(ctx).Query(ctx, `SELECT data FROM workers ORDER BY id`)
-	return all(rows, err, scanWorker)
-}
 
 // tasks.Store
 

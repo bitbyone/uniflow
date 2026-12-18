@@ -1,4 +1,5 @@
-// Package config holds what a person tunes at run time: personas.
+// Package config holds what a person tunes at run time: the control
+// plane's settings and the personas.
 package config
 
 import (
@@ -14,21 +15,23 @@ import (
 
 // Persona is how an agent is set up: what it is told and what runs it.
 type Persona struct {
-	Name           string    `json:"name"`
-	DisplayName    string    `json:"display_name"`
-	Icon           string    `json:"icon"`
-	Description    string    `json:"description"`
-	PromptTemplate string    `json:"prompt_template"`
-	Agent          string    `json:"agent"`
-	Model          string    `json:"model"`
-	Effort         string    `json:"effort"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	Name           string    `json:"name" yaml:"name"`
+	DisplayName    string    `json:"display_name" yaml:"display_name"`
+	Icon           string    `json:"icon" yaml:"icon"`
+	Description    string    `json:"description" yaml:"description"`
+	PromptTemplate string    `json:"prompt_template" yaml:"prompt_template"`
+	Agent          string    `json:"agent" yaml:"agent"`
+	Model          string    `json:"model" yaml:"model"`
+	Effort         string    `json:"effort" yaml:"effort"`
+	UpdatedAt      time.Time `json:"updated_at" yaml:"updated_at"`
 }
 
 type Store interface {
 	ListPersonas(ctx context.Context) ([]Persona, error)
 	GetPersona(ctx context.Context, name string) (Persona, error)
 	UpsertPersona(ctx context.Context, p Persona) error
+	GetSettings(ctx context.Context) (Settings, error)
+	SaveSettings(ctx context.Context, s Settings) error
 }
 
 type Service struct {

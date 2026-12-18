@@ -1,100 +1,263 @@
-// Package fleet is the registry of worker machines: what each offers and
-// how it is doing.
+// Package fleet is the registry of worker machines: their registration
+// and approval, the settings the person gives each, and how each is doing.
 package fleet
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"regexp"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
 )
 
+// Worker is a registered machine. Its Status is live and not stored.
 type Worker struct {
-	ID       string           `json:"id"`
-	Hostname string           `json:"hostname"`
+	ID           string                  `json:"id" yaml:"id"`
+	Hostname     string                  `json:"hostname" yaml:"hostname"`
+	Approved     bool                    `json:"approved" yaml:"approved"`
+	SecretHash   string                  `json:"-" yaml:"secret_hash"`
+	Settings     protocol.WorkerSettings `json:"settings" yaml:"settings"`
+	RegisteredAt time.Time               `json:"registered_at" yaml:"registered_at"`
+	Status       Status                  `json:"status" yaml:"-"`
+}
+
+type Status struct {
+	Online   bool             `json:"online"`
 	Version  string           `json:"version"`
-	Runner   string           `json:"runner"`
-	Envs     []string         `json:"envs"`
-	Agents   []string         `json:"agents"`
-	Slots    int              `json:"slots"`
-	SSHHost  string           `json:"ssh_host"`
 	Metrics  protocol.Metrics `json:"metrics"`
 	Running  []int64          `json:"running"`
-	Online   bool             `json:"online"`
 	LastSeen time.Time        `json:"last_seen"`
 }
 
 // Offers reports whether the worker can run an agent in an env. A worker
-// that lists no envs or agents takes any.
+// whose settings list no envs or agents takes any.
 func (w Worker) Offers(env, agent string) bool {
 	ok := func(list []string, v string) bool { return len(list) == 0 || slices.Contains(list, v) }
-	return ok(w.Envs, env) && ok(w.Agents, agent)
+	return ok(w.Settings.Envs, env) && ok(w.Settings.Agents, agent)
+}
+
+// DefaultSettings are what an approved worker starts with.
+func DefaultSettings() protocol.WorkerSettings {
+	return protocol.WorkerSettings{
+		Runner: protocol.RunnerUnibox, Slots: 2,
+		MCPListen: "127.0.0.1:7071", MCPPublicURL: "http://host.docker.internal:7071/mcp",
+		HeartbeatSeconds: 10, DemoStepMillis: 2000,
+	}
 }
 
 type Store interface {
 	UpsertWorker(ctx context.Context, w Worker) error
 	GetWorker(ctx context.Context, id string) (Worker, error)
 	ListWorkers(ctx context.Context) ([]Worker, error)
+	DeleteWorker(ctx context.Context, id string) error
+}
+
+// Link reaches connected workers. Implemented by the hub adapter.
+type Link interface {
+	Configure(ctx context.Context, workerID string, s protocol.WorkerSettings) error
+	Disconnect(workerID string)
 }
 
 type Service struct {
 	store Store
 	tx    core.TxRunner
 	pub   core.Publisher
+	link  Link
 	now   func() time.Time
+
+	mu     sync.Mutex
+	status map[string]Status
 }
 
-func NewService(store Store, tx core.TxRunner, pub core.Publisher) *Service {
-	return &Service{store: store, tx: tx, pub: pub, now: time.Now}
+func NewService(store Store, tx core.TxRunner, pub core.Publisher, link Link) *Service {
+	return &Service{store: store, tx: tx, pub: pub, link: link, now: time.Now, status: map[string]Status{}}
 }
 
-func (s *Service) List(ctx context.Context) ([]Worker, error) { return s.store.ListWorkers(ctx) }
+var idRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
-func (s *Service) Get(ctx context.Context, id string) (Worker, error) {
-	return s.store.GetWorker(ctx, id)
-}
-
-// Online lists the connected workers.
-func (s *Service) Online(ctx context.Context) ([]Worker, error) {
-	all, err := s.store.ListWorkers(ctx)
-	return slices.DeleteFunc(all, func(w Worker) bool { return !w.Online }), err
-}
-
-// Connected registers a worker that said hello.
-func (s *Service) Connected(ctx context.Context, h protocol.Hello) error {
-	return s.update(ctx, h.WorkerID, func(w *Worker) {
-		w.Hostname, w.Version, w.Runner = h.Hostname, h.Version, h.Runner
-		w.Envs, w.Agents, w.Slots, w.SSHHost = h.Envs, h.Agents, h.Slots, h.SSHHost
-		w.Running = h.RunningRuns
-		w.Online = true
-	})
-}
-
-func (s *Service) Heartbeat(ctx context.Context, id string, hb protocol.Heartbeat) error {
-	return s.update(ctx, id, func(w *Worker) {
-		w.Metrics, w.Running, w.Online = hb.Metrics, hb.RunningRuns, true
-	})
-}
-
-func (s *Service) Disconnected(ctx context.Context, id string) error {
-	return s.update(ctx, id, func(w *Worker) { w.Online = false })
-}
-
-func (s *Service) update(ctx context.Context, id string, f func(*Worker)) error {
-	return core.Commit(ctx, s.tx, s.pub, func(ctx context.Context) error {
-		w, err := s.store.GetWorker(ctx, id)
-		if errors.Is(err, core.ErrNotFound) {
-			w, err = Worker{ID: id}, nil
-		}
-		if err != nil {
+// Register records a worker that announced itself; it waits for approval.
+// Registering again with the same secret changes nothing; with another,
+// only while it is not approved yet.
+func (s *Service) Register(ctx context.Context, r protocol.Register) error {
+	if !idRE.MatchString(r.WorkerID) {
+		return fmt.Errorf("worker id %q: lower case letters, digits and dashes: %w", r.WorkerID, core.ErrInvalid)
+	}
+	if len(r.Secret) < 32 {
+		return fmt.Errorf("worker secret too short: %w", core.ErrInvalid)
+	}
+	return s.commit(ctx, r.WorkerID, func(ctx context.Context) error {
+		w, err := s.store.GetWorker(ctx, r.WorkerID)
+		switch {
+		case errors.Is(err, core.ErrNotFound):
+			w = Worker{ID: r.WorkerID, RegisteredAt: s.now()}
+		case err != nil:
 			return err
+		case w.Approved && w.SecretHash != hash(r.Secret):
+			return fmt.Errorf("worker %s is registered already; remove it in the web UI to register it again: %w", w.ID, core.ErrConflict)
 		}
-		f(&w)
-		w.LastSeen = s.now()
-		core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveWorkerUpdated, WorkerID: id})
+		w.Hostname, w.SecretHash = r.Hostname, hash(r.Secret)
 		return s.store.UpsertWorker(ctx, w)
 	})
+}
+
+// Authenticate checks a worker's credential.
+func (s *Service) Authenticate(ctx context.Context, id, secret string) (Worker, error) {
+	w, err := s.store.GetWorker(ctx, id)
+	if err != nil {
+		return w, err
+	}
+	if subtle.ConstantTimeCompare([]byte(w.SecretHash), []byte(hash(secret))) != 1 {
+		return w, fmt.Errorf("worker %s: wrong secret: %w", id, core.ErrInvalid)
+	}
+	return w, nil
+}
+
+// Approve lets a worker run agents, with default settings unless it has
+// some, and sends them to it.
+func (s *Service) Approve(ctx context.Context, id string) error {
+	return s.change(ctx, id, func(w *Worker) error {
+		w.Approved = true
+		if w.Settings.Runner == "" {
+			w.Settings = DefaultSettings()
+		}
+		return nil
+	})
+}
+
+// Configure replaces a worker's settings and sends them to it.
+func (s *Service) Configure(ctx context.Context, id string, set protocol.WorkerSettings) error {
+	if err := validate(set); err != nil {
+		return err
+	}
+	return s.change(ctx, id, func(w *Worker) error {
+		w.Settings = set
+		return nil
+	})
+}
+
+// Remove forgets a worker and drops its connection.
+func (s *Service) Remove(ctx context.Context, id string) error {
+	err := s.commit(ctx, id, func(ctx context.Context) error { return s.store.DeleteWorker(ctx, id) })
+	if err == nil {
+		s.link.Disconnect(id)
+		s.mu.Lock()
+		delete(s.status, id)
+		s.mu.Unlock()
+	}
+	return err
+}
+
+func (s *Service) change(ctx context.Context, id string, f func(*Worker) error) error {
+	var w Worker
+	err := s.commit(ctx, id, func(ctx context.Context) error {
+		var err error
+		if w, err = s.store.GetWorker(ctx, id); err != nil {
+			return err
+		}
+		if err := f(&w); err != nil {
+			return err
+		}
+		return s.store.UpsertWorker(ctx, w)
+	})
+	if err != nil || !w.Approved || !s.statusOf(id).Online {
+		return err
+	}
+	return s.link.Configure(ctx, id, w.Settings)
+}
+
+// Live status, kept in memory.
+
+// Connected marks a worker online and sends an approved one its settings.
+func (s *Service) Connected(ctx context.Context, h protocol.Hello) error {
+	w, err := s.store.GetWorker(ctx, h.WorkerID)
+	if err != nil {
+		return err
+	}
+	s.setStatus(h.WorkerID, func(st *Status) { st.Online, st.Version, st.Running = true, h.Version, h.RunningRuns })
+	if !w.Approved {
+		return nil
+	}
+	return s.link.Configure(ctx, w.ID, w.Settings)
+}
+
+func (s *Service) Heartbeat(_ context.Context, id string, hb protocol.Heartbeat) error {
+	s.setStatus(id, func(st *Status) { st.Online, st.Metrics, st.Running = true, hb.Metrics, hb.RunningRuns })
+	return nil
+}
+
+func (s *Service) Disconnected(_ context.Context, id string) error {
+	s.setStatus(id, func(st *Status) { st.Online = false })
+	return nil
+}
+
+func (s *Service) setStatus(id string, f func(*Status)) {
+	s.mu.Lock()
+	st := s.status[id]
+	f(&st)
+	st.LastSeen = s.now()
+	s.status[id] = st
+	s.mu.Unlock()
+	s.pub.Publish(core.LiveEvent{Kind: core.LiveWorkerUpdated, WorkerID: id})
+}
+
+func (s *Service) statusOf(id string) Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.status[id]
+}
+
+// Reads.
+
+func (s *Service) List(ctx context.Context) ([]Worker, error) {
+	ws, err := s.store.ListWorkers(ctx)
+	for i := range ws {
+		ws[i].Status = s.statusOf(ws[i].ID)
+	}
+	return ws, err
+}
+
+func (s *Service) Get(ctx context.Context, id string) (Worker, error) {
+	w, err := s.store.GetWorker(ctx, id)
+	w.Status = s.statusOf(id)
+	return w, err
+}
+
+// Available lists the workers that may take runs: approved and online.
+func (s *Service) Available(ctx context.Context) ([]Worker, error) {
+	ws, err := s.List(ctx)
+	return slices.DeleteFunc(ws, func(w Worker) bool { return !w.Approved || !w.Status.Online }), err
+}
+
+func (s *Service) commit(ctx context.Context, id string, fn func(ctx context.Context) error) error {
+	return core.Commit(ctx, s.tx, s.pub, func(ctx context.Context) error {
+		core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveWorkerUpdated, WorkerID: id})
+		return fn(ctx)
+	})
+}
+
+func validate(set protocol.WorkerSettings) error {
+	switch {
+	case set.Runner != protocol.RunnerUnibox && set.Runner != protocol.RunnerDemo:
+		return fmt.Errorf("runner %q: unibox or demo: %w", set.Runner, core.ErrInvalid)
+	case set.Slots < 1:
+		return fmt.Errorf("a worker needs at least one slot: %w", core.ErrInvalid)
+	case set.MCPListen == "":
+		return fmt.Errorf("the MCP listen address is needed: %w", core.ErrInvalid)
+	case set.HeartbeatSeconds < 1:
+		return fmt.Errorf("heartbeat: at least a second: %w", core.ErrInvalid)
+	}
+	return nil
+}
+
+func hash(secret string) string {
+	h := sha256.Sum256([]byte(secret))
+	return hex.EncodeToString(h[:])
 }

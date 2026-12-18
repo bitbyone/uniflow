@@ -17,9 +17,10 @@ configuration.
 flowchart LR
     Slack -- Socket Mode --> Server
     Web[Web UI] -- REST + SSE --> Server
-    Server[uniflow-server] --- DB[(PostgreSQL)]
+    Server[uniflow] --- DB[(PostgreSQL: state)]
+    Server --- Cfg[(~/.config/uniflow: configuration)]
     Server -- Kroki --> PNG[diagrams]
-    Server <== WebSocket + JSON, Tailscale ==> Worker[uniflow-worker]
+    Server <== WebSocket + JSON, Tailscale ==> Worker[uniworker]
     Worker -- "unibox run, in tmux" --> Agent
     Agent -- "MCP tools + job token" --> Worker
 ```
@@ -36,17 +37,21 @@ flowchart LR
 3. **Slices form a DAG, lower to higher:** `config`, `projects`, `fleet` →
    `tasks` → `runs`. A lower slice that has to trigger a higher one
    declares a hook interface, and the higher one implements it.
-4. **PostgreSQL is the source of truth** for projects, tasks, messages,
-   runs, workers and configuration. Git and unibox own repositories and
+4. **State lives in PostgreSQL, configuration in the config store.**
+   Tasks, messages and runs are in PostgreSQL. Settings, projects,
+   personas and the worker registry are in the config store (YAML files in
+   `~/.config/uniflow` for now). Git and unibox own repositories and
    branches, and uniflow does not reach into either.
 5. **Nothing in a sandbox holds a real credential.** An agent gets only
    its job token, which is valid for its own run and for the uniflow tools
    alone.
-6. **Configuration lives in the database** (personas, prompts, agents,
-   models, settings) and can be changed at run time. Environment variables
-   are only for deployment (addresses, tokens).
-7. **It all runs locally.** `make dev` runs the whole system with no
-   Slack, no unibox and no LLM: a demo runner stands in for the agent.
+6. **Everything is configured in the web UI** and takes effect without a
+   restart: Slack, Kroki, projects, personas, and each worker's settings,
+   which the control plane pushes to it. A worker keeps only its server
+   address and credential. No environment variables.
+7. **It all runs locally.** `make install`, `uniflow start`, `uniworker
+   register` and `uniworker start` run the whole system. With a worker set
+   to the `demo` runner it needs no Slack, no unibox and no LLM.
 8. **Tests are fast and state behaviour.** They read as a contract of
    what the system does. External services sit behind ports and are
    faked: an in-memory store, a fake gateway or Slack. A few integration
@@ -62,19 +67,20 @@ flowchart LR
 | --- | --- |
 | `internal/protocol` | server ↔ worker messages, job spec, agent tool names and arguments |
 | `internal/server/core` | shared kernel: errors, live events, `Publisher`, transactions |
-| `core/config` | personas: prompt template, agent, model |
+| `core/config` | control plane settings (Slack, Kroki) and personas |
 | `core/projects` | projects: Slack channel, repositories, unibox env, persona |
-| `core/fleet` | worker registry, capacity, metrics |
+| `core/fleet` | worker registry: registration, approval, settings; live status and metrics |
 | `core/tasks` | tasks, their thread (messages), open questions, closing |
 | `core/runs` | agent runs: queue, dispatch, prompt, tool calls, message delivery |
-| `internal/server/store` | `postgres` (migrations, queries) and `memstore` (in-memory, for tests and quick local runs); both implement every slice's store port |
+| `internal/server/store` | `postgres` (state), `files` (configuration in `~/.config/uniflow`), `memstore` (both, in memory, for tests); `localdb` starts a PostgreSQL container when no database is configured |
 | `internal/server/hub` | worker WebSocket connections |
 | `internal/server/bus` | in-process live events (SSE, Slack) |
 | `internal/server/api` | REST, SSE, the embedded SPA |
 | `internal/server/slack` | Slack adapter: thread ↔ task, persona posts, buttons, status message |
 | `internal/server/render` | Kroki client |
-| `internal/server/app` | configuration from env, wiring, lifecycle |
-| `internal/worker/bridge` | connection to the server, heartbeat, run lifecycle |
+| `internal/server/app` | wiring, lifecycle, applying settings changes |
+| `cmd/uniflow`, `cmd/uniworker` | the two binaries and their commands |
+| `internal/worker/bridge` | connection to the server, settings it pushes, heartbeat, run lifecycle |
 | `internal/worker/toolserver` | MCP endpoint for agents, job token check |
 | `internal/worker/runner` | `unibox` (tmux) and `demo` runners |
 | `internal/worker/metrics` | host CPU, memory, disk |
@@ -110,4 +116,5 @@ channels and for managing projects; agent-to-agent messages (a person's
 input is one more message among them); workflow graphs; routing by usage
 limits; resuming idle sessions; timeouts; web UI authentication (until
 then it is reachable over Tailscale only); how a sandbox reaches the worker's MCP
-endpoint.
+endpoint; a state store other than PostgreSQL (git); running as a service and
+automatic deployment.

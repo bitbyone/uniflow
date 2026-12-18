@@ -138,7 +138,8 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, ctx: context.Background(), api: newFakeSlack(t)}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	f.d = app.NewDomain(memstore.New(), nop{}, nopGateway{}, nil, log)
+	st := memstore.New()
+	f.d = app.NewDomain(st, st, nop{}, nopGateway{}, nil, log)
 	f.must(f.d.Config.EnsureDefaults(f.ctx))
 	_, err := f.d.Projects.Save(f.ctx, projects.Project{Name: "web", SlackChannel: "C1", Env: "dev", Persona: "engineer"})
 	f.must(err)
@@ -156,7 +157,9 @@ func (f *fixture) must(err error) {
 // startRun puts the task's queued run on worker w1 and starts it.
 func (f *fixture) startRun(taskID int64) int64 {
 	f.t.Helper()
-	f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: "w1", Slots: 1}))
+	f.must(f.d.Fleet.Register(f.ctx, protocol.Register{WorkerID: "w1", Secret: "0123456789abcdef0123456789abcdef"}))
+	f.must(f.d.Fleet.Approve(f.ctx, "w1"))
+	f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: "w1"}))
 	ok, err := f.d.Runs.DispatchOne(f.ctx)
 	f.must(err)
 	if !ok {
@@ -227,7 +230,9 @@ func (nop) Publish(core.LiveEvent) {}
 
 type nopGateway struct{}
 
-func (nopGateway) StartRun(context.Context, string, protocol.RunSpec) error       { return nil }
-func (nopGateway) StopRun(context.Context, string, protocol.StopRun) error        { return nil }
-func (nopGateway) ToolResult(context.Context, string, protocol.ToolResult) error  { return nil }
-func (nopGateway) Deliver(context.Context, string, protocol.DeliverMessage) error { return nil }
+func (nopGateway) StartRun(context.Context, string, protocol.RunSpec) error         { return nil }
+func (nopGateway) StopRun(context.Context, string, protocol.StopRun) error          { return nil }
+func (nopGateway) ToolResult(context.Context, string, protocol.ToolResult) error    { return nil }
+func (nopGateway) Deliver(context.Context, string, protocol.DeliverMessage) error   { return nil }
+func (nopGateway) Configure(context.Context, string, protocol.WorkerSettings) error { return nil }
+func (nopGateway) Disconnect(string)                                                {}

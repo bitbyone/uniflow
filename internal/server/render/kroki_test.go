@@ -18,7 +18,7 @@ func TestRenderMermaidPostsTheSourceAndReturnsThePNG(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	png, err := NewKroki(srv.URL).RenderMermaid(context.Background(), "graph TD; A-->B")
+	png, err := NewKroki(func() string { return srv.URL }).RenderMermaid(context.Background(), "graph TD; A-->B")
 
 	if err != nil || string(png) != "PNG" || got != "/mermaid/png graph TD; A-->B" {
 		t.Fatalf("png=%q err=%v request=%q", png, err, got)
@@ -31,7 +31,7 @@ func TestRenderMermaidReportsKrokisError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := NewKroki(srv.URL).RenderMermaid(context.Background(), "nonsense")
+	_, err := NewKroki(func() string { return srv.URL }).RenderMermaid(context.Background(), "nonsense")
 
 	if err == nil || !strings.Contains(err.Error(), "Syntax error") {
 		t.Fatalf("err = %v", err)

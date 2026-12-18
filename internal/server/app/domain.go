@@ -1,5 +1,5 @@
-// Package app wires uniflow-server together: the domain slices, the store,
-// the adapters, and their lifecycle.
+// Package app wires uniflow's control plane together: the domain slices,
+// the stores, the adapters, and their lifecycle.
 package app
 
 import (
@@ -13,15 +13,19 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
 
-// Store is everything the domain persists; postgres and memstore both
-// are one.
-type Store interface {
+// StateStore holds tasks and runs: postgres, or memstore in tests.
+type StateStore interface {
+	core.TxRunner
+	tasks.Store
+	runs.Store
+}
+
+// ConfigStore holds configuration: files, or memstore in tests.
+type ConfigStore interface {
 	core.TxRunner
 	config.Store
 	projects.Store
 	fleet.Store
-	tasks.Store
-	runs.Store
 }
 
 // Domain is the slices, wired to each other.
@@ -33,15 +37,21 @@ type Domain struct {
 	Runs     *runs.Service
 }
 
-func NewDomain(st Store, pub core.Publisher, gw runs.Gateway, r runs.Renderer, log *slog.Logger) *Domain {
+// Workers is how the domain reaches workers: the hub.
+type Workers interface {
+	runs.Gateway
+	fleet.Link
+}
+
+func NewDomain(state StateStore, cfg ConfigStore, pub core.Publisher, w Workers, r runs.Renderer, log *slog.Logger) *Domain {
 	d := &Domain{
-		Config:   config.NewService(st, st, pub),
-		Projects: projects.NewService(st, st, pub),
-		Fleet:    fleet.NewService(st, st, pub),
-		Tasks:    tasks.NewService(st, st, pub),
+		Config:   config.NewService(cfg, cfg, pub),
+		Projects: projects.NewService(cfg, cfg, pub),
+		Fleet:    fleet.NewService(cfg, cfg, pub, w),
+		Tasks:    tasks.NewService(state, state, pub),
 	}
 	d.Runs = runs.NewService(runs.Deps{
-		Store: st, Tx: st, Pub: pub, Gateway: gw, Renderer: r,
+		Store: state, Tx: state, Pub: pub, Gateway: w, Renderer: r,
 		Tasks: d.Tasks, Projects: d.Projects, Config: d.Config, Fleet: d.Fleet, Log: log,
 	})
 	d.Tasks.SetHooks(d.Runs)

@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { LiveEvent, LogLine, Persona, Project, Task, TaskDetail, Worker } from './types'
+import type { LiveEvent, LogLine, Persona, Project, Settings, SettingsChange, Task, TaskDetail, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -25,6 +25,12 @@ export const api = {
   attachmentURL: (id: number) => `/api/attachments/${id}`,
 
   workers: () => call<Worker[] | null>('GET', '/api/workers'),
+  approveWorker: (id: string) => call<void>('POST', `/api/workers/${encodeURIComponent(id)}/approve`),
+  configureWorker: (id: string, s: WorkerSettings) => call<void>('PUT', `/api/workers/${encodeURIComponent(id)}/settings`, s),
+  removeWorker: (id: string) => call<void>('DELETE', `/api/workers/${encodeURIComponent(id)}`),
+
+  settings: () => call<Settings>('GET', '/api/settings'),
+  saveSettings: (c: SettingsChange) => call<Settings>('PUT', '/api/settings', c),
 
   projects: () => call<Project[] | null>('GET', '/api/projects'),
   saveProject: (p: Project) =>

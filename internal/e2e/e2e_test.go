@@ -7,7 +7,6 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -16,11 +15,11 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/app"
+	"github.com/bitbyone/uniflow/internal/server/core/fleet"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 	"github.com/bitbyone/uniflow/internal/server/store/memstore"
 	"github.com/bitbyone/uniflow/internal/worker/bridge"
-	"github.com/bitbyone/uniflow/internal/worker/runner"
 )
 
 func TestATaskGoesFromTheFirstMessageToDone(t *testing.T) {
@@ -56,7 +55,7 @@ func TestATaskGoesFromTheFirstMessageToDone(t *testing.T) {
 	}
 	sys.waitFor(t, "the worker to free its slot", func() bool {
 		w, err := sys.d.Fleet.Get(sys.ctx, "w1")
-		return err == nil && len(w.Running) == 0
+		return err == nil && len(w.Status.Running) == 0
 	})
 }
 
@@ -72,7 +71,8 @@ func start(t *testing.T) *system {
 	t.Cleanup(cancel)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	srv, err := app.New(ctx, app.Config{WorkerToken: "secret"}, memstore.New(), fstest.MapFS{}, log)
+	st := memstore.New()
+	srv, err := app.New(ctx, st, st, fstest.MapFS{}, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,16 +85,22 @@ func start(t *testing.T) *system {
 		t.Fatal(err)
 	}
 
-	mux := http.NewServeMux()
-	tools := httptest.NewServer(mux)
-	t.Cleanup(tools.Close)
-	b := bridge.New(bridge.Config{
-		ServerURL: "ws" + strings.TrimPrefix(api.URL, "http") + "/api/workers/connect",
-		Token:     "secret",
-		Hello:     protocol.Hello{WorkerID: "w1", Slots: 1},
-		Heartbeat: 50 * time.Millisecond,
-	}, &runner.Demo{MCPURL: tools.URL + "/mcp", Step: 300 * time.Millisecond}, log)
-	mux.Handle("/mcp", b.Tools())
+	// As the person does it: register the worker, approve it in the web
+	// UI, set it to the demo runner, start it.
+	id := bridge.Identity{ServerURL: api.URL, WorkerID: "w1", Secret: "0123456789abcdef0123456789abcdef", Hostname: "test"}
+	if err := bridge.Register(ctx, api.URL, protocol.Register{WorkerID: id.WorkerID, Hostname: "test", Secret: id.Secret}); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.Domain.Fleet.Approve(ctx, "w1"); err != nil {
+		t.Fatal(err)
+	}
+	set := fleet.DefaultSettings()
+	set.Runner, set.Slots, set.MCPListen, set.HeartbeatSeconds, set.DemoStepMillis = protocol.RunnerDemo, 1, "127.0.0.1:0", 1, 300
+	if err := srv.Domain.Fleet.Configure(ctx, "w1", set); err != nil {
+		t.Fatal(err)
+	}
+	b := bridge.New(id, t.TempDir(), log)
+	t.Cleanup(b.Close)
 	go b.Run(ctx)
 	return &system{ctx: ctx, d: srv.Domain, project: p}
 }

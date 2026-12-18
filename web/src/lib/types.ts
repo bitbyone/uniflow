@@ -98,19 +98,43 @@ export interface Metrics {
   disk_total_bytes: number
 }
 
+export interface WorkerSettings {
+  runner: 'unibox' | 'demo'
+  slots: number
+  envs: string[] | null
+  agents: string[] | null
+  ssh_host: string
+  mcp_listen: string
+  mcp_public_url: string
+  heartbeat_seconds: number
+  demo_step_millis: number
+}
+
+export interface WorkerStatus {
+  online: boolean
+  version: string
+  metrics: Metrics
+  running: number[] | null
+  last_seen: string
+}
+
 export interface Worker {
   id: string
   hostname: string
-  version: string
-  runner: string
-  envs: string[] | null
-  agents: string[] | null
-  slots: number
-  ssh_host: string
-  metrics: Metrics
-  running: number[] | null
-  online: boolean
-  last_seen: string
+  approved: boolean
+  settings: WorkerSettings
+  registered_at: string
+  status: WorkerStatus
+}
+
+export interface Settings {
+  slack: { enabled: boolean; app_token_set: boolean; bot_token_set: boolean }
+  kroki_url: string
+}
+
+export interface SettingsChange {
+  slack: { enabled: boolean; app_token: string; bot_token: string }
+  kroki_url: string
 }
 
 export interface TaskDetail {
