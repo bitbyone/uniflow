@@ -70,6 +70,9 @@ make test-integration   # tests on real PostgreSQL (testcontainers)
 With `make dev`, approve the worker *local* under **Workers**, set its
 runner to `demo`, create a project, and start a task.
 
+To try real agents end to end on a machine with sbx and unibox, follow
+[docs/testing-on-a-worker.md](docs/testing-on-a-worker.md).
+
 ## Repository
 
 | Path | What |
@@ -79,4 +82,4 @@ runner to `demo`, create a project, and start a task.
 | `web/` | the web UI (SvelteKit SPA, TanStack Query, Web Awesome), embedded in `uniflow` |
 | `kit/` | uniflow's sbx kit, published to Docker Hub |
 | `deploy/` | Kroki for local use, Dockerfile |
-| `docs/` | [architecture](docs/architecture.md), [guidelines](docs/guidelines.md), [ADRs](docs/adr/) |
+| `docs/` | [architecture](docs/architecture.md), [guidelines](docs/guidelines.md), [ADRs](docs/adr/), [testing on a worker](docs/testing-on-a-worker.md) |
