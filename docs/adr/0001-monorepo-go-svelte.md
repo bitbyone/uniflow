@@ -1,6 +1,6 @@
 # 0001. One Go monorepo with an embedded Svelte SPA
 
-- Status: accepted
+- Status: accepted; its web UI part is superseded by 0007
 - Date: 2026-12-18
 
 ## Context

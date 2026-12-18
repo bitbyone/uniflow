@@ -1,0 +1,29 @@
+// Query keys and query options: the one place that says what is cached
+// under which key. Pages prefetch them in load and read them with
+// createQuery; live events invalidate them (live.ts).
+import { QueryClient, queryOptions } from '@tanstack/svelte-query'
+import { api } from './api'
+
+export const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false } },
+})
+
+export const keys = {
+  tasks: ['tasks'] as const,
+  task: (id: number) => ['tasks', id] as const,
+  logs: (run: number) => ['runs', run, 'logs'] as const,
+  workers: ['workers'] as const,
+  projects: ['projects'] as const,
+  personas: ['personas'] as const,
+  settings: ['settings'] as const,
+}
+
+export const q = {
+  tasks: () => queryOptions({ queryKey: keys.tasks, queryFn: async () => (await api.tasks()) ?? [] }),
+  task: (id: number) => queryOptions({ queryKey: keys.task(id), queryFn: () => api.task(id) }),
+  logs: (run: number) => queryOptions({ queryKey: keys.logs(run), queryFn: async () => (await api.logs(run)) ?? [] }),
+  workers: () => queryOptions({ queryKey: keys.workers, queryFn: async () => (await api.workers()) ?? [] }),
+  projects: () => queryOptions({ queryKey: keys.projects, queryFn: async () => (await api.projects()) ?? [] }),
+  personas: () => queryOptions({ queryKey: keys.personas, queryFn: async () => (await api.personas()) ?? [] }),
+  settings: () => queryOptions({ queryKey: keys.settings, queryFn: () => api.settings() }),
+}

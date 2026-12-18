@@ -93,7 +93,7 @@ func register(args []string) error {
 	if err := save(*dir, id); err != nil {
 		return err
 	}
-	fmt.Printf("Registered %q with %s.\nApprove it in the web UI: %s/#/workers\nThen run: uniworker start\n", id.ID, server, server)
+	fmt.Printf("Registered %q with %s.\nApprove it in the web UI: %s/workers\nThen run: uniworker start\n", id.ID, server, server)
 	return nil
 }
 

@@ -85,7 +85,7 @@ flowchart LR
 | `internal/worker/runner` | `unibox` (tmux) and `demo` runners |
 | `internal/worker/metrics` | host CPU, memory, disk |
 | `internal/e2e` | the end-to-end test: server, worker, MCP and demo agent in one process |
-| `web/` | Svelte 5 SPA, embedded with `//go:embed` |
+| `web/` | the web UI: SvelteKit SPA with TanStack Query and Web Awesome ([ADR 0007](adr/0007-web-ui-stack.md)), embedded with `//go:embed` |
 
 ## How a task goes
 
