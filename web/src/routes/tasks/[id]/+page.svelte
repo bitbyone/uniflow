@@ -3,7 +3,7 @@
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
   import { value } from '#lib/dom.ts'
-  import { emoji, stateLabel, stateVariant } from '#lib/format.ts'
+  import { emoji, pct, stateLabel, stateVariant, tokens } from '#lib/format.ts'
   import { q } from '#lib/queries.ts'
   import type { Question } from '#lib/types.ts'
 
@@ -114,6 +114,17 @@
               {r.worker_id ? `on ${r.worker_id}` : 'waiting for a worker'} ·
               <wa-relative-time date={r.started_at ?? r.created_at} sync></wa-relative-time>
             </div>
+            {#if r.usage?.turns || r.usage?.context_size}
+              {@const u = r.usage}
+              <div class="quiet usage">
+                {u.turns} {u.turns === 1 ? 'turn' : 'turns'}
+                {#if u.input_tokens || u.output_tokens}
+                  · {tokens(u.input_tokens + u.cached_read_tokens + u.cached_write_tokens)} in, {tokens(u.output_tokens)} out
+                {/if}
+                {#if u.context_size} · context {pct(u.context_used, u.context_size)}% of {tokens(u.context_size)}{/if}
+                {#if u.currency} · <wa-format-number type="currency" currency={u.currency} value={u.cost}></wa-format-number>{/if}
+              </div>
+            {/if}
             {#if r.attach_command}
               <div class="attach"><code>{r.attach_command}</code><wa-copy-button value={r.attach_command}></wa-copy-button></div>
             {/if}

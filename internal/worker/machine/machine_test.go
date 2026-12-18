@@ -36,13 +36,11 @@ version) echo '{"api_version":2,"version":"0.30.0"}' ;;
 env) echo '{"api_version":2,"envs":{"published":{"files":["`+published+`"]},"copied":{"files":["`+copied+`"]},"plain":{"files":["`+plain+`"]}}}' ;;
 sandbox) echo '{"api_version":2,"sandboxes":[{"name":"published","env":"published","agents":{"codex":"codex","claude":"claude"}}]}' ;;
 esac`),
-		Rex: write("rex", `#!/bin/sh
-echo '{"version":"1.4.0"}'`),
 	}
 
 	got := f.Find(context.Background())
 
-	want := protocol.Machine{Unibox: "0.30.0", Rex: "1.4.0", Problems: []string{}, Envs: []protocol.Env{
+	want := protocol.Machine{Unibox: "0.30.0", Problems: []string{}, Envs: []protocol.Env{
 		{Name: "copied", Kit: "../kits/uniflow", Agents: []string{}},
 		{Name: "plain", Agents: []string{}},
 		{Name: "published", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0", Agents: []string{"claude", "codex"}},
@@ -56,7 +54,7 @@ echo '{"version":"1.4.0"}'`),
 }
 
 func TestAMachineWithoutUniboxSaysSo(t *testing.T) {
-	got := Finder{Unibox: filepath.Join(t.TempDir(), "unibox"), Rex: "rex"}.Find(context.Background())
+	got := Finder{Unibox: filepath.Join(t.TempDir(), "unibox")}.Find(context.Background())
 
 	if got.Unibox != "" || len(got.Problems) != 1 || got.Ready("personal", "") {
 		t.Errorf("got %+v", got)

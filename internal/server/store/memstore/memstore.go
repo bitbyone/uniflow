@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
@@ -310,6 +311,18 @@ func (s *Store) GetRun(ctx context.Context, id int64) (runs.Run, error) {
 }
 
 func (s *Store) LockRun(ctx context.Context, id int64) (runs.Run, error) { return s.GetRun(ctx, id) }
+
+func (s *Store) SetRunUsage(ctx context.Context, runID int64, u protocol.Usage) error {
+	return do(s, ctx, func(d *data) error {
+		r, err := get(d.runs, runID, "run")
+		if err != nil {
+			return err
+		}
+		r.Usage = u
+		d.runs[runID] = r
+		return nil
+	})
+}
 
 func (s *Store) UpdateRun(ctx context.Context, r runs.Run) error {
 	return do(s, ctx, func(d *data) error { return put(d.runs, r.ID, r, "run") })

@@ -1,5 +1,12 @@
 import type { TaskState } from './types'
 
+// tokens says a count of tokens shortly: 950, 25k, 1.2M.
+export function tokens(n: number): string {
+  if (n < 1000) return String(n)
+  if (n < 1_000_000) return `${Math.round(n / 1000)}k`
+  return `${(n / 1_000_000).toFixed(1)}M`
+}
+
 export function pct(used: number, total: number): number {
   return total ? Math.round((used / total) * 100) : 0
 }

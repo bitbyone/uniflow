@@ -10,7 +10,7 @@ import (
 )
 
 // Version of the protocol a binary speaks, sent in Hello.
-const Version = 3
+const Version = 4
 
 // Envelope is one WebSocket frame.
 type Envelope struct {
@@ -24,6 +24,7 @@ const (
 	TypeHeartbeat   = "heartbeat"
 	TypeRunStarted  = "run_started"
 	TypeRunLog      = "run_log"
+	TypeRunUsage    = "run_usage"
 	TypeToolCall    = "tool_call"
 	TypeRunFinished = "run_finished"
 )
@@ -117,7 +118,6 @@ type Heartbeat struct {
 // the machine; the control plane only reads them.
 type Machine struct {
 	Unibox   string   `json:"unibox"`   // unibox's version, "" when missing
-	Rex      string   `json:"rex"`      // the Rex server's version, "" when unreachable
 	Envs     []Env    `json:"envs"`     // every unibox env, with or without the kit
 	Problems []string `json:"problems"` // what keeps runs from starting, for the person
 }
@@ -135,7 +135,7 @@ type Env struct {
 // Ready reports whether a run can start in env with agent ("" for the
 // env's own).
 func (m Machine) Ready(env, agent string) bool {
-	if m.Unibox == "" || m.Rex == "" {
+	if m.Unibox == "" {
 		return false
 	}
 	for _, e := range m.Envs {
@@ -198,6 +198,27 @@ type RunStarted struct {
 type RunLog struct {
 	RunID int64    `json:"run_id"`
 	Lines []string `json:"lines"`
+}
+
+// RunUsage is what a run has used so far, as its agent reports it.
+type RunUsage struct {
+	RunID int64 `json:"run_id"`
+	Usage Usage `json:"usage"`
+}
+
+// Usage of a run: its context now, and its tokens and cost so far. A
+// field the agent does not report is 0.
+type Usage struct {
+	Turns             int     `json:"turns"`
+	ContextUsed       int64   `json:"context_used"`
+	ContextSize       int64   `json:"context_size"`
+	InputTokens       int64   `json:"input_tokens"`
+	OutputTokens      int64   `json:"output_tokens"`
+	CachedReadTokens  int64   `json:"cached_read_tokens"`
+	CachedWriteTokens int64   `json:"cached_write_tokens"`
+	ThoughtTokens     int64   `json:"thought_tokens"`
+	Cost              float64 `json:"cost"`
+	Currency          string  `json:"currency"`
 }
 
 // Outcomes of a run.

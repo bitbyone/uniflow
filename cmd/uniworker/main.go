@@ -38,7 +38,7 @@ const usage = `uniworker - a uniflow worker
   uniworker register <control plane URL> [--name NAME] [--config DIR]
       announce this machine; approve it in the web UI (Workers)
   uniworker check
-      what this machine has for runs: unibox, Rex, envs with uniflow's kit
+      what this machine has for runs: unibox, envs with uniflow's kit
   uniworker start [--config DIR]
       connect and run agents, as the web UI sets this worker up
   uniworker version
@@ -108,8 +108,8 @@ func register(args []string) error {
 
 // check prints what the machine has for runs, as the worker reports it.
 func check(ctx context.Context) {
-	m := machine.Finder{Unibox: "unibox", Rex: "rex"}.Find(ctx)
-	fmt.Printf("unibox  %s\nRex     %s\n", cmp.Or(m.Unibox, "missing"), cmp.Or(m.Rex, "missing"))
+	m := machine.Finder{Unibox: "unibox"}.Find(ctx)
+	fmt.Printf("unibox  %s\n", cmp.Or(m.Unibox, "missing"))
 	for _, e := range m.Envs {
 		kit := "without uniflow's kit"
 		if e.Kit != "" {

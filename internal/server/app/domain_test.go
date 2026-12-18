@@ -47,6 +47,26 @@ func TestNewTaskStartsAnAgentOnAFreeWorker(t *testing.T) {
 	f.expectState(task.ID, tasks.StateRunning)
 }
 
+func TestARunKeepsWhatItsAgentReportsItUsed(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Add a health endpoint")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+	used := protocol.Usage{Turns: 2, ContextUsed: 25000, ContextSize: 1000000, InputTokens: 200, OutputTokens: 20, Cost: 0.25, Currency: "USD"}
+
+	f.must(f.d.Runs.RunUsage(f.ctx, "w1", protocol.RunUsage{RunID: run, Usage: used}))
+
+	rs, err := f.d.Runs.List(f.ctx, task.ID)
+	f.must(err)
+	if rs[0].Usage != used {
+		t.Errorf("usage %+v, want %+v", rs[0].Usage, used)
+	}
+	if err := f.d.Runs.RunUsage(f.ctx, "w2", protocol.RunUsage{RunID: run, Usage: used}); err == nil {
+		t.Error("another worker reported the run's usage")
+	}
+}
+
 func TestTaskWaitsWhileNoWorkerHasASlot(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
@@ -285,7 +305,7 @@ const secret = "0123456789abcdef0123456789abcdef"
 // hello is a worker connecting from a machine that has the fixture's env
 // with uniflow's kit.
 func hello(id string) protocol.Hello {
-	return protocol.Hello{WorkerID: id, Machine: protocol.Machine{Unibox: "0.30.0", Rex: "1.4.0",
+	return protocol.Hello{WorkerID: id, Machine: protocol.Machine{Unibox: "0.30.0",
 		Envs: []protocol.Env{{Name: "dev", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0"}}}}
 }
 

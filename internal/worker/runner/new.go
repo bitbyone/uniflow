@@ -14,7 +14,7 @@ func New(s protocol.WorkerSettings, localMCPURL, dir string) (Runner, error) {
 	case protocol.RunnerDemo:
 		return &Demo{MCPURL: localMCPURL, Step: time.Duration(s.DemoStepMillis) * time.Millisecond}, nil
 	case protocol.RunnerUnibox:
-		return &Unibox{Bin: "unibox", Rex: "rex", Dir: dir, Poll: 3 * time.Second}, nil
+		return &Unibox{Bin: "unibox", Dir: dir, MCPURL: s.MCPPublicURL}, nil
 	}
 	return nil, fmt.Errorf("unknown runner %q", s.Runner)
 }

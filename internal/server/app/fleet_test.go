@@ -130,9 +130,9 @@ func TestARunGoesToAMachineWhoseEnvHasUniflowsKit(t *testing.T) {
 		f.must(f.d.Fleet.Approve(f.ctx, id))
 		f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: id, Machine: m}))
 	}
-	connect("no-kit", protocol.Machine{Unibox: "0.30.0", Rex: "1.4.0", Envs: []protocol.Env{{Name: "dev"}}})
-	connect("no-rex", protocol.Machine{Unibox: "0.30.0", Envs: []protocol.Env{{Name: "dev", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0"}}})
-	connect("other-env", protocol.Machine{Unibox: "0.30.0", Rex: "1.4.0", Envs: []protocol.Env{{Name: "prod", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0"}}})
+	connect("no-kit", protocol.Machine{Unibox: "0.30.0", Envs: []protocol.Env{{Name: "dev"}}})
+	connect("no-unibox", protocol.Machine{Envs: []protocol.Env{{Name: "dev", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0"}}})
+	connect("other-env", protocol.Machine{Unibox: "0.30.0", Envs: []protocol.Env{{Name: "prod", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0"}}})
 
 	f.open("Anything")
 

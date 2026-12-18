@@ -43,8 +43,7 @@
 <wa-details summary="Add a worker" open={workers.data?.length === 0} class="add">
   <p class="quiet">
     On a machine that is to run agents: <a href="https://github.com/bitbyone/unibox" target="_blank">unibox</a> with an env
-    whose kits include <code>docker.io/bitbyone/uniflow-kit</code>, a running
-    <a href="https://www.superlogical.com/rex/" target="_blank">Rex</a> server, and uniflow (<code>make install</code>). Then:
+    whose kits include <code>docker.io/bitbyone/uniflow-kit</code>, and uniflow (<code>make install</code>). Then:
   </p>
   <pre class="mono">uniworker register {here}
 uniworker start</pre>
@@ -97,7 +96,7 @@ uniworker start</pre>
         </div>
         {#if w.status.online && w.settings.runner === 'unibox'}
           {@const mc = w.status.machine}
-          <div class="quiet">unibox {mc.unibox || 'missing'} · Rex {mc.rex || 'missing'}</div>
+          <div class="quiet">unibox {mc.unibox || 'missing'}</div>
           {#each mc.envs ?? [] as e (e.name)}
             <div class="env">
               <wa-icon name="cubes"></wa-icon> <b>{e.name}</b>

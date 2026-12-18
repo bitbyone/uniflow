@@ -1,6 +1,6 @@
 # 0009. Runs live in Rex sessions
 
-- Status: accepted
+- Status: superseded by 0012
 - Date: 2026-12-18
 
 ## Context
