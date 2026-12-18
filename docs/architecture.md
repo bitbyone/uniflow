@@ -117,10 +117,12 @@ reopens a `DONE` or `FAILED` task
 
 ## Not decided yet
 
-Kept here until each one gets an ADR: an orchestrator agent for project
-channels and for managing projects; several agents in one thread, led by
-one of them, and their messages to each other (proposed in
-[ADR 0010](adr/0010-agents-collaborate-in-a-thread.md)); workflow graphs; routing by usage
+Kept here until each one gets an ADR: several agents in one thread, led
+by one of them, started by a project's orchestrator or by the person
+(proposed in [ADR 0010](adr/0010-agents-collaborate-in-a-thread.md));
+personas as archetypes with project instances, and a project's knowledge
+base (proposed in [ADR 0011](adr/0011-personas-are-archetypes-projects-have-instances.md));
+an agent for managing projects; workflow graphs; routing by usage
 limits; resuming idle sessions; timeouts; web UI authentication (until
 then it is reachable over Tailscale only); a state store other than PostgreSQL (git); running as a service and
 automatic deployment.

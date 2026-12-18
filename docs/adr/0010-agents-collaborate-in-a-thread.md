@@ -9,15 +9,26 @@ The MVP gives each Slack thread one task worked on by one agent. The
 person wants a thread to be a piece of work that several agents do
 together, such as an architect, an engineer and a reviewer, and to talk
 to them in Slack. Some of the person's messages are for a particular
-agent; others are for whoever should handle them.
+agent; others are for whoever should handle them. Some work starts from
+the person, some from an agent watching the project's channel.
 
 ## Decision
 
-- A thread is still one task. Several agents take part in it, each with
-  its own persona, run and job token.
-- Every task has a **lead** agent. It reads the request, brings in other
-  personas as it needs them, splits the work and hands it over. The person
-  can also bring in an agent with an @mention.
+- A thread is one piece of work, which is one task. Several agents take
+  part in it, each one of the project's personas ([ADR 0011](0011-personas-are-archetypes-projects-have-instances.md))
+  with its own run and job token.
+- A thread starts in one of three ways:
+  - The person writes in the project's channel. The project's
+    **orchestrator** agent reads the message and starts a thread for it,
+    or answers in the channel when no work is needed.
+  - The person @mentions a persona in the channel, for example with a
+    pull request's link for the reviewer. That starts a thread whose lead
+    is the mentioned persona. The orchestrator stays out of it.
+  - The orchestrator starts one itself.
+- Every thread has a **lead** agent: the project's default lead, or the
+  persona mentioned. The lead brings in other personas of the project as
+  it needs them, splits the work and hands it over. The person can also
+  bring in an agent with an @mention in the thread.
 - Messages in the thread have a recipient: everyone, or one agent. A
   message that @mentions an agent goes to that agent. Any other message
   from the person goes to the lead, which passes it on. Each agent reads
@@ -29,6 +40,9 @@ agent; others are for whoever should handle them.
   conversation between agents is in the web UI.
 - Each agent works in its own unibox task, on its own branch. Agents hand
   work over through branches, and the lead brings it together.
+- Each project sets in the web UI how its threads work: the orchestrator
+  persona, the default lead, which personas may take part, and how many
+  agents may run at once, in a thread and in the project.
 
 ## Consequences
 
@@ -39,7 +53,5 @@ agent; others are for whoever should handle them.
 - An agent receives messages while it works. This is much simpler with
   an agent that runs without a terminal and gets each message as its
   next turn. That needs a unibox mode not built yet, so it comes first.
-- Open: how the lead chooses personas (from the project's personas, or
-  any); limits on how many agents work at once; whether a message the
-  person sends to the channel, outside any thread, goes to a channel
-  orchestrator. The channel orchestrator stays in "Not decided yet".
+- The orchestrator is a long-lived agent per project. How it runs, and
+  what it remembers between messages, is still open.
