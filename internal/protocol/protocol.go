@@ -6,10 +6,11 @@ package protocol
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 )
 
 // Version of the protocol a binary speaks, sent in Hello.
-const Version = 2
+const Version = 3
 
 // Envelope is one WebSocket frame.
 type Envelope struct {
@@ -67,6 +68,7 @@ type Hello struct {
 	Version         string `json:"version"`
 	// Runs the worker still has from before it reconnected.
 	RunningRuns []int64 `json:"running_runs"`
+	Machine     Machine `json:"machine"`
 }
 
 type Welcome struct {
@@ -78,15 +80,12 @@ type Welcome struct {
 
 // WorkerSettings is how a worker runs agents, as set in the web UI.
 type WorkerSettings struct {
-	Runner           string   `json:"runner" yaml:"runner"` // unibox or demo
-	Slots            int      `json:"slots" yaml:"slots"`
-	Envs             []string `json:"envs" yaml:"envs"`
-	Agents           []string `json:"agents" yaml:"agents"`
-	SSHHost          string   `json:"ssh_host" yaml:"ssh_host"`
-	MCPListen        string   `json:"mcp_listen" yaml:"mcp_listen"`
-	MCPPublicURL     string   `json:"mcp_public_url" yaml:"mcp_public_url"`
-	HeartbeatSeconds int      `json:"heartbeat_seconds" yaml:"heartbeat_seconds"`
-	DemoStepMillis   int      `json:"demo_step_millis" yaml:"demo_step_millis"`
+	Runner           string `json:"runner" yaml:"runner"` // unibox or demo
+	Slots            int    `json:"slots" yaml:"slots"`
+	MCPListen        string `json:"mcp_listen" yaml:"mcp_listen"`
+	MCPPublicURL     string `json:"mcp_public_url" yaml:"mcp_public_url"`
+	HeartbeatSeconds int    `json:"heartbeat_seconds" yaml:"heartbeat_seconds"`
+	DemoStepMillis   int    `json:"demo_step_millis" yaml:"demo_step_millis"`
 }
 
 // Runners a worker can be set to.
@@ -110,6 +109,41 @@ type Metrics struct {
 type Heartbeat struct {
 	Metrics     Metrics `json:"metrics"`
 	RunningRuns []int64 `json:"running_runs"`
+	Machine     Machine `json:"machine"`
+}
+
+// Machine is what a worker found on its machine for runs: the tools they
+// need and the unibox envs they can run in. The person sets these up on
+// the machine; the control plane only reads them.
+type Machine struct {
+	Unibox   string   `json:"unibox"`   // unibox's version, "" when missing
+	Rex      string   `json:"rex"`      // the Rex server's version, "" when unreachable
+	Envs     []Env    `json:"envs"`     // every unibox env, with or without the kit
+	Problems []string `json:"problems"` // what keeps runs from starting, for the person
+}
+
+// Env is a unibox env of a worker's machine.
+type Env struct {
+	Name string `json:"name"`
+	// Kit is uniflow's kit as the env's files name it, "" when they do
+	// not: its agents cannot reach uniflow's tools then.
+	Kit string `json:"kit"`
+	// Agents its sandboxes have; empty until unibox has made one.
+	Agents []string `json:"agents"`
+}
+
+// Ready reports whether a run can start in env with agent ("" for the
+// env's own).
+func (m Machine) Ready(env, agent string) bool {
+	if m.Unibox == "" || m.Rex == "" {
+		return false
+	}
+	for _, e := range m.Envs {
+		if e.Name == env {
+			return e.Kit != "" && (agent == "" || len(e.Agents) == 0 || slices.Contains(e.Agents, agent))
+		}
+	}
+	return false
 }
 
 // RunSpec is everything a worker needs to run one agent on one task.

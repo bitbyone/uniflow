@@ -36,6 +36,8 @@ export const api = {
   saveProject: (p: Project) =>
     p.id ? call<Project>('PUT', `/api/projects/${p.id}`, p) : call<Project>('POST', '/api/projects', p),
 
+  slackManifest: async () => (await fetch('/api/slack/manifest')).text(),
+
   personas: () => call<Persona[] | null>('GET', '/api/personas'),
   savePersona: (p: Persona) => call<Persona>('PUT', `/api/personas/${encodeURIComponent(p.name)}`, p),
 }

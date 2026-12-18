@@ -277,10 +277,17 @@ func (f *fixture) worker(id string, slots int) {
 	set := fleet.DefaultSettings()
 	set.Slots = slots
 	f.must(f.d.Fleet.Configure(f.ctx, id, set))
-	f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: id}))
+	f.must(f.d.Runs.WorkerHello(f.ctx, hello(id)))
 }
 
 const secret = "0123456789abcdef0123456789abcdef"
+
+// hello is a worker connecting from a machine that has the fixture's env
+// with uniflow's kit.
+func hello(id string) protocol.Hello {
+	return protocol.Hello{WorkerID: id, Machine: protocol.Machine{Unibox: "0.30.0", Rex: "1.4.0",
+		Envs: []protocol.Env{{Name: "dev", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0"}}}}
+}
 
 // open starts a task and dispatches, as the server's loop would.
 func (f *fixture) open(text string) tasks.Task {

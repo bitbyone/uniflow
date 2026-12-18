@@ -1,0 +1,33 @@
+# Slack
+
+uniflow talks to people through one Slack app in Socket Mode, so the
+control plane needs no public URL. Its manifest is
+[`internal/server/slack/manifest.yaml`](../internal/server/slack/manifest.yaml).
+
+1. In the web UI, open **Settings** and click **Create the Slack app**. It
+   opens Slack with the manifest filled in, and Slack asks which workspace.
+   Without the UI, paste the manifest into *Create New App → From a
+   manifest* at <https://api.slack.com/apps>.
+2. **Install to Workspace**, then copy the *Bot User OAuth Token*
+   (`xoxb-…`) from *OAuth & Permissions*.
+3. In *Basic Information → App-Level Tokens*, generate a token with the
+   `connections:write` scope (`xapp-…`).
+4. Paste both into **Settings**, turn on *Connect to Slack*, and save. It
+   connects at once.
+5. For each project, invite the app to its channel (`/invite @uniflow`),
+   and give the project the channel's ID: *channel details → About*, at
+   the bottom (`C…`).
+
+A top-level message in the channel opens a task, and replies in its thread
+go to the task's agent.
+
+| Scope | For |
+| --- | --- |
+| `channels:history`, `groups:history` | messages in a project's public or private channel |
+| `chat:write` | task threads, status messages, questions |
+| `chat:write.customize` | posts under a persona's name and icon |
+| `files:write` | diagrams |
+| `users:read` | the names of who wrote |
+
+When the adapter calls a new Slack method, add its scope here and to the
+manifest. An installed app then needs reinstalling.

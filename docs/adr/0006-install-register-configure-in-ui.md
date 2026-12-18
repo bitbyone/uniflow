@@ -25,8 +25,8 @@ The person wants to install it, start it, and do the rest by clicking.
   them in `~/.config/uniflow/worker.yaml` and announces the worker. It
   appears in the web UI as pending until the person approves it.
   `uniworker start` connects with that credential.
-- A worker's settings (runner, slots, envs, agents, SSH host, MCP
-  addresses, heartbeat) are edited in the web UI, and the control plane
+- A worker's settings (runner, slots, MCP addresses, heartbeat; envs,
+  agents and SSH host until ADR 0008 and 0009) are edited in the web UI, and the control plane
   pushes them to the worker (`configure`) when it connects and whenever
   they change.
 - Slack tokens and the Kroki address are settings too. They take effect

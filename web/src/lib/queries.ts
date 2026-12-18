@@ -15,6 +15,7 @@ export const keys = {
   workers: ['workers'] as const,
   projects: ['projects'] as const,
   personas: ['personas'] as const,
+  slackManifest: ['slack-manifest'] as const,
   settings: ['settings'] as const,
 }
 
@@ -25,5 +26,6 @@ export const q = {
   workers: () => queryOptions({ queryKey: keys.workers, queryFn: async () => (await api.workers()) ?? [] }),
   projects: () => queryOptions({ queryKey: keys.projects, queryFn: async () => (await api.projects()) ?? [] }),
   personas: () => queryOptions({ queryKey: keys.personas, queryFn: async () => (await api.personas()) ?? [] }),
+  slackManifest: () => queryOptions({ queryKey: keys.slackManifest, queryFn: () => api.slackManifest(), staleTime: Infinity }),
   settings: () => queryOptions({ queryKey: keys.settings, queryFn: () => api.settings() }),
 }

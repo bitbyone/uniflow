@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
-  import { value } from '#lib/dom.ts'
+  import { onClosed, value } from '#lib/dom.ts'
   import { pct } from '#lib/format.ts'
   import { q } from '#lib/queries.ts'
   import type { Worker, WorkerSettings } from '#lib/types.ts'
@@ -12,22 +12,19 @@
   const here = `${location.protocol}//${location.host}`
 
   // The worker whose settings are open, and the form's values.
-  let editing = $state<{ id: string; s: WorkerSettings; envs: string; agents: string } | null>(null)
+  let editing = $state<{ id: string; s: WorkerSettings } | null>(null)
 
   const approve = createMutation(() => ({ mutationFn: (id: string) => api.approveWorker(id) }))
   const remove = createMutation(() => ({ mutationFn: (id: string) => api.removeWorker(id), onSuccess: () => (editing = null) }))
   const configure = createMutation(() => ({
-    mutationFn: (e: NonNullable<typeof editing>) => api.configureWorker(e.id, { ...e.s, envs: list(e.envs), agents: list(e.agents) }),
+    mutationFn: (e: NonNullable<typeof editing>) => api.configureWorker(e.id, e.s),
     onSuccess: () => (editing = null),
   }))
   const error = $derived(approve.error ?? remove.error ?? workers.error)
 
-  const list = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean)
-
   function edit(w: Worker) {
     configure.reset()
-    const s = $state.snapshot(w.settings) as WorkerSettings
-    editing = { id: w.id, s, envs: (s.envs ?? []).join(', '), agents: (s.agents ?? []).join(', ') }
+    editing = { id: w.id, s: $state.snapshot(w.settings) as WorkerSettings }
   }
 
   function removeWorker(w: Worker) {
@@ -44,10 +41,14 @@
 {#if error}<wa-callout variant="danger" size="s">{error.message}</wa-callout>{/if}
 
 <wa-details summary="Add a worker" open={workers.data?.length === 0} class="add">
-  <p class="quiet">On a machine that is to run agents (unibox, tmux), after <code>make install</code>:</p>
+  <p class="quiet">
+    On a machine that is to run agents: <a href="https://github.com/bitbyone/unibox" target="_blank">unibox</a> with an env
+    whose kits include <code>docker.io/bitbyone/uniflow-kit</code>, a running
+    <a href="https://www.superlogical.com/rex/" target="_blank">Rex</a> server, and uniflow (<code>make install</code>). Then:
+  </p>
   <pre class="mono">uniworker register {here}
 uniworker start</pre>
-  <p class="quiet">It shows up here to be approved and set up.</p>
+  <p class="quiet">It shows up here to be approved, with what it found on the machine; <code>uniworker check</code> says the same there.</p>
 </wa-details>
 
 {#if pending.length}
@@ -94,13 +95,27 @@ uniworker start</pre>
           Slots <b>{w.status.running?.length ?? 0}</b> / {w.settings.slots} busy
           {#if w.status.running?.length}<span class="quiet">(runs {w.status.running.join(', ')})</span>{/if}
         </div>
-        <div class="quiet">Envs: {w.settings.envs?.join(', ') || 'any'} · Agents: {w.settings.agents?.join(', ') || 'any'}</div>
+        {#if w.status.online && w.settings.runner === 'unibox'}
+          {@const mc = w.status.machine}
+          <div class="quiet">unibox {mc.unibox || 'missing'} · Rex {mc.rex || 'missing'}</div>
+          {#each mc.envs ?? [] as e (e.name)}
+            <div class="env">
+              <wa-icon name="cubes"></wa-icon> <b>{e.name}</b>
+              {#if e.kit}
+                <span class="quiet">{e.agents?.length ? e.agents.join(', ') : 'no sandbox yet'}</span>
+              {:else}
+                <wa-badge variant="warning" appearance="outlined" pill>no uniflow kit</wa-badge>
+              {/if}
+            </div>
+          {/each}
+          {#each mc.problems ?? [] as p}<wa-callout variant="warning" size="s">{p}</wa-callout>{/each}
+        {/if}
       </div>
     </wa-card>
   {/each}
 </div>
 
-<wa-dialog label="Worker {editing?.id ?? ''}" open={!!editing} onwa-after-hide={() => (editing = null)} style="--width: 44rem">
+<wa-dialog label="Worker {editing?.id ?? ''}" open={!!editing} onwa-after-hide={onClosed(() => (editing = null))} style="--width: 44rem">
   {#if editing}
     <form class="stack" onsubmit={save}>
       <div class="cols">
@@ -109,9 +124,6 @@ uniworker start</pre>
           <wa-option value="demo">demo: scripted, for testing</wa-option>
         </wa-select>
         <wa-input label="Slots" type="number" min="1" value={String(editing.s.slots)} oninput={(e: Event) => editing && (editing.s.slots = Number(value(e)))}></wa-input>
-        <wa-input label="unibox envs" hint="comma separated; empty takes any" value={editing.envs} oninput={(e: Event) => editing && (editing.envs = value(e))}></wa-input>
-        <wa-input label="Agents" hint="comma separated; empty takes any" value={editing.agents} oninput={(e: Event) => editing && (editing.agents = value(e))}></wa-input>
-        <wa-input label="SSH host" hint="how to reach this machine to attach" placeholder="box.tailnet.ts.net" value={editing.s.ssh_host} oninput={(e: Event) => editing && (editing.s.ssh_host = value(e))}></wa-input>
         <wa-input label="Heartbeat (seconds)" type="number" min="1" value={String(editing.s.heartbeat_seconds)} oninput={(e: Event) => editing && (editing.s.heartbeat_seconds = Number(value(e)))}></wa-input>
         <wa-input label="MCP listens on" value={editing.s.mcp_listen} oninput={(e: Event) => editing && (editing.s.mcp_listen = value(e))}></wa-input>
         <wa-input label="MCP URL for sandboxes" value={editing.s.mcp_public_url} oninput={(e: Event) => editing && (editing.s.mcp_public_url = value(e))}></wa-input>
@@ -167,6 +179,11 @@ uniworker start</pre>
   }
   .metric wa-progress-bar {
     --track-height: 0.4rem;
+  }
+  .env {
+    display: flex;
+    align-items: center;
+    gap: var(--wa-space-2xs);
   }
   .cols {
     display: grid;

@@ -1,6 +1,6 @@
 # 0004. Agents run interactively in tmux; messages are pushed, then read with a tool
 
-- Status: accepted
+- Status: accepted; tmux superseded by 0009
 - Date: 2026-12-18
 
 ## Context

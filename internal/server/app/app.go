@@ -17,6 +17,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/hub"
 	"github.com/bitbyone/uniflow/internal/server/render"
+	"github.com/bitbyone/uniflow/internal/server/slack"
 )
 
 // Server is the control plane, wired.
@@ -46,6 +47,7 @@ func New(ctx context.Context, state StateStore, cfg ConfigStore, spa fs.FS, log 
 	api.Routes(mux, api.Deps{
 		Config: s.Domain.Config, Projects: s.Domain.Projects, Fleet: s.Domain.Fleet,
 		Tasks: s.Domain.Tasks, Runs: s.Domain.Runs, Events: s.events, SPA: spa, Log: log,
+		SlackManifest: slack.Manifest,
 	})
 	s.Handler = mux
 	return s, nil

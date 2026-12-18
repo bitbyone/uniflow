@@ -37,7 +37,8 @@ func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	must(t, err)
 	must(t, d.Fleet.Register(ctx, protocol.Register{WorkerID: "w1", Secret: "0123456789abcdef0123456789abcdef"}))
 	must(t, d.Fleet.Approve(ctx, "w1"))
-	must(t, d.Runs.WorkerHello(ctx, protocol.Hello{WorkerID: "w1"}))
+	must(t, d.Runs.WorkerHello(ctx, protocol.Hello{WorkerID: "w1", Machine: protocol.Machine{Unibox: "0.30.0", Rex: "1.4.0",
+		Envs: []protocol.Env{{Name: "dev", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0"}}}}))
 
 	task, err := d.Tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: "Do it", By: "jan", SlackChannel: "C1", SlackThreadTS: "1.1"})
 	must(t, err)

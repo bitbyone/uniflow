@@ -6,6 +6,10 @@
   import type { SettingsChange } from '#lib/types.ts'
 
   const settings = createQuery(() => q.settings())
+  const manifest = createQuery(() => q.slackManifest())
+  const createURL = $derived(
+    manifest.data ? `https://api.slack.com/apps?new_app=1&manifest_yaml=${encodeURIComponent(manifest.data)}` : undefined,
+  )
 
   // The form starts from the settings as loaded; tokens are never sent back,
   // so their fields start empty and an empty one keeps what is set.
@@ -39,11 +43,21 @@
 <form class="stack" onsubmit={submit}>
   <section class="panel stack">
     <h2>Slack</h2>
-    <p class="quiet">
-      A Slack app in Socket Mode: an app-level token with <code>connections:write</code>, and a bot token with
-      <code>chat:write</code>, <code>chat:write.customize</code>, <code>channels:history</code>, <code>files:write</code> and
-      <code>users:read</code>, subscribed to <code>message.channels</code>. Each project names its channel.
-    </p>
+    <ol class="steps">
+      <li>
+        Create the Slack app from uniflow's manifest; it asks which workspace.
+        <wa-button size="s" href={createURL} target="_blank" disabled={!manifest.data}>
+          <wa-icon slot="end" name="arrow-up-right-from-square"></wa-icon> Create the Slack app
+        </wa-button>
+      </li>
+      <li>Install it to the workspace, and copy the <b>bot token</b> from <i>OAuth &amp; Permissions</i>.</li>
+      <li>In <i>Basic Information</i>, generate an <b>app-level token</b> with <code>connections:write</code>.</li>
+      <li>Invite the app to each project's channel (<code>/invite @uniflow</code>), and give the project its channel ID.</li>
+    </ol>
+    <wa-details summary="Manifest">
+      <wa-copy-button value={manifest.data ?? ''}></wa-copy-button>
+      <pre class="mono">{manifest.data ?? ''}</pre>
+    </wa-details>
     <wa-switch checked={form.slack.enabled} onchange={(e: Event) => (form.slack.enabled = checked(e))}>Connect to Slack</wa-switch>
     <div class="cols">
       <wa-input label="App-level token" type="password" autocomplete="off" placeholder="xapp-…" hint={tokenHint(settings.data?.slack.app_token_set)}
@@ -77,5 +91,20 @@
   }
   form {
     max-width: 60rem;
+  }
+  .steps {
+    margin: 0;
+    padding-left: var(--wa-space-l);
+    display: flex;
+    flex-direction: column;
+    gap: var(--wa-space-2xs);
+  }
+  .steps wa-button {
+    margin-left: var(--wa-space-xs);
+  }
+  pre {
+    margin: 0;
+    font-size: var(--wa-font-size-s);
+    white-space: pre-wrap;
   }
 </style>

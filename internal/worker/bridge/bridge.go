@@ -21,6 +21,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
+	"github.com/bitbyone/uniflow/internal/worker/machine"
 	"github.com/bitbyone/uniflow/internal/worker/metrics"
 	"github.com/bitbyone/uniflow/internal/worker/runner"
 	"github.com/bitbyone/uniflow/internal/worker/toolserver"
@@ -39,11 +40,18 @@ type Identity struct {
 // notifyText is typed into an agent's session when messages arrive.
 const notifyText = "[uniflow] You have new messages from the person. Call the read_messages tool."
 
+// machineEvery is how often the machine is looked at again: the person
+// sets up envs on it now and then.
+const machineEvery = time.Minute
+
 type Bridge struct {
 	id    Identity
 	dir   string
 	tools *toolserver.Server
 	log   *slog.Logger
+	// Machine finds what the machine has for runs; unibox and Rex by
+	// default.
+	Machine func(ctx context.Context) protocol.Machine
 
 	mu       sync.Mutex
 	conn     *websocket.Conn
@@ -53,6 +61,10 @@ type Bridge struct {
 	runs     map[int64]*run
 	calls    map[string]chan protocol.ToolResult
 	seq      atomic.Int64
+
+	foundMu sync.Mutex
+	found   protocol.Machine
+	foundAt time.Time
 }
 
 type mcpServer struct {
@@ -69,7 +81,8 @@ type run struct {
 // New makes a bridge for a registered worker; dir is where runs keep
 // their files.
 func New(id Identity, dir string, log *slog.Logger) *Bridge {
-	b := &Bridge{id: id, dir: dir, log: log, runs: map[int64]*run{}, calls: map[string]chan protocol.ToolResult{}}
+	b := &Bridge{id: id, dir: dir, log: log, runs: map[int64]*run{}, calls: map[string]chan protocol.ToolResult{},
+		Machine: machine.Finder{Unibox: "unibox", Rex: "rex"}.Find}
 	b.tools = toolserver.New(b, id.Version)
 	return b
 }
@@ -146,7 +159,7 @@ func (b *Bridge) session(ctx context.Context) error {
 
 	hello := protocol.Hello{
 		ProtocolVersion: protocol.Version, WorkerID: b.id.WorkerID, Hostname: b.id.Hostname,
-		Version: b.id.Version, RunningRuns: b.runIDs(),
+		Version: b.id.Version, RunningRuns: b.runIDs(), Machine: b.machine(ctx, true),
 	}
 	if err := b.send(ctx, protocol.TypeHello, hello); err != nil {
 		return err
@@ -171,7 +184,7 @@ func (b *Bridge) session(ctx context.Context) error {
 
 func (b *Bridge) heartbeats(ctx context.Context) {
 	for {
-		hb := protocol.Heartbeat{Metrics: metrics.Read(ctx, "/"), RunningRuns: b.runIDs()}
+		hb := protocol.Heartbeat{Metrics: metrics.Read(ctx, "/"), RunningRuns: b.runIDs(), Machine: b.machine(ctx, false)}
 		if err := b.send(ctx, protocol.TypeHeartbeat, hb); err != nil {
 			return
 		}
@@ -187,6 +200,17 @@ func (b *Bridge) heartbeats(ctx context.Context) {
 		case <-time.After(every):
 		}
 	}
+}
+
+// machine is what the machine has for runs, looked at again when fresh
+// says so or the last look is old.
+func (b *Bridge) machine(ctx context.Context, fresh bool) protocol.Machine {
+	b.foundMu.Lock()
+	defer b.foundMu.Unlock()
+	if fresh || time.Since(b.foundAt) > machineEvery {
+		b.found, b.foundAt = b.Machine(ctx), time.Now()
+	}
+	return b.found
 }
 
 // configure takes the settings the person gave this worker: the MCP

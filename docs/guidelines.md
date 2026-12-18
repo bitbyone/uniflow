@@ -36,7 +36,9 @@ The stack is described in [ADR 0007](adr/0007-web-ui-stack.md).
 - **Components:** use Web Awesome first (`<wa-button>`, `<wa-input>`,
   `<wa-select>`, `<wa-dialog>`, `<wa-badge>`, `<wa-card>`…), imported in
   `#lib/webawesome.ts`. Read their values with `#lib/dom.ts`
-  (`value(e)`, `checked(e)`) in `oninput` / `onchange` handlers. Write a
+  (`value(e)`, `checked(e)`) in `oninput` / `onchange` handlers, and
+  close a dialog with `onClosed(…)`: its selects send the same
+  `wa-after-hide` up. Write a
   Svelte component only for an app-specific composition that repeats.
 - **Look:** Web Awesome's default theme in light and dark. Use its
   tokens (`--wa-color-*`, `--wa-space-*`, `--wa-font-size-*`) and never a
