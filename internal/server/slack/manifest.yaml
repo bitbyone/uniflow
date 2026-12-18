@@ -1,0 +1,31 @@
+# The Slack app uniflow talks through. Create it from this manifest (the
+# web UI's Settings link fills it in), then give uniflow its two tokens:
+# the bot token from OAuth & Permissions, and an app-level token with
+# connections:write from Basic Information. See docs/slack.md.
+display_information:
+  name: uniflow
+  description: The agents of a software factory, one task per thread.
+  background_color: "#1d1c1d"
+features:
+  bot_user:
+    display_name: uniflow
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      - channels:history     # messages in a project's public channel
+      - groups:history       # and in a private one
+      - chat:write           # task threads, status messages, questions
+      - chat:write.customize # posts under a persona's name and icon
+      - files:write          # diagrams
+      - users:read           # the names of who wrote
+settings:
+  event_subscriptions:
+    bot_events:
+      - message.channels
+      - message.groups
+  interactivity:
+    is_enabled: true         # answer and close buttons
+  org_deploy_enabled: false
+  socket_mode_enabled: true  # no public URL: uniflow dials Slack
+  token_rotation_enabled: false

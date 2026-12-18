@@ -47,6 +47,33 @@ func TestNewTaskStartsAnAgentOnAFreeWorker(t *testing.T) {
 	f.expectState(task.ID, tasks.StateRunning)
 }
 
+func TestARunTellsTheWorkerWhereItsEnvComesFrom(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	_, err := f.d.Config.SaveEnv(f.ctx, config.Env{
+		Name: "dev", Repo: "https://github.com/example/agent-sandboxes.git", File: "sandboxes/dev.sbxenv.yaml",
+	})
+	f.must(err)
+
+	f.open("Add a health endpoint")
+
+	want := protocol.EnvSource{Repo: "https://github.com/example/agent-sandboxes.git", File: "sandboxes/dev.sbxenv.yaml"}
+	if got := f.gw.lastStart(t).EnvSource; got == nil || *got != want {
+		t.Errorf("env source = %+v, want %+v", got, want)
+	}
+}
+
+func TestAnEnvSetUpByHandHasNoSource(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+
+	f.open("Add a health endpoint")
+
+	if got := f.gw.lastStart(t).EnvSource; got != nil {
+		t.Errorf("env source = %+v, want none", got)
+	}
+}
+
 func TestTaskWaitsWhileNoWorkerHasASlot(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)

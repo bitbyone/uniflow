@@ -1,23 +1,24 @@
 <script lang="ts">
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
-  import { value } from '#lib/dom.ts'
+  import { onClosed, value, values } from '#lib/dom.ts'
   import { pct } from '#lib/format.ts'
   import { q } from '#lib/queries.ts'
   import type { Worker, WorkerSettings } from '#lib/types.ts'
 
   const workers = createQuery(() => q.workers())
+  const envs = createQuery(() => q.envs())
   const pending = $derived((workers.data ?? []).filter((w) => !w.approved))
   const approved = $derived((workers.data ?? []).filter((w) => w.approved))
   const here = `${location.protocol}//${location.host}`
 
   // The worker whose settings are open, and the form's values.
-  let editing = $state<{ id: string; s: WorkerSettings; envs: string; agents: string } | null>(null)
+  let editing = $state<{ id: string; s: WorkerSettings; agents: string } | null>(null)
 
   const approve = createMutation(() => ({ mutationFn: (id: string) => api.approveWorker(id) }))
   const remove = createMutation(() => ({ mutationFn: (id: string) => api.removeWorker(id), onSuccess: () => (editing = null) }))
   const configure = createMutation(() => ({
-    mutationFn: (e: NonNullable<typeof editing>) => api.configureWorker(e.id, { ...e.s, envs: list(e.envs), agents: list(e.agents) }),
+    mutationFn: (e: NonNullable<typeof editing>) => api.configureWorker(e.id, { ...e.s, agents: list(e.agents) }),
     onSuccess: () => (editing = null),
   }))
   const error = $derived(approve.error ?? remove.error ?? workers.error)
@@ -27,7 +28,7 @@
   function edit(w: Worker) {
     configure.reset()
     const s = $state.snapshot(w.settings) as WorkerSettings
-    editing = { id: w.id, s, envs: (s.envs ?? []).join(', '), agents: (s.agents ?? []).join(', ') }
+    editing = { id: w.id, s, agents: (s.agents ?? []).join(', ') }
   }
 
   function removeWorker(w: Worker) {
@@ -100,7 +101,7 @@ uniworker start</pre>
   {/each}
 </div>
 
-<wa-dialog label="Worker {editing?.id ?? ''}" open={!!editing} onwa-after-hide={() => (editing = null)} style="--width: 44rem">
+<wa-dialog label="Worker {editing?.id ?? ''}" open={!!editing} onwa-after-hide={onClosed(() => (editing = null))} style="--width: 44rem">
   {#if editing}
     <form class="stack" onsubmit={save}>
       <div class="cols">
@@ -109,7 +110,12 @@ uniworker start</pre>
           <wa-option value="demo">demo: scripted, for testing</wa-option>
         </wa-select>
         <wa-input label="Slots" type="number" min="1" value={String(editing.s.slots)} oninput={(e: Event) => editing && (editing.s.slots = Number(value(e)))}></wa-input>
-        <wa-input label="unibox envs" hint="comma separated; empty takes any" value={editing.envs} oninput={(e: Event) => editing && (editing.envs = value(e))}></wa-input>
+        <wa-select label="Envs" multiple clearable hint="none takes any" placeholder="Any" value={editing.s.envs ?? []}
+          onchange={(e: Event) => editing && (editing.s.envs = values(e))}>
+          {#each new Set([...(envs.data ?? []).map((x) => x.name), ...(editing.s.envs ?? [])]) as name (name)}
+            <wa-option value={name}>{name}</wa-option>
+          {/each}
+        </wa-select>
         <wa-input label="Agents" hint="comma separated; empty takes any" value={editing.agents} oninput={(e: Event) => editing && (editing.agents = value(e))}></wa-input>
         <wa-input label="SSH host" hint="how to reach this machine to attach" placeholder="box.tailnet.ts.net" value={editing.s.ssh_host} oninput={(e: Event) => editing && (editing.s.ssh_host = value(e))}></wa-input>
         <wa-input label="Heartbeat (seconds)" type="number" min="1" value={String(editing.s.heartbeat_seconds)} oninput={(e: Event) => editing && (editing.s.heartbeat_seconds = Number(value(e)))}></wa-input>

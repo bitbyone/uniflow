@@ -35,11 +35,16 @@ Then do the rest in the web UI:
 1. **Workers:** approve the worker and set it up: the runner (`unibox` for
    real agents, `demo` for a scripted one to try things out), slots,
    envs, SSH host and the MCP addresses.
-2. **Settings:** Slack tokens and the Kroki address (`make kroki-up` runs
-   Kroki locally).
-3. **Projects:** a Slack channel, its repositories, the unibox env and the
+2. **Settings:** the Slack app, created from uniflow's manifest
+   ([docs/slack.md](docs/slack.md)), its tokens, and the Kroki address
+   (`make kroki-up` runs Kroki locally).
+3. **Envs:** an env repository's git URL, and which of its
+   `*.sbxenv.yaml` envs the runs use. Its agents reach uniflow's tools
+   through a kit like
+   [agent-sandboxes' `kits/uniflow`](https://github.com/jantobola/agent-sandboxes/tree/main/kits/uniflow).
+4. **Projects:** a Slack channel, its repositories, the env and the
    persona. **Personas:** the prompts and agents.
-4. Write a message in the project's channel, or start a task under
+5. Write a message in the project's channel, or start a task under
    **Tasks**.
 
 Configuration is in `~/.config/uniflow`: `uniflow.yaml` (address,

@@ -2,6 +2,7 @@ package runs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
@@ -116,6 +117,12 @@ func (s *Service) spec(ctx context.Context, r Run) (protocol.RunSpec, int64, err
 	spec := protocol.RunSpec{
 		RunID: r.ID, TaskID: t.ID, Persona: persona.Name, Agent: r.Agent, Model: r.Model,
 		Effort: r.Effort, Env: r.Env, Prompt: prompt, JobToken: r.Token,
+	}
+	switch env, err := s.Config.Env(ctx, r.Env); {
+	case err == nil:
+		spec.EnvSource = &protocol.EnvSource{Repo: env.Repo, File: env.File}
+	case !errors.Is(err, core.ErrNotFound):
+		return none, 0, err
 	}
 	for _, repo := range p.Repos {
 		b := protocol.Branch{Name: fmt.Sprintf("uniflow/task-%d", t.ID), Create: !branchExists, From: repo.BaseBranch}

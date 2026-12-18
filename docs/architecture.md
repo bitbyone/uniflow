@@ -39,7 +39,7 @@ flowchart LR
    declares a hook interface, and the higher one implements it.
 4. **State lives in PostgreSQL, configuration in the config store.**
    Tasks, messages and runs are in PostgreSQL. Settings, projects,
-   personas and the worker registry are in the config store (YAML files in
+   personas, envs and the worker registry are in the config store (YAML files in
    `~/.config/uniflow` for now). Git and unibox own repositories and
    branches, and uniflow does not reach into either.
 5. **Nothing in a sandbox holds a real credential.** An agent gets only
@@ -67,7 +67,7 @@ flowchart LR
 | --- | --- |
 | `internal/protocol` | server ↔ worker messages, job spec, agent tool names and arguments |
 | `internal/server/core` | shared kernel: errors, live events, `Publisher`, transactions |
-| `core/config` | control plane settings (Slack, Kroki) and personas |
+| `core/config` | control plane settings (Slack, Kroki), personas, and envs: sbxenv files of env repositories ([ADR 0008](adr/0008-envs-from-env-repositories.md)) |
 | `core/projects` | projects: Slack channel, repositories, unibox env, persona |
 | `core/fleet` | worker registry: registration, approval, settings; live status and metrics |
 | `core/tasks` | tasks, their thread (messages), open questions, closing |
@@ -78,11 +78,12 @@ flowchart LR
 | `internal/server/api` | REST, SSE, the embedded SPA |
 | `internal/server/slack` | Slack adapter: thread ↔ task, persona posts, buttons, status message |
 | `internal/server/render` | Kroki client |
+| `internal/server/envrepo` | lists the sbxenv files of an env repository, from a shallow git clone |
 | `internal/server/app` | wiring, lifecycle, applying settings changes |
 | `cmd/uniflow`, `cmd/uniworker` | the two binaries and their commands |
 | `internal/worker/bridge` | connection to the server, settings it pushes, heartbeat, run lifecycle |
 | `internal/worker/toolserver` | MCP endpoint for agents, job token check |
-| `internal/worker/runner` | `unibox` (tmux) and `demo` runners |
+| `internal/worker/runner` | `unibox` (tmux, adding a missing env) and `demo` runners |
 | `internal/worker/metrics` | host CPU, memory, disk |
 | `internal/e2e` | the end-to-end test: server, worker, MCP and demo agent in one process |
 | `web/` | the web UI: SvelteKit SPA with TanStack Query and Web Awesome ([ADR 0007](adr/0007-web-ui-stack.md)), embedded with `//go:embed` |
@@ -94,7 +95,9 @@ flowchart LR
    message is.
 2. `runs` queues a run of the project's persona and dispatches it to a
    worker with free capacity. The worker runs `unibox run --spec`
-   in tmux: a fresh unibox task, with the project's repositories cloned.
+   in tmux: a fresh unibox task, with the project's repositories cloned,
+   in the project's env. A worker whose unibox lacks the env adds it from
+   the env repository first.
 3. The agent works and reports through tools: `update_status`,
    `ask_human` (which blocks until answered), `read_messages`,
    `render_and_post_diagram`, `finish`.

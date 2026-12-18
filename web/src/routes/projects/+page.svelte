@@ -1,12 +1,13 @@
 <script lang="ts">
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
-  import { value } from '#lib/dom.ts'
+  import { onClosed, value } from '#lib/dom.ts'
   import { q } from '#lib/queries.ts'
   import type { Project } from '#lib/types.ts'
 
   const projects = createQuery(() => q.projects())
   const personas = createQuery(() => q.personas())
+  const envs = createQuery(() => q.envs())
 
   let editing = $state<Project | null>(null)
   let repos = $state('')
@@ -20,7 +21,7 @@
     save.reset()
     editing = p
       ? ($state.snapshot(p) as Project)
-      : { id: 0, name: '', slack_channel: '', repos: [], env: '', persona: personas.data?.[0]?.name ?? '' }
+      : { id: 0, name: '', slack_channel: '', repos: [], env: envs.data?.[0]?.name ?? '', persona: personas.data?.[0]?.name ?? '' }
     repos = (editing.repos ?? []).map((r) => (r.base_branch ? `${r.url} ${r.base_branch}` : r.url)).join('\n')
   }
 
@@ -62,13 +63,19 @@
   {/if}
 </div>
 
-<wa-dialog label={editing?.id ? `Project ${editing.name}` : 'New project'} open={!!editing} onwa-after-hide={() => (editing = null)} style="--width: 44rem">
+<wa-dialog label={editing?.id ? `Project ${editing.name}` : 'New project'} open={!!editing} onwa-after-hide={onClosed(() => (editing = null))} style="--width: 44rem">
   {#if editing}
     <form class="stack" onsubmit={submit}>
       <div class="cols">
         <wa-input label="Name" required value={editing.name} oninput={(e: Event) => editing && (editing.name = value(e))}></wa-input>
         <wa-input label="Slack channel ID" placeholder="C0123456789" value={editing.slack_channel} oninput={(e: Event) => editing && (editing.slack_channel = value(e))}></wa-input>
-        <wa-input label="unibox env" required value={editing.env} oninput={(e: Event) => editing && (editing.env = value(e))}></wa-input>
+        <wa-select label="Env" required hint={envs.data?.length ? '' : 'add one under Envs first'} value={editing.env}
+          onchange={(e: Event) => editing && (editing.env = value(e))}>
+          {#each envs.data ?? [] as env (env.name)}<wa-option value={env.name}>{env.name}</wa-option>{/each}
+          {#if editing.env && !envs.data?.some((env) => env.name === editing?.env)}
+            <wa-option value={editing.env}>{editing.env} (set up by hand)</wa-option>
+          {/if}
+        </wa-select>
         <wa-select label="Persona" value={editing.persona} onchange={(e: Event) => editing && (editing.persona = value(e))}>
           {#each personas.data ?? [] as p}<wa-option value={p.name}>{p.display_name}</wa-option>{/each}
         </wa-select>

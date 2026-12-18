@@ -114,16 +114,25 @@ type Heartbeat struct {
 
 // RunSpec is everything a worker needs to run one agent on one task.
 type RunSpec struct {
-	RunID    int64  `json:"run_id"`
-	TaskID   int64  `json:"task_id"`
-	Persona  string `json:"persona"`
-	Agent    string `json:"agent"`
-	Model    string `json:"model"`
-	Effort   string `json:"effort"`
-	Env      string `json:"env"`
-	Repos    []Repo `json:"repos"`
-	Prompt   string `json:"prompt"`
-	JobToken string `json:"job_token"`
+	RunID   int64  `json:"run_id"`
+	TaskID  int64  `json:"task_id"`
+	Persona string `json:"persona"`
+	Agent   string `json:"agent"`
+	Model   string `json:"model"`
+	Effort  string `json:"effort"`
+	Env     string `json:"env"`
+	// EnvSource says where the env comes from, for a worker whose unibox
+	// does not know it yet; nil for an env set up by hand.
+	EnvSource *EnvSource `json:"env_source,omitempty"`
+	Repos     []Repo     `json:"repos"`
+	Prompt    string     `json:"prompt"`
+	JobToken  string     `json:"job_token"`
+}
+
+// EnvSource is an sbxenv file of an env repository.
+type EnvSource struct {
+	Repo string `json:"repo"` // git URL
+	File string `json:"file"` // path in the repository
 }
 
 // Repo is a repository a run holds, as unibox takes it.

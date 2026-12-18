@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
-  import { value } from '#lib/dom.ts'
+  import { onClosed, value } from '#lib/dom.ts'
   import { emoji } from '#lib/format.ts'
   import { q } from '#lib/queries.ts'
   import type { Persona } from '#lib/types.ts'
@@ -58,7 +58,7 @@
   {/each}
 </div>
 
-<wa-dialog label={editing?.updated_at ? `Persona ${editing.display_name}` : 'New persona'} open={!!editing} onwa-after-hide={() => (editing = null)} style="--width: 60rem">
+<wa-dialog label={editing?.updated_at ? `Persona ${editing.display_name}` : 'New persona'} open={!!editing} onwa-after-hide={onClosed(() => (editing = null))} style="--width: 60rem">
   {#if editing}
     <form class="stack" onsubmit={submit}>
       <div class="cols">

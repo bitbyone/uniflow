@@ -25,6 +25,9 @@ import hourglassHalf from '@fortawesome/fontawesome-free/svgs/solid/hourglass-ha
 import rotate from '@fortawesome/fontawesome-free/svgs/solid/rotate.svg?raw'
 import industry from '@fortawesome/fontawesome-free/svgs/solid/industry.svg?raw'
 import user from '@fortawesome/fontawesome-free/svgs/solid/user.svg?raw'
+import cubes from '@fortawesome/fontawesome-free/svgs/solid/cubes.svg?raw'
+import magnifyingGlass from '@fortawesome/fontawesome-free/svgs/solid/magnifying-glass.svg?raw'
+import arrowUpRightFromSquare from '@fortawesome/fontawesome-free/svgs/solid/arrow-up-right-from-square.svg?raw'
 import circleQuestion from '@fortawesome/fontawesome-free/svgs/solid/circle-question.svg?raw'
 
 const icons: Record<string, string> = {
@@ -51,6 +54,9 @@ const icons: Record<string, string> = {
   'rotate': rotate,
   'industry': industry,
   'user': user,
+  'cubes': cubes,
+  'magnifying-glass': magnifyingGlass,
+  'arrow-up-right-from-square': arrowUpRightFromSquare,
   'circle-question': circleQuestion,
 }
 

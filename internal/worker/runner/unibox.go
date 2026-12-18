@@ -22,6 +22,7 @@ import (
 type Unibox struct {
 	Bin     string // unibox binary
 	Tmux    string // tmux binary
+	Git     string // git binary, for env repositories
 	Dir     string // where specs and session logs go
 	SSHHost string // how a person reaches this machine
 }
@@ -62,6 +63,9 @@ func (u *Unibox) Start(ctx context.Context, spec protocol.RunSpec) (Session, err
 	if err := os.MkdirAll(u.Dir, 0o700); err != nil {
 		return nil, err
 	}
+	if err := u.ensureEnv(ctx, spec); err != nil {
+		return nil, err
+	}
 	b, err := json.MarshalIndent(UniboxSpec(spec), "", "  ")
 	if err != nil {
 		return nil, err
@@ -84,6 +88,31 @@ func (u *Unibox) Start(ctx context.Context, spec protocol.RunSpec) (Session, err
 	go s.tail(logFile)
 	go s.watch()
 	return s, nil
+}
+
+// ensureEnv adds the run's env to unibox when unibox does not know it,
+// from a clone of its repository under Dir/envs. Its args and secrets are
+// still the person's to give, as `unibox run` asks for them.
+func (u *Unibox) ensureEnv(ctx context.Context, spec protocol.RunSpec) error {
+	src := spec.EnvSource
+	if src == nil || run(ctx, u.Bin, "env", "show", spec.Env) == nil {
+		return nil
+	}
+	dir := filepath.Join(u.Dir, "envs", spec.Env)
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		if err := run(ctx, u.Git, "clone", "--depth", "1", "--quiet", "--", src.Repo, dir); err != nil {
+			return err
+		}
+	}
+	return run(ctx, u.Bin, "--yes", "env", "add", spec.Env, filepath.Join(dir, filepath.FromSlash(src.File)))
+}
+
+func run(ctx context.Context, bin string, args ...string) error {
+	out, err := exec.CommandContext(ctx, bin, args...).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%s %s: %w: %s", filepath.Base(bin), strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 type tmuxSession struct {

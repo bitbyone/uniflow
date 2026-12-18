@@ -37,6 +37,9 @@ type Deps struct {
 	Events   Subscriber
 	SPA      fs.FS
 	Log      *slog.Logger
+	// SlackManifest is the Slack app manifest, served for the web UI to
+	// create the app from.
+	SlackManifest []byte
 }
 
 type API struct{ Deps }
@@ -47,50 +50,7 @@ func Routes(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { reply(w, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /api/events", a.events)
 
-	mux.HandleFunc("GET /api/personas", handle(func(r *http.Request) (any, error) { return a.Config.Personas(r.Context()) }))
-	mux.HandleFunc("PUT /api/personas/{name}", handle(func(r *http.Request) (any, error) {
-		var p config.Persona
-		if err := decode(r, &p); err != nil {
-			return nil, err
-		}
-		p.Name = r.PathValue("name")
-		return a.Config.SavePersona(r.Context(), p)
-	}))
-
-	mux.HandleFunc("GET /api/projects", handle(func(r *http.Request) (any, error) { return a.Projects.List(r.Context()) }))
-	mux.HandleFunc("POST /api/projects", handle(func(r *http.Request) (any, error) {
-		var p projects.Project
-		if err := decode(r, &p); err != nil {
-			return nil, err
-		}
-		p.ID = 0
-		return a.Projects.Save(r.Context(), p)
-	}))
-	mux.HandleFunc("PUT /api/projects/{id}", handle(func(r *http.Request) (any, error) {
-		var p projects.Project
-		if err := decode(r, &p); err != nil {
-			return nil, err
-		}
-		id, err := pathID(r, "id")
-		p.ID = id
-		if err != nil {
-			return nil, err
-		}
-		return a.Projects.Save(r.Context(), p)
-	}))
-
-	mux.HandleFunc("GET /api/settings", handle(func(r *http.Request) (any, error) {
-		st, err := a.Config.Settings(r.Context())
-		return st.View(), err
-	}))
-	mux.HandleFunc("PUT /api/settings", handle(func(r *http.Request) (any, error) {
-		var c config.SettingsChange
-		if err := decode(r, &c); err != nil {
-			return nil, err
-		}
-		st, err := a.Config.ChangeSettings(r.Context(), c)
-		return st.View(), err
-	}))
+	a.configRoutes(mux)
 
 	mux.HandleFunc("GET /api/workers", handle(func(r *http.Request) (any, error) { return a.Fleet.List(r.Context()) }))
 	mux.HandleFunc("POST "+protocol.RegisterPath, handle(func(r *http.Request) (any, error) {
@@ -174,6 +134,77 @@ func Routes(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /api/attachments/{id}", a.attachment)
 
 	mux.Handle("/", spa(d.SPA))
+}
+
+// configRoutes are the configuration's: personas, envs, projects and
+// settings.
+func (a *API) configRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/personas", handle(func(r *http.Request) (any, error) { return a.Config.Personas(r.Context()) }))
+	mux.HandleFunc("PUT /api/personas/{name}", handle(func(r *http.Request) (any, error) {
+		var p config.Persona
+		if err := decode(r, &p); err != nil {
+			return nil, err
+		}
+		p.Name = r.PathValue("name")
+		return a.Config.SavePersona(r.Context(), p)
+	}))
+
+	mux.HandleFunc("GET /api/envs", handle(func(r *http.Request) (any, error) { return a.Config.Envs(r.Context()) }))
+	mux.HandleFunc("PUT /api/envs/{name}", handle(func(r *http.Request) (any, error) {
+		var e config.Env
+		if err := decode(r, &e); err != nil {
+			return nil, err
+		}
+		e.Name = r.PathValue("name")
+		return a.Config.SaveEnv(r.Context(), e)
+	}))
+	mux.HandleFunc("DELETE /api/envs/{name}", handle(func(r *http.Request) (any, error) {
+		return nil, a.Config.RemoveEnv(r.Context(), r.PathValue("name"))
+	}))
+	mux.HandleFunc("GET /api/env-files", handle(func(r *http.Request) (any, error) {
+		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+		defer cancel()
+		return a.Config.FindEnvs(ctx, r.URL.Query().Get("repo"))
+	}))
+	mux.HandleFunc("GET /api/slack/manifest", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/yaml")
+		_, _ = w.Write(a.SlackManifest)
+	})
+
+	mux.HandleFunc("GET /api/projects", handle(func(r *http.Request) (any, error) { return a.Projects.List(r.Context()) }))
+	mux.HandleFunc("POST /api/projects", handle(func(r *http.Request) (any, error) {
+		var p projects.Project
+		if err := decode(r, &p); err != nil {
+			return nil, err
+		}
+		p.ID = 0
+		return a.Projects.Save(r.Context(), p)
+	}))
+	mux.HandleFunc("PUT /api/projects/{id}", handle(func(r *http.Request) (any, error) {
+		var p projects.Project
+		if err := decode(r, &p); err != nil {
+			return nil, err
+		}
+		id, err := pathID(r, "id")
+		p.ID = id
+		if err != nil {
+			return nil, err
+		}
+		return a.Projects.Save(r.Context(), p)
+	}))
+
+	mux.HandleFunc("GET /api/settings", handle(func(r *http.Request) (any, error) {
+		st, err := a.Config.Settings(r.Context())
+		return st.View(), err
+	}))
+	mux.HandleFunc("PUT /api/settings", handle(func(r *http.Request) (any, error) {
+		var c config.SettingsChange
+		if err := decode(r, &c); err != nil {
+			return nil, err
+		}
+		st, err := a.Config.ChangeSettings(r.Context(), c)
+		return st.View(), err
+	}))
 }
 
 // TaskDetail is a task with all that belongs to it.

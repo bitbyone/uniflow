@@ -78,6 +78,19 @@ export interface Project {
   persona: string
 }
 
+export interface Env {
+  name: string
+  repo: string
+  file: string
+  description: string
+  updated_at?: string
+}
+
+export interface EnvFile {
+  file: string
+  name: string
+}
+
 export interface Persona {
   name: string
   display_name: string

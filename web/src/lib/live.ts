@@ -24,6 +24,7 @@ function invalidate(e: LiveEvent) {
     case 'config.updated':
       void exact(keys.projects)
       void exact(keys.personas)
+      void exact(keys.envs)
       void exact(keys.settings)
       break
   }
