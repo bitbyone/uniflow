@@ -47,33 +47,6 @@ func TestNewTaskStartsAnAgentOnAFreeWorker(t *testing.T) {
 	f.expectState(task.ID, tasks.StateRunning)
 }
 
-func TestARunTellsTheWorkerWhereItsEnvComesFrom(t *testing.T) {
-	f := newFixture(t)
-	f.worker("w1", 1)
-	_, err := f.d.Config.SaveEnv(f.ctx, config.Env{
-		Name: "dev", Repo: "https://github.com/example/agent-sandboxes.git", File: "sandboxes/dev.sbxenv.yaml",
-	})
-	f.must(err)
-
-	f.open("Add a health endpoint")
-
-	want := protocol.EnvSource{Repo: "https://github.com/example/agent-sandboxes.git", File: "sandboxes/dev.sbxenv.yaml"}
-	if got := f.gw.lastStart(t).EnvSource; got == nil || *got != want {
-		t.Errorf("env source = %+v, want %+v", got, want)
-	}
-}
-
-func TestAnEnvSetUpByHandHasNoSource(t *testing.T) {
-	f := newFixture(t)
-	f.worker("w1", 1)
-
-	f.open("Add a health endpoint")
-
-	if got := f.gw.lastStart(t).EnvSource; got != nil {
-		t.Errorf("env source = %+v, want none", got)
-	}
-}
-
 func TestTaskWaitsWhileNoWorkerHasASlot(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
@@ -304,10 +277,17 @@ func (f *fixture) worker(id string, slots int) {
 	set := fleet.DefaultSettings()
 	set.Slots = slots
 	f.must(f.d.Fleet.Configure(f.ctx, id, set))
-	f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: id}))
+	f.must(f.d.Runs.WorkerHello(f.ctx, hello(id)))
 }
 
 const secret = "0123456789abcdef0123456789abcdef"
+
+// hello is a worker connecting from a machine that has the fixture's env
+// with uniflow's kit.
+func hello(id string) protocol.Hello {
+	return protocol.Hello{WorkerID: id, Machine: protocol.Machine{Unibox: "0.30.0", Rex: "1.4.0",
+		Envs: []protocol.Env{{Name: "dev", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0"}}}}
+}
 
 // open starts a task and dispatches, as the server's loop would.
 func (f *fixture) open(text string) tasks.Task {

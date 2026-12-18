@@ -78,19 +78,6 @@ export interface Project {
   persona: string
 }
 
-export interface Env {
-  name: string
-  repo: string
-  file: string
-  description: string
-  updated_at?: string
-}
-
-export interface EnvFile {
-  file: string
-  name: string
-}
-
 export interface Persona {
   name: string
   display_name: string
@@ -114,19 +101,31 @@ export interface Metrics {
 export interface WorkerSettings {
   runner: 'unibox' | 'demo'
   slots: number
-  envs: string[] | null
-  agents: string[] | null
-  ssh_host: string
   mcp_listen: string
   mcp_public_url: string
   heartbeat_seconds: number
   demo_step_millis: number
 }
 
+// What a worker found on its machine for runs.
+export interface Machine {
+  unibox: string
+  rex: string
+  envs: MachineEnv[] | null
+  problems: string[] | null
+}
+
+export interface MachineEnv {
+  name: string
+  kit: string
+  agents: string[] | null
+}
+
 export interface WorkerStatus {
   online: boolean
   version: string
   metrics: Metrics
+  machine: Machine
   running: number[] | null
   last_seen: string
 }

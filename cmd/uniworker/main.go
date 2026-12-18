@@ -3,10 +3,12 @@
 // with the settings the person gives it in the web UI.
 //
 //	uniworker register <control plane URL> [--name NAME]
+//	uniworker check
 //	uniworker start
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -26,6 +28,7 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/worker/bridge"
+	"github.com/bitbyone/uniflow/internal/worker/machine"
 )
 
 var version = "dev"
@@ -34,6 +37,8 @@ const usage = `uniworker - a uniflow worker
 
   uniworker register <control plane URL> [--name NAME] [--config DIR]
       announce this machine; approve it in the web UI (Workers)
+  uniworker check
+      what this machine has for runs: unibox, Rex, envs with uniflow's kit
   uniworker start [--config DIR]
       connect and run agents, as the web UI sets this worker up
   uniworker version
@@ -55,6 +60,8 @@ func main() {
 	switch os.Args[1] {
 	case "register":
 		err = register(os.Args[2:])
+	case "check":
+		check(context.Background())
 	case "start":
 		err = start(os.Args[2:])
 	case "version":
@@ -93,8 +100,26 @@ func register(args []string) error {
 	if err := save(*dir, id); err != nil {
 		return err
 	}
-	fmt.Printf("Registered %q with %s.\nApprove it in the web UI: %s/workers\nThen run: uniworker start\n", id.ID, server, server)
+	fmt.Printf("Registered %q with %s.\n\n", id.ID, server)
+	check(ctx)
+	fmt.Printf("\nApprove it in the web UI: %s/workers\nThen run: uniworker start\n", server)
 	return nil
+}
+
+// check prints what the machine has for runs, as the worker reports it.
+func check(ctx context.Context) {
+	m := machine.Finder{Unibox: "unibox", Rex: "rex"}.Find(ctx)
+	fmt.Printf("unibox  %s\nRex     %s\n", cmp.Or(m.Unibox, "missing"), cmp.Or(m.Rex, "missing"))
+	for _, e := range m.Envs {
+		kit := "without uniflow's kit"
+		if e.Kit != "" {
+			kit = "kit " + e.Kit
+		}
+		fmt.Printf("env     %s: %s\n", e.Name, kit)
+	}
+	for _, p := range m.Problems {
+		fmt.Printf("problem %s\n", p)
+	}
 }
 
 func start(args []string) error {

@@ -136,8 +136,8 @@ func Routes(mux *http.ServeMux, d Deps) {
 	mux.Handle("/", spa(d.SPA))
 }
 
-// configRoutes are the configuration's: personas, envs, projects and
-// settings.
+// configRoutes are the configuration's: personas, projects and settings,
+// with the Slack app's manifest.
 func (a *API) configRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/personas", handle(func(r *http.Request) (any, error) { return a.Config.Personas(r.Context()) }))
 	mux.HandleFunc("PUT /api/personas/{name}", handle(func(r *http.Request) (any, error) {
@@ -149,23 +149,6 @@ func (a *API) configRoutes(mux *http.ServeMux) {
 		return a.Config.SavePersona(r.Context(), p)
 	}))
 
-	mux.HandleFunc("GET /api/envs", handle(func(r *http.Request) (any, error) { return a.Config.Envs(r.Context()) }))
-	mux.HandleFunc("PUT /api/envs/{name}", handle(func(r *http.Request) (any, error) {
-		var e config.Env
-		if err := decode(r, &e); err != nil {
-			return nil, err
-		}
-		e.Name = r.PathValue("name")
-		return a.Config.SaveEnv(r.Context(), e)
-	}))
-	mux.HandleFunc("DELETE /api/envs/{name}", handle(func(r *http.Request) (any, error) {
-		return nil, a.Config.RemoveEnv(r.Context(), r.PathValue("name"))
-	}))
-	mux.HandleFunc("GET /api/env-files", handle(func(r *http.Request) (any, error) {
-		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
-		defer cancel()
-		return a.Config.FindEnvs(ctx, r.URL.Query().Get("repo"))
-	}))
 	mux.HandleFunc("GET /api/slack/manifest", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml")
 		_, _ = w.Write(a.SlackManifest)

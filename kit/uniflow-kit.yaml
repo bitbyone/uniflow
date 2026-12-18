@@ -1,0 +1,49 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: uniflow tools
+description: >-
+  The tools of uniflow, the software factory that starts tasks in this
+  sandbox: its MCP server, which the uniworker on the host serves at
+  host.docker.internal:7071, named to every agent the sandbox has, and the
+  network policy that lets them reach it. An env with this kit is one
+  uniflow runs tasks in.
+version: "0.1.0"
+
+# By this a copy of the kit in a directory is known as uniflow's.
+provides: ["uniflow"]
+# uniflow-mcp merges the agents' JSON settings with jq.
+requires: ["deb/jq"]
+
+capabilities:
+  # The sandbox's proxy takes host.docker.internal to the host's
+  # localhost, and checks the request against localhost. The port is the
+  # worker's default MCP address.
+  - type: com.docker.sandbox/network-policy@2
+    config:
+      runtime:
+        allow:
+          - localhost:7071
+
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      startup:
+        - user: agent
+          description: Name uniflow's MCP server to every agent the sandbox has
+          command: /usr/local/bin/uniflow-mcp
+
+  - type: com.docker.sandbox/agent-context@1
+    config:
+      content: |
+        ## uniflow
+
+        A task uniflow started in this sandbox has a prompt that says so and
+        gives you a job token. The `uniflow` MCP server's tools are how you
+        report to the person who asked for the work: `update_status`,
+        `ask_human` (it waits for the answer), `read_messages`,
+        `render_and_post_diagram` and `finish`. Pass the job token to each
+        of them. A line `[uniflow] You have new messages from the person.`
+        typed into your session means: call `read_messages`. Outside such a
+        task the server is not running, and its tools are not for you.
+
+dockerfile: uniflow-kit.dockerfile

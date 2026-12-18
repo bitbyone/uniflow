@@ -33,15 +33,16 @@ type Status struct {
 	Online   bool             `json:"online"`
 	Version  string           `json:"version"`
 	Metrics  protocol.Metrics `json:"metrics"`
+	Machine  protocol.Machine `json:"machine"`
 	Running  []int64          `json:"running"`
 	LastSeen time.Time        `json:"last_seen"`
 }
 
-// Offers reports whether the worker can run an agent in an env. A worker
-// whose settings list no envs or agents takes any.
+// Offers reports whether the worker can run an agent in an env: its
+// machine has the env with uniflow's kit, and the agent. The demo runner
+// needs neither.
 func (w Worker) Offers(env, agent string) bool {
-	ok := func(list []string, v string) bool { return len(list) == 0 || slices.Contains(list, v) }
-	return ok(w.Settings.Envs, env) && ok(w.Settings.Agents, agent)
+	return w.Settings.Runner == protocol.RunnerDemo || w.Status.Machine.Ready(env, agent)
 }
 
 // DefaultSettings are what an approved worker starts with.
@@ -181,7 +182,9 @@ func (s *Service) Connected(ctx context.Context, h protocol.Hello) error {
 	if err != nil {
 		return err
 	}
-	s.setStatus(h.WorkerID, func(st *Status) { st.Online, st.Version, st.Running = true, h.Version, h.RunningRuns })
+	s.setStatus(h.WorkerID, func(st *Status) {
+		st.Online, st.Version, st.Machine, st.Running = true, h.Version, h.Machine, h.RunningRuns
+	})
 	if !w.Approved {
 		return nil
 	}
@@ -189,7 +192,9 @@ func (s *Service) Connected(ctx context.Context, h protocol.Hello) error {
 }
 
 func (s *Service) Heartbeat(_ context.Context, id string, hb protocol.Heartbeat) error {
-	s.setStatus(id, func(st *Status) { st.Online, st.Metrics, st.Running = true, hb.Metrics, hb.RunningRuns })
+	s.setStatus(id, func(st *Status) {
+		st.Online, st.Metrics, st.Machine, st.Running = true, hb.Metrics, hb.Machine, hb.RunningRuns
+	})
 	return nil
 }
 

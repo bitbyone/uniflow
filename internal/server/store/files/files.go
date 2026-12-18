@@ -1,6 +1,5 @@
 // Package files keeps uniflow's configuration as YAML files in a
-// directory (~/.config/uniflow): settings, personas, envs, projects,
-// workers.
+// directory (~/.config/uniflow): settings, personas, projects, workers.
 // They are read on every access, so hand edits apply too, and written
 // atomically, readable only by the user.
 package files
@@ -28,7 +27,6 @@ import (
 const (
 	settingsFile = "settings.yaml"
 	personasFile = "personas.yaml"
-	envsFile     = "envs.yaml"
 	projectsFile = "projects.yaml"
 	workersFile  = "workers.yaml"
 )
@@ -139,47 +137,6 @@ func (s *Store) UpsertPersona(ctx context.Context, p config.Persona) error {
 	ps = upsert(ps, p, func(x config.Persona) bool { return x.Name == p.Name })
 	slices.SortFunc(ps, func(a, b config.Persona) int { return cmp.Compare(a.Name, b.Name) })
 	return save(s, personasFile, ps)
-}
-
-func (s *Store) ListEnvs(ctx context.Context) ([]config.Env, error) {
-	defer s.lock(ctx)()
-	return load[[]config.Env](s, envsFile)
-}
-
-func (s *Store) GetEnv(ctx context.Context, name string) (config.Env, error) {
-	es, err := s.ListEnvs(ctx)
-	for _, e := range es {
-		if e.Name == name {
-			return e, nil
-		}
-	}
-	return config.Env{}, cmp.Or(err, fmt.Errorf("env %s: %w", name, core.ErrNotFound))
-}
-
-func (s *Store) UpsertEnv(ctx context.Context, e config.Env) error {
-	defer s.lock(ctx)()
-	es, err := load[[]config.Env](s, envsFile)
-	if err != nil {
-		return err
-	}
-	e.UpdatedAt = s.now()
-	es = upsert(es, e, func(x config.Env) bool { return x.Name == e.Name })
-	slices.SortFunc(es, func(a, b config.Env) int { return cmp.Compare(a.Name, b.Name) })
-	return save(s, envsFile, es)
-}
-
-func (s *Store) DeleteEnv(ctx context.Context, name string) error {
-	defer s.lock(ctx)()
-	es, err := load[[]config.Env](s, envsFile)
-	if err != nil {
-		return err
-	}
-	n := len(es)
-	es = slices.DeleteFunc(es, func(e config.Env) bool { return e.Name == name })
-	if len(es) == n {
-		return fmt.Errorf("env %s: %w", name, core.ErrNotFound)
-	}
-	return save(s, envsFile, es)
 }
 
 // projects.Store

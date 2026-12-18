@@ -159,7 +159,8 @@ func (f *fixture) startRun(taskID int64) int64 {
 	f.t.Helper()
 	f.must(f.d.Fleet.Register(f.ctx, protocol.Register{WorkerID: "w1", Secret: "0123456789abcdef0123456789abcdef"}))
 	f.must(f.d.Fleet.Approve(f.ctx, "w1"))
-	f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: "w1"}))
+	f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: "w1", Machine: protocol.Machine{Unibox: "0.30.0", Rex: "1.4.0",
+		Envs: []protocol.Env{{Name: "dev", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0"}}}}))
 	ok, err := f.d.Runs.DispatchOne(f.ctx)
 	f.must(err)
 	if !ok {

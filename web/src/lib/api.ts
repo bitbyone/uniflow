@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { Env, EnvFile, LiveEvent, LogLine, Persona, Project, Settings, SettingsChange, Task, TaskDetail, Worker, WorkerSettings } from './types'
+import type { LiveEvent, LogLine, Persona, Project, Settings, SettingsChange, Task, TaskDetail, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -36,10 +36,6 @@ export const api = {
   saveProject: (p: Project) =>
     p.id ? call<Project>('PUT', `/api/projects/${p.id}`, p) : call<Project>('POST', '/api/projects', p),
 
-  envs: () => call<Env[] | null>('GET', '/api/envs'),
-  saveEnv: (e: Env) => call<Env>('PUT', `/api/envs/${encodeURIComponent(e.name)}`, e),
-  removeEnv: (name: string) => call<void>('DELETE', `/api/envs/${encodeURIComponent(name)}`),
-  envFiles: (repo: string) => call<EnvFile[] | null>('GET', `/api/env-files?repo=${encodeURIComponent(repo)}`),
   slackManifest: async () => (await fetch('/api/slack/manifest')).text(),
 
   personas: () => call<Persona[] | null>('GET', '/api/personas'),

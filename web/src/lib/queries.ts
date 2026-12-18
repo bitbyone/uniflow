@@ -15,8 +15,6 @@ export const keys = {
   workers: ['workers'] as const,
   projects: ['projects'] as const,
   personas: ['personas'] as const,
-  envs: ['envs'] as const,
-  envFiles: (repo: string) => ['env-files', repo] as const,
   slackManifest: ['slack-manifest'] as const,
   settings: ['settings'] as const,
 }
@@ -28,9 +26,6 @@ export const q = {
   workers: () => queryOptions({ queryKey: keys.workers, queryFn: async () => (await api.workers()) ?? [] }),
   projects: () => queryOptions({ queryKey: keys.projects, queryFn: async () => (await api.projects()) ?? [] }),
   personas: () => queryOptions({ queryKey: keys.personas, queryFn: async () => (await api.personas()) ?? [] }),
-  envs: () => queryOptions({ queryKey: keys.envs, queryFn: async () => (await api.envs()) ?? [] }),
-  envFiles: (repo: string) =>
-    queryOptions({ queryKey: keys.envFiles(repo), queryFn: async () => (await api.envFiles(repo)) ?? [], staleTime: 0, retry: false }),
   slackManifest: () => queryOptions({ queryKey: keys.slackManifest, queryFn: () => api.slackManifest(), staleTime: Infinity }),
   settings: () => queryOptions({ queryKey: keys.settings, queryFn: () => api.settings() }),
 }

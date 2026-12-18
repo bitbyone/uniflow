@@ -15,7 +15,6 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/bus"
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
-	"github.com/bitbyone/uniflow/internal/server/envrepo"
 	"github.com/bitbyone/uniflow/internal/server/hub"
 	"github.com/bitbyone/uniflow/internal/server/render"
 	"github.com/bitbyone/uniflow/internal/server/slack"
@@ -40,7 +39,6 @@ func New(ctx context.Context, state StateStore, cfg ConfigStore, spa fs.FS, log 
 	kroki := render.NewKroki(func() string { return s.current().KrokiURL })
 	s.Domain = NewDomain(state, cfg, s.events, h, kroki, log)
 	h.SetHandler(s.Domain.Runs)
-	s.Domain.Config.SetEnvFinder(envrepo.Git{})
 	if err := s.Domain.Config.EnsureDefaults(ctx); err != nil {
 		return nil, err
 	}

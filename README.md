@@ -23,28 +23,35 @@ make install                       # uniflow and uniworker → ~/.local/bin
 uniflow start                      # control plane and web UI → http://localhost:8080
 ```
 
-On each machine that is to run agents (unibox, tmux):
+On each machine that is to run agents:
 
-```sh
-uniworker register http://<control plane>:8080
-uniworker start
-```
+1. Install [unibox](https://github.com/bitbyone/unibox) and set up an env
+   whose kits include uniflow's, `docker.io/bitbyone/uniflow-kit:0.1.0`
+   ([kit/](kit)), such as
+   [agent-sandboxes' `personal`](https://github.com/jantobola/agent-sandboxes):
+   `unibox init <env repository>`.
+2. Start a [Rex](https://www.superlogical.com/rex/) server (`rex server
+   start`, or Rex for Mac); each run is a Rex session you can open.
+3. Register and start the worker. `register` prints what it found on the
+   machine, as `uniworker check` does later:
+
+   ```sh
+   uniworker register http://<control plane>:8080
+   uniworker start
+   ```
 
 Then do the rest in the web UI:
 
 1. **Workers:** approve the worker and set it up: the runner (`unibox` for
-   real agents, `demo` for a scripted one to try things out), slots,
-   envs, SSH host and the MCP addresses.
+   real agents, `demo` for a scripted one to try things out), slots and
+   the MCP addresses. Its card shows the envs it found and whether each
+   has uniflow's kit.
 2. **Settings:** the Slack app, created from uniflow's manifest
    ([docs/slack.md](docs/slack.md)), its tokens, and the Kroki address
    (`make kroki-up` runs Kroki locally).
-3. **Envs:** an env repository's git URL, and which of its
-   `*.sbxenv.yaml` envs the runs use. Its agents reach uniflow's tools
-   through a kit like
-   [agent-sandboxes' `kits/uniflow`](https://github.com/jantobola/agent-sandboxes/tree/main/kits/uniflow).
-4. **Projects:** a Slack channel, its repositories, the env and the
-   persona. **Personas:** the prompts and agents.
-5. Write a message in the project's channel, or start a task under
+3. **Projects:** a Slack channel, its repositories, one of the envs the
+   workers have, and the persona. **Personas:** the prompts and agents.
+4. Write a message in the project's channel, or start a task under
    **Tasks**.
 
 Configuration is in `~/.config/uniflow`: `uniflow.yaml` (address,
@@ -69,5 +76,6 @@ runner to `demo`, create a project, and start a task.
 | `cmd/uniflow`, `cmd/uniworker` | the control plane and the worker |
 | `internal/` | the code, split into modules per [architecture](docs/architecture.md) |
 | `web/` | the web UI (SvelteKit SPA, TanStack Query, Web Awesome), embedded in `uniflow` |
+| `kit/` | uniflow's sbx kit, published to Docker Hub |
 | `deploy/` | Kroki for local use, Dockerfile |
 | `docs/` | [architecture](docs/architecture.md), [guidelines](docs/guidelines.md), [ADRs](docs/adr/) |

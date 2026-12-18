@@ -7,7 +7,12 @@
 
   const projects = createQuery(() => q.projects())
   const personas = createQuery(() => q.personas())
-  const envs = createQuery(() => q.envs())
+  const workers = createQuery(() => q.workers())
+  // The envs runs can go to: those the workers' machines have with
+  // uniflow's kit.
+  const envs = $derived(
+    [...new Set((workers.data ?? []).filter((w) => w.approved).flatMap((w) => (w.status.machine?.envs ?? []).filter((e) => e.kit).map((e) => e.name)))].sort(),
+  )
 
   let editing = $state<Project | null>(null)
   let repos = $state('')
@@ -21,7 +26,7 @@
     save.reset()
     editing = p
       ? ($state.snapshot(p) as Project)
-      : { id: 0, name: '', slack_channel: '', repos: [], env: envs.data?.[0]?.name ?? '', persona: personas.data?.[0]?.name ?? '' }
+      : { id: 0, name: '', slack_channel: '', repos: [], env: envs[0] ?? '', persona: personas.data?.[0]?.name ?? '' }
     repos = (editing.repos ?? []).map((r) => (r.base_branch ? `${r.url} ${r.base_branch}` : r.url)).join('\n')
   }
 
@@ -53,7 +58,7 @@
             <td><b>{p.name}</b></td>
             <td><code>{p.slack_channel || '—'}</code></td>
             <td>{#each p.repos ?? [] as r}<div><code>{r.url}</code> <span class="quiet">{r.base_branch}</span></div>{/each}</td>
-            <td>{p.env}</td>
+            <td>{p.env}{#if !envs.includes(p.env)} <span class="quiet">(on no worker)</span>{/if}</td>
             <td>{p.persona}</td>
             <td><wa-button size="s" appearance="plain" onclick={() => edit(p)}><wa-icon name="pen" label="Edit"></wa-icon></wa-button></td>
           </tr>
@@ -69,11 +74,11 @@
       <div class="cols">
         <wa-input label="Name" required value={editing.name} oninput={(e: Event) => editing && (editing.name = value(e))}></wa-input>
         <wa-input label="Slack channel ID" placeholder="C0123456789" value={editing.slack_channel} oninput={(e: Event) => editing && (editing.slack_channel = value(e))}></wa-input>
-        <wa-select label="Env" required hint={envs.data?.length ? '' : 'add one under Envs first'} value={editing.env}
-          onchange={(e: Event) => editing && (editing.env = value(e))}>
-          {#each envs.data ?? [] as env (env.name)}<wa-option value={env.name}>{env.name}</wa-option>{/each}
-          {#if editing.env && !envs.data?.some((env) => env.name === editing?.env)}
-            <wa-option value={editing.env}>{editing.env} (set up by hand)</wa-option>
+        <wa-select label="Env" required hint={envs.length ? 'a unibox env with uniflow’s kit, on a worker' : 'no worker has an env with uniflow’s kit yet; see Workers'}
+          value={editing.env} onchange={(e: Event) => editing && (editing.env = value(e))}>
+          {#each envs as env (env)}<wa-option value={env}>{env}</wa-option>{/each}
+          {#if editing.env && !envs.includes(editing.env)}
+            <wa-option value={editing.env}>{editing.env} (on no worker)</wa-option>
           {/if}
         </wa-select>
         <wa-select label="Persona" value={editing.persona} onchange={(e: Event) => editing && (editing.persona = value(e))}>

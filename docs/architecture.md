@@ -21,7 +21,7 @@ flowchart LR
     Server --- Cfg[(~/.config/uniflow: configuration)]
     Server -- Kroki --> PNG[diagrams]
     Server <== WebSocket + JSON, Tailscale ==> Worker[uniworker]
-    Worker -- "unibox run, in tmux" --> Agent
+    Worker -- "unibox run, in Rex" --> Agent
     Agent -- "MCP tools + job token" --> Worker
 ```
 
@@ -39,16 +39,18 @@ flowchart LR
    declares a hook interface, and the higher one implements it.
 4. **State lives in PostgreSQL, configuration in the config store.**
    Tasks, messages and runs are in PostgreSQL. Settings, projects,
-   personas, envs and the worker registry are in the config store (YAML files in
+   personas and the worker registry are in the config store (YAML files in
    `~/.config/uniflow` for now). Git and unibox own repositories and
-   branches, and uniflow does not reach into either.
+   branches, and uniflow does not reach into either. A worker's machine
+   owns its envs; the worker reports them ([ADR 0008](adr/0008-envs-are-the-workers-machine.md)).
 5. **Nothing in a sandbox holds a real credential.** An agent gets only
    its job token, which is valid for its own run and for the uniflow tools
    alone.
 6. **Everything is configured in the web UI** and takes effect without a
    restart: Slack, Kroki, projects, personas, and each worker's settings,
    which the control plane pushes to it. A worker keeps only its server
-   address and credential. No environment variables.
+   address and credential. No environment variables. What a machine needs
+   for runs (unibox, its envs, Rex) is set up on the machine.
 7. **It all runs locally.** `make install`, `uniflow start`, `uniworker
    register` and `uniworker start` run the whole system. With a worker set
    to the `demo` runner it needs no Slack, no unibox and no LLM.
@@ -67,9 +69,9 @@ flowchart LR
 | --- | --- |
 | `internal/protocol` | server ↔ worker messages, job spec, agent tool names and arguments |
 | `internal/server/core` | shared kernel: errors, live events, `Publisher`, transactions |
-| `core/config` | control plane settings (Slack, Kroki), personas, and envs: sbxenv files of env repositories ([ADR 0008](adr/0008-envs-from-env-repositories.md)) |
+| `core/config` | control plane settings (Slack, Kroki), personas |
 | `core/projects` | projects: Slack channel, repositories, unibox env, persona |
-| `core/fleet` | worker registry: registration, approval, settings; live status and metrics |
+| `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine |
 | `core/tasks` | tasks, their thread (messages), open questions, closing |
 | `core/runs` | agent runs: queue, dispatch, prompt, tool calls, message delivery |
 | `internal/server/store` | `postgres` (state), `files` (configuration in `~/.config/uniflow`), `memstore` (both, in memory, for tests); `localdb` starts a PostgreSQL container when no database is configured |
@@ -78,14 +80,15 @@ flowchart LR
 | `internal/server/api` | REST, SSE, the embedded SPA |
 | `internal/server/slack` | Slack adapter: thread ↔ task, persona posts, buttons, status message |
 | `internal/server/render` | Kroki client |
-| `internal/server/envrepo` | lists the sbxenv files of an env repository, from a shallow git clone |
 | `internal/server/app` | wiring, lifecycle, applying settings changes |
 | `cmd/uniflow`, `cmd/uniworker` | the two binaries and their commands |
 | `internal/worker/bridge` | connection to the server, settings it pushes, heartbeat, run lifecycle |
 | `internal/worker/toolserver` | MCP endpoint for agents, job token check |
-| `internal/worker/runner` | `unibox` (tmux, adding a missing env) and `demo` runners |
+| `internal/worker/runner` | `unibox` (in Rex, [ADR 0009](adr/0009-runs-in-rex.md)) and `demo` runners |
+| `internal/worker/machine` | what the machine has for runs: unibox, Rex, envs with uniflow's kit |
 | `internal/worker/metrics` | host CPU, memory, disk |
 | `internal/e2e` | the end-to-end test: server, worker, MCP and demo agent in one process |
+| `kit/` | uniflow's sbx kit: the agents' MCP server and the network policy that reaches the worker |
 | `web/` | the web UI: SvelteKit SPA with TanStack Query and Web Awesome ([ADR 0007](adr/0007-web-ui-stack.md)), embedded with `//go:embed` |
 
 ## How a task goes
@@ -94,10 +97,10 @@ flowchart LR
    creates a task. Later an orchestrator agent will decide what such a
    message is.
 2. `runs` queues a run of the project's persona and dispatches it to a
-   worker with free capacity. The worker runs `unibox run --spec`
-   in tmux: a fresh unibox task, with the project's repositories cloned,
-   in the project's env. A worker whose unibox lacks the env adds it from
-   the env repository first.
+   worker with free capacity whose machine has the project's env with
+   uniflow's kit. The worker runs `unibox run --spec` in a Rex session: a
+   fresh unibox task, with the project's repositories cloned, in the
+   project's env.
 3. The agent works and reports through tools: `update_status`,
    `ask_human` (which blocks until answered), `read_messages`,
    `render_and_post_diagram`, `finish`.
@@ -118,6 +121,5 @@ Kept here until each one gets an ADR: an orchestrator agent for project
 channels and for managing projects; agent-to-agent messages (a person's
 input is one more message among them); workflow graphs; routing by usage
 limits; resuming idle sessions; timeouts; web UI authentication (until
-then it is reachable over Tailscale only); how a sandbox reaches the worker's MCP
-endpoint; a state store other than PostgreSQL (git); running as a service and
+then it is reachable over Tailscale only); a state store other than PostgreSQL (git); running as a service and
 automatic deployment.

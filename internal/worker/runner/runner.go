@@ -1,4 +1,4 @@
-// Package runner starts agents for runs: unibox in tmux on a real worker,
+// Package runner starts agents for runs: unibox in Rex on a real worker,
 // a scripted demo agent for local runs and tests.
 package runner
 

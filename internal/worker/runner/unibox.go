@@ -1,12 +1,10 @@
 package runner
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,14 +15,15 @@ import (
 	"github.com/bitbyone/uniflow/internal/protocol"
 )
 
-// Unibox runs an agent as `unibox run --spec` in a detached tmux session,
-// so a person can attach to it (see ADR 0004).
+// Unibox runs an agent as `unibox run --spec` in a session of Rex's
+// server, which keeps it whether or not anyone looks, and in which a
+// person can open it (see ADR 0009).
 type Unibox struct {
-	Bin     string // unibox binary
-	Tmux    string // tmux binary
-	Git     string // git binary, for env repositories
-	Dir     string // where specs and session logs go
-	SSHHost string // how a person reaches this machine
+	Bin string // unibox binary
+	Rex string // rex binary
+	Dir string // where specs go
+	// Poll is how often the screen is read for the run's log.
+	Poll time.Duration
 }
 
 func (u *Unibox) Name() string { return "unibox" }
@@ -57,13 +56,11 @@ func UniboxSpec(spec protocol.RunSpec) map[string]any {
 // TaskName is the unibox task of a run.
 func TaskName(spec protocol.RunSpec) string { return fmt.Sprintf("uf-%d-%d", spec.TaskID, spec.RunID) }
 
-func sessionName(runID int64) string { return fmt.Sprintf("uniflow-%d", runID) }
+// SessionName is the Rex session of a run.
+func SessionName(runID int64) string { return fmt.Sprintf("uniflow-%d", runID) }
 
 func (u *Unibox) Start(ctx context.Context, spec protocol.RunSpec) (Session, error) {
 	if err := os.MkdirAll(u.Dir, 0o700); err != nil {
-		return nil, err
-	}
-	if err := u.ensureEnv(ctx, spec); err != nil {
 		return nil, err
 	}
 	b, err := json.MarshalIndent(UniboxSpec(spec), "", "  ")
@@ -71,85 +68,59 @@ func (u *Unibox) Start(ctx context.Context, spec protocol.RunSpec) (Session, err
 		return nil, err
 	}
 	specFile := filepath.Join(u.Dir, fmt.Sprintf("run-%d.json", spec.RunID))
-	logFile := filepath.Join(u.Dir, fmt.Sprintf("run-%d.log", spec.RunID))
 	if err := os.WriteFile(specFile, b, 0o600); err != nil {
 		return nil, err
 	}
-	s := &tmuxSession{u: u, name: sessionName(spec.RunID), task: TaskName(spec),
+	name := SessionName(spec.RunID)
+	out, err := u.rex(ctx, "new", name, "--json", "--shell=none", "--", u.Bin, "run", "--spec", specFile)
+	if err != nil {
+		return nil, err
+	}
+	var made struct {
+		Session string `json:"session_id"`
+		Windows []struct {
+			Blocks []string `json:"block_ids"`
+		} `json:"initial_windows"`
+	}
+	if err := json.Unmarshal([]byte(out), &made); err != nil || made.Session == "" || len(made.Windows) == 0 || len(made.Windows[0].Blocks) == 0 {
+		return nil, fmt.Errorf("rex said nothing of the session it made: %s", strings.TrimSpace(out))
+	}
+	s := &rexSession{u: u, name: name, id: made.Session, block: made.Windows[0].Blocks[0], task: TaskName(spec),
 		done: make(chan struct{}), logs: make(chan string, 256), stopped: make(chan struct{})}
-	cmd := fmt.Sprintf("%s run --spec %s", shellQuote(u.Bin), shellQuote(specFile))
-	if err := s.tmux(ctx, "new-session", "-d", "-s", s.name, "-x", "200", "-y", "50", cmd); err != nil {
-		return nil, err
-	}
-	if err := s.tmux(ctx, "pipe-pane", "-t", s.name, "-o", "cat >> "+shellQuote(logFile)); err != nil {
-		_ = s.tmux(ctx, "kill-session", "-t", s.name)
-		return nil, err
-	}
-	go s.tail(logFile)
-	go s.watch()
+	go s.wait()
+	go s.capture()
 	return s, nil
 }
 
-// ensureEnv adds the run's env to unibox when unibox does not know it,
-// from a clone of its repository under Dir/envs. Its args and secrets are
-// still the person's to give, as `unibox run` asks for them.
-func (u *Unibox) ensureEnv(ctx context.Context, spec protocol.RunSpec) error {
-	src := spec.EnvSource
-	if src == nil || run(ctx, u.Bin, "env", "show", spec.Env) == nil {
-		return nil
-	}
-	dir := filepath.Join(u.Dir, "envs", spec.Env)
-	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
-		if err := run(ctx, u.Git, "clone", "--depth", "1", "--quiet", "--", src.Repo, dir); err != nil {
-			return err
-		}
-	}
-	return run(ctx, u.Bin, "--yes", "env", "add", spec.Env, filepath.Join(dir, filepath.FromSlash(src.File)))
+type rexSession struct {
+	u                     *Unibox
+	name, id, block, task string
+	done                  chan struct{}
+	err                   error
+	logs                  chan string
+	stopped               chan struct{}
+	stopOnce              sync.Once
 }
 
-func run(ctx context.Context, bin string, args ...string) error {
-	out, err := exec.CommandContext(ctx, bin, args...).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("%s %s: %w: %s", filepath.Base(bin), strings.Join(args, " "), err, strings.TrimSpace(string(out)))
-	}
-	return nil
+// AttachCommand opens the session in Rex on the worker's machine; a Rex
+// that reaches the machine as a remote host opens it with -S.
+func (s *rexSession) AttachCommand() string { return s.u.Rex + " focus -s " + s.name }
+
+func (s *rexSession) Done() <-chan struct{} { return s.done }
+func (s *rexSession) Err() error            { return s.err }
+func (s *rexSession) Logs() <-chan string   { return s.logs }
+
+// Notify types one line into the agent's terminal, as a person would.
+func (s *rexSession) Notify(ctx context.Context, text string) error {
+	_, err := s.u.rex(ctx, "send", "--submit", "-s", s.id, "-b", s.block, "--", text)
+	return err
 }
 
-type tmuxSession struct {
-	u          *Unibox
-	name, task string
-	done       chan struct{}
-	err        error
-	logs       chan string
-	stopped    chan struct{}
-	stopOnce   sync.Once
-}
-
-func (s *tmuxSession) AttachCommand() string {
-	attach := s.u.Tmux + " attach -t " + s.name
-	if s.u.SSHHost == "" {
-		return attach
-	}
-	return fmt.Sprintf("ssh %s -t %s", s.u.SSHHost, attach)
-}
-
-func (s *tmuxSession) Done() <-chan struct{} { return s.done }
-func (s *tmuxSession) Err() error            { return s.err }
-func (s *tmuxSession) Logs() <-chan string   { return s.logs }
-
-// Notify types one line into the agent's session, as a person would.
-func (s *tmuxSession) Notify(ctx context.Context, text string) error {
-	if err := s.tmux(ctx, "send-keys", "-t", s.name, "-l", text); err != nil {
-		return err
-	}
-	return s.tmux(ctx, "send-keys", "-t", s.name, "Enter")
-}
-
-func (s *tmuxSession) Stop(ctx context.Context) error {
+func (s *rexSession) Stop(ctx context.Context) error {
 	var err error
 	s.stopOnce.Do(func() {
 		close(s.stopped)
-		_ = s.tmux(ctx, "kill-session", "-t", s.name)
+		_, _ = s.u.rex(ctx, "api", "call", "-s", s.id, "session.destroy")
 		// Refused while the task holds work the forge lacks; it stays then.
 		out, rmErr := exec.CommandContext(ctx, s.u.Bin, "--yes", "task", "rm", s.task).CombinedOutput()
 		if rmErr != nil {
@@ -159,71 +130,78 @@ func (s *tmuxSession) Stop(ctx context.Context) error {
 	return err
 }
 
-func (s *tmuxSession) watch() {
-	t := time.NewTicker(2 * time.Second)
-	defer t.Stop()
+// wait ends the session when unibox exits in it.
+func (s *rexSession) wait() {
 	defer close(s.done)
-	for {
-		select {
-		case <-s.stopped:
-			return
-		case <-t.C:
-			if err := s.tmux(context.Background(), "has-session", "-t", s.name); err != nil {
-				select {
-				case <-s.stopped:
-				default:
-					s.err = errors.New("the session ended")
-				}
-				return
-			}
+	_, err := s.u.rex(context.Background(), "wait", "-s", s.id, s.block)
+	select {
+	case <-s.stopped:
+	default:
+		if err != nil {
+			s.err = fmt.Errorf("the session ended: %w", err)
+		} else {
+			s.err = errors.New("the session ended")
 		}
 	}
 }
 
-func (s *tmuxSession) tail(path string) {
-	var f *os.File
-	for f == nil {
-		var err error
-		if f, err = os.Open(path); err != nil {
-			select {
-			case <-s.stopped:
-				return
-			case <-s.done:
-				return
-			case <-time.After(500 * time.Millisecond):
-			}
-		}
-	}
-	defer f.Close()
-	r := bufio.NewReader(f)
+// capture reads the terminal every Poll and logs the lines that are new
+// on it. An agent's TUI redraws its screen, so a log line is a line that
+// was not there the last time.
+func (s *rexSession) capture() {
+	t := time.NewTicker(s.u.Poll)
+	defer t.Stop()
+	seen := map[string]int{}
 	for {
-		line, err := r.ReadString('\n')
-		if line != "" && err == nil {
-			select {
-			case s.logs <- strings.TrimRight(line, "\r\n"):
-			default:
-			}
-			continue
-		}
-		if err != nil && !errors.Is(err, io.EOF) {
-			return
-		}
 		select {
 		case <-s.stopped:
 			return
 		case <-s.done:
 			return
-		case <-time.After(300 * time.Millisecond):
+		case <-t.C:
+		}
+		out, err := s.u.rex(context.Background(), "capture", "-s", s.id, "-b", s.block, "--trim")
+		if err != nil {
+			continue
+		}
+		for _, l := range NewLines(seen, out) {
+			select {
+			case s.logs <- l:
+			default:
+			}
 		}
 	}
 }
 
-func (s *tmuxSession) tmux(ctx context.Context, args ...string) error {
-	out, err := exec.CommandContext(ctx, s.u.Tmux, args...).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("tmux %s: %w: %s", args[0], err, strings.TrimSpace(string(out)))
+// NewLines are the lines of screen that seen did not have, each as often
+// as it is there more than before; seen then holds screen's lines.
+func NewLines(seen map[string]int, screen string) []string {
+	now := map[string]int{}
+	var fresh []string
+	for _, l := range strings.Split(screen, "\n") {
+		l = strings.TrimRight(l, " \r")
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		if now[l]++; now[l] > seen[l] {
+			fresh = append(fresh, l)
+		}
 	}
-	return nil
+	clear(seen)
+	for l, n := range now {
+		seen[l] = n
+	}
+	return fresh
 }
 
-func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+func (u *Unibox) rex(ctx context.Context, args ...string) (string, error) {
+	out, err := exec.CommandContext(ctx, u.Rex, args...).Output()
+	if err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(ee.Stderr)))
+		}
+		return string(out), fmt.Errorf("rex %s: %w", args[0], err)
+	}
+	return string(out), nil
+}

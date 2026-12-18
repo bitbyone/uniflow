@@ -15,7 +15,6 @@
     ['/workers', 'Workers', 'server'],
     ['/projects', 'Projects', 'folder-open'],
     ['/personas', 'Personas', 'robot'],
-    ['/envs', 'Envs', 'cubes'],
     ['/settings', 'Settings', 'gear'],
   ]
   const themes: Theme[] = ['system', 'light', 'dark']

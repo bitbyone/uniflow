@@ -16,7 +16,7 @@ import (
 func TestAWorkerRunsNothingUntilApproved(t *testing.T) {
 	f := newFixture(t)
 	f.must(f.d.Fleet.Register(f.ctx, protocol.Register{WorkerID: "box", Secret: secret}))
-	f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: "box"}))
+	f.must(f.d.Runs.WorkerHello(f.ctx, hello("box")))
 
 	f.open("Anything")
 
@@ -28,7 +28,7 @@ func TestAWorkerRunsNothingUntilApproved(t *testing.T) {
 func TestApprovingAConnectedWorkerSendsItSettingsAndWork(t *testing.T) {
 	f := newFixture(t)
 	f.must(f.d.Fleet.Register(f.ctx, protocol.Register{WorkerID: "box", Secret: secret}))
-	f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: "box"}))
+	f.must(f.d.Runs.WorkerHello(f.ctx, hello("box")))
 	task := f.open("Anything")
 
 	f.must(f.d.Fleet.Approve(f.ctx, "box"))
@@ -46,11 +46,11 @@ func TestChangedSettingsReachTheWorkerAtOnce(t *testing.T) {
 	f := newFixture(t)
 	f.worker("box", 1)
 	set := fleet.DefaultSettings()
-	set.Runner, set.SSHHost = protocol.RunnerDemo, "box.tail.net"
+	set.Runner, set.Slots = protocol.RunnerDemo, 4
 
 	f.must(f.d.Fleet.Configure(f.ctx, "box", set))
 
-	if got := f.gw.configured["box"]; got.Runner != protocol.RunnerDemo || got.SSHHost != "box.tail.net" {
+	if got := f.gw.configured["box"]; got.Runner != protocol.RunnerDemo || got.Slots != 4 {
 		t.Fatalf("settings sent %+v", got)
 	}
 }
@@ -120,5 +120,46 @@ func TestSlackTokensStayWhenTheFormLeavesThemEmpty(t *testing.T) {
 	}
 	if v := got.View(); !v.Slack.AppTokenSet || !v.Slack.BotTokenSet {
 		t.Fatalf("view %+v", v)
+	}
+}
+
+func TestARunGoesToAMachineWhoseEnvHasUniflowsKit(t *testing.T) {
+	f := newFixture(t)
+	connect := func(id string, m protocol.Machine) {
+		f.must(f.d.Fleet.Register(f.ctx, protocol.Register{WorkerID: id, Secret: secret}))
+		f.must(f.d.Fleet.Approve(f.ctx, id))
+		f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: id, Machine: m}))
+	}
+	connect("no-kit", protocol.Machine{Unibox: "0.30.0", Rex: "1.4.0", Envs: []protocol.Env{{Name: "dev"}}})
+	connect("no-rex", protocol.Machine{Unibox: "0.30.0", Envs: []protocol.Env{{Name: "dev", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0"}}})
+	connect("other-env", protocol.Machine{Unibox: "0.30.0", Rex: "1.4.0", Envs: []protocol.Env{{Name: "prod", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0"}}})
+
+	f.open("Anything")
+
+	if len(f.gw.starts) != 0 {
+		t.Fatalf("a run went to %v", f.gw.starts)
+	}
+
+	connect("box", hello("box").Machine)
+	f.dispatch()
+
+	if f.gw.lastStart(t).Env != "dev" || len(f.gw.starts) != 1 {
+		t.Fatalf("starts %v, want one on box", f.gw.starts)
+	}
+}
+
+func TestTheDemoRunnerNeedsNoEnv(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.d.Fleet.Register(f.ctx, protocol.Register{WorkerID: "laptop", Secret: secret}))
+	f.must(f.d.Fleet.Approve(f.ctx, "laptop"))
+	set := fleet.DefaultSettings()
+	set.Runner = protocol.RunnerDemo
+	f.must(f.d.Fleet.Configure(f.ctx, "laptop", set))
+	f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: "laptop"}))
+
+	f.open("Anything")
+
+	if len(f.gw.starts) != 1 {
+		t.Fatalf("starts %v, want the demo worker's", f.gw.starts)
 	}
 }

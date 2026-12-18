@@ -24,7 +24,6 @@ type data struct {
 	seq         int64
 	settings    config.Settings
 	personas    map[string]config.Persona
-	envs        map[string]config.Env
 	projects    map[int64]projects.Project
 	workers     map[string]fleet.Worker
 	tasks       map[int64]tasks.Task
@@ -37,7 +36,7 @@ type data struct {
 
 func (d *data) clone() *data {
 	c := *d
-	c.personas, c.envs, c.projects, c.workers = maps.Clone(d.personas), maps.Clone(d.envs), maps.Clone(d.projects), maps.Clone(d.workers)
+	c.personas, c.projects, c.workers = maps.Clone(d.personas), maps.Clone(d.projects), maps.Clone(d.workers)
 	c.tasks, c.messages, c.questions = maps.Clone(d.tasks), maps.Clone(d.messages), maps.Clone(d.questions)
 	c.attachments, c.runs, c.logs = maps.Clone(d.attachments), maps.Clone(d.runs), maps.Clone(d.logs)
 	return &c
@@ -51,7 +50,7 @@ type Store struct {
 
 func New() *Store {
 	return &Store{now: time.Now, d: &data{
-		personas: map[string]config.Persona{}, envs: map[string]config.Env{}, projects: map[int64]projects.Project{},
+		personas: map[string]config.Persona{}, projects: map[int64]projects.Project{},
 		workers: map[string]fleet.Worker{}, tasks: map[int64]tasks.Task{},
 		messages: map[int64]tasks.Message{}, questions: map[int64]tasks.Question{},
 		attachments: map[int64]tasks.Attachment{}, runs: map[int64]runs.Run{}, logs: map[int64]runs.LogLine{},
@@ -129,28 +128,6 @@ func (s *Store) GetPersona(ctx context.Context, name string) (config.Persona, er
 
 func (s *Store) UpsertPersona(ctx context.Context, p config.Persona) error {
 	return do(s, ctx, func(d *data) error { p.UpdatedAt = s.now(); d.personas[p.Name] = p; return nil })
-}
-
-func (s *Store) ListEnvs(ctx context.Context) ([]config.Env, error) {
-	return with(s, ctx, func(d *data) ([]config.Env, error) { return sorted(d.envs, nil), nil })
-}
-
-func (s *Store) GetEnv(ctx context.Context, name string) (config.Env, error) {
-	return with(s, ctx, func(d *data) (config.Env, error) { return get(d.envs, name, "env") })
-}
-
-func (s *Store) UpsertEnv(ctx context.Context, e config.Env) error {
-	return do(s, ctx, func(d *data) error { e.UpdatedAt = s.now(); d.envs[e.Name] = e; return nil })
-}
-
-func (s *Store) DeleteEnv(ctx context.Context, name string) error {
-	return do(s, ctx, func(d *data) error {
-		if _, err := get(d.envs, name, "env"); err != nil {
-			return err
-		}
-		delete(d.envs, name)
-		return nil
-	})
 }
 
 func (s *Store) GetSettings(ctx context.Context) (config.Settings, error) {

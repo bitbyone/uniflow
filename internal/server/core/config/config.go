@@ -1,5 +1,5 @@
 // Package config holds what a person tunes at run time: the control
-// plane's settings, the personas and the unibox envs runs use.
+// plane's settings and the personas.
 package config
 
 import (
@@ -32,17 +32,12 @@ type Store interface {
 	UpsertPersona(ctx context.Context, p Persona) error
 	GetSettings(ctx context.Context) (Settings, error)
 	SaveSettings(ctx context.Context, s Settings) error
-	ListEnvs(ctx context.Context) ([]Env, error)
-	GetEnv(ctx context.Context, name string) (Env, error)
-	UpsertEnv(ctx context.Context, e Env) error
-	DeleteEnv(ctx context.Context, name string) error
 }
 
 type Service struct {
-	store  Store
-	tx     core.TxRunner
-	pub    core.Publisher
-	finder EnvFinder
+	store Store
+	tx    core.TxRunner
+	pub   core.Publisher
 }
 
 func NewService(store Store, tx core.TxRunner, pub core.Publisher) *Service {
