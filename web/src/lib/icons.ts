@@ -1,0 +1,62 @@
+// The icons the app uses, bundled from Font Awesome Free (solid), so that
+// the UI works without reaching a CDN. Add one here to use it in <wa-icon>.
+import { registerIconLibrary } from '@awesome.me/webawesome'
+
+import listCheck from '@fortawesome/fontawesome-free/svgs/solid/list-check.svg?raw'
+import server from '@fortawesome/fontawesome-free/svgs/solid/server.svg?raw'
+import folderOpen from '@fortawesome/fontawesome-free/svgs/solid/folder-open.svg?raw'
+import robot from '@fortawesome/fontawesome-free/svgs/solid/robot.svg?raw'
+import gear from '@fortawesome/fontawesome-free/svgs/solid/gear.svg?raw'
+import sun from '@fortawesome/fontawesome-free/svgs/solid/sun.svg?raw'
+import moon from '@fortawesome/fontawesome-free/svgs/solid/moon.svg?raw'
+import circleHalfStroke from '@fortawesome/fontawesome-free/svgs/solid/circle-half-stroke.svg?raw'
+import bug from '@fortawesome/fontawesome-free/svgs/solid/bug.svg?raw'
+import plus from '@fortawesome/fontawesome-free/svgs/solid/plus.svg?raw'
+import check from '@fortawesome/fontawesome-free/svgs/solid/check.svg?raw'
+import xmark from '@fortawesome/fontawesome-free/svgs/solid/xmark.svg?raw'
+import paperPlane from '@fortawesome/fontawesome-free/svgs/solid/paper-plane.svg?raw'
+import arrowLeft from '@fortawesome/fontawesome-free/svgs/solid/arrow-left.svg?raw'
+import terminal from '@fortawesome/fontawesome-free/svgs/solid/terminal.svg?raw'
+import pen from '@fortawesome/fontawesome-free/svgs/solid/pen.svg?raw'
+import trash from '@fortawesome/fontawesome-free/svgs/solid/trash.svg?raw'
+import circleCheck from '@fortawesome/fontawesome-free/svgs/solid/circle-check.svg?raw'
+import triangleExclamation from '@fortawesome/fontawesome-free/svgs/solid/triangle-exclamation.svg?raw'
+import hourglassHalf from '@fortawesome/fontawesome-free/svgs/solid/hourglass-half.svg?raw'
+import rotate from '@fortawesome/fontawesome-free/svgs/solid/rotate.svg?raw'
+import industry from '@fortawesome/fontawesome-free/svgs/solid/industry.svg?raw'
+import user from '@fortawesome/fontawesome-free/svgs/solid/user.svg?raw'
+import circleQuestion from '@fortawesome/fontawesome-free/svgs/solid/circle-question.svg?raw'
+
+const icons: Record<string, string> = {
+  'list-check': listCheck,
+  'server': server,
+  'folder-open': folderOpen,
+  'robot': robot,
+  'gear': gear,
+  'sun': sun,
+  'moon': moon,
+  'circle-half-stroke': circleHalfStroke,
+  'bug': bug,
+  'plus': plus,
+  'check': check,
+  'xmark': xmark,
+  'paper-plane': paperPlane,
+  'arrow-left': arrowLeft,
+  'terminal': terminal,
+  'pen': pen,
+  'trash': trash,
+  'circle-check': circleCheck,
+  'triangle-exclamation': triangleExclamation,
+  'hourglass-half': hourglassHalf,
+  'rotate': rotate,
+  'industry': industry,
+  'user': user,
+  'circle-question': circleQuestion,
+}
+
+export function registerIcons() {
+  registerIconLibrary('default', {
+    resolver: (name) => `data:image/svg+xml,${encodeURIComponent(icons[name] ?? icons['circle-question'])}`,
+    mutator: (svg) => svg.setAttribute('fill', 'currentColor'),
+  })
+}

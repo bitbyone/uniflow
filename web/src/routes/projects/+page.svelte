@@ -1,0 +1,112 @@
+<script lang="ts">
+  import { createMutation, createQuery } from '@tanstack/svelte-query'
+  import { api } from '#lib/api.ts'
+  import { value } from '#lib/dom.ts'
+  import { q } from '#lib/queries.ts'
+  import type { Project } from '#lib/types.ts'
+
+  const projects = createQuery(() => q.projects())
+  const personas = createQuery(() => q.personas())
+
+  let editing = $state<Project | null>(null)
+  let repos = $state('')
+
+  const save = createMutation(() => ({
+    mutationFn: (p: Project) => api.saveProject(p),
+    onSuccess: () => (editing = null),
+  }))
+
+  function edit(p?: Project) {
+    save.reset()
+    editing = p
+      ? ($state.snapshot(p) as Project)
+      : { id: 0, name: '', slack_channel: '', repos: [], env: '', persona: personas.data?.[0]?.name ?? '' }
+    repos = (editing.repos ?? []).map((r) => (r.base_branch ? `${r.url} ${r.base_branch}` : r.url)).join('\n')
+  }
+
+  function submit(e: SubmitEvent) {
+    e.preventDefault()
+    if (!editing) return
+    const parsed = repos.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+      const [url, base_branch = ''] = l.split(/\s+/)
+      return { url, base_branch }
+    })
+    save.mutate({ ...editing, repos: parsed })
+  }
+</script>
+
+<div class="page-title">
+  <h1>Projects</h1>
+  <wa-button size="s" variant="brand" onclick={() => edit()}><wa-icon slot="start" name="plus"></wa-icon> New project</wa-button>
+</div>
+
+<div class="panel">
+  {#if projects.data?.length === 0}
+    <p class="quiet">No projects. A project is a Slack channel and the repositories its tasks work on.</p>
+  {:else}
+    <table class="dense">
+      <thead><tr><th>Name</th><th>Slack channel</th><th>Repositories</th><th>Env</th><th>Persona</th><th></th></tr></thead>
+      <tbody>
+        {#each projects.data ?? [] as p (p.id)}
+          <tr>
+            <td><b>{p.name}</b></td>
+            <td><code>{p.slack_channel || '—'}</code></td>
+            <td>{#each p.repos ?? [] as r}<div><code>{r.url}</code> <span class="quiet">{r.base_branch}</span></div>{/each}</td>
+            <td>{p.env}</td>
+            <td>{p.persona}</td>
+            <td><wa-button size="s" appearance="plain" onclick={() => edit(p)}><wa-icon name="pen" label="Edit"></wa-icon></wa-button></td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+</div>
+
+<wa-dialog label={editing?.id ? `Project ${editing.name}` : 'New project'} open={!!editing} onwa-after-hide={() => (editing = null)} style="--width: 44rem">
+  {#if editing}
+    <form class="stack" onsubmit={submit}>
+      <div class="cols">
+        <wa-input label="Name" required value={editing.name} oninput={(e: Event) => editing && (editing.name = value(e))}></wa-input>
+        <wa-input label="Slack channel ID" placeholder="C0123456789" value={editing.slack_channel} oninput={(e: Event) => editing && (editing.slack_channel = value(e))}></wa-input>
+        <wa-input label="unibox env" required value={editing.env} oninput={(e: Event) => editing && (editing.env = value(e))}></wa-input>
+        <wa-select label="Persona" value={editing.persona} onchange={(e: Event) => editing && (editing.persona = value(e))}>
+          {#each personas.data ?? [] as p}<wa-option value={p.name}>{p.display_name}</wa-option>{/each}
+        </wa-select>
+      </div>
+      <wa-textarea label="Repositories" hint="One per line: the URL and, optionally, its base branch" rows="3" class="code"
+        placeholder="https://github.com/org/repo.git main" value={repos} oninput={(e: Event) => (repos = value(e))}></wa-textarea>
+      {#if save.error}<wa-callout variant="danger" size="s">{save.error.message}</wa-callout>{/if}
+      <div class="row">
+        <span class="grow"></span>
+        <wa-button onclick={() => (editing = null)}>Cancel</wa-button>
+        <wa-button variant="brand" type="submit" loading={save.isPending}>Save</wa-button>
+      </div>
+    </form>
+  {/if}
+</wa-dialog>
+
+<style>
+  table {
+    width: 100%;
+  }
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--wa-space-s);
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+    gap: var(--wa-space-s);
+  }
+  .row {
+    display: flex;
+    gap: var(--wa-space-xs);
+  }
+  .grow {
+    flex: 1;
+  }
+  .code::part(textarea) {
+    font-family: var(--wa-font-family-code);
+  }
+</style>

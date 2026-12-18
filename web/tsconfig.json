@@ -1,13 +1,11 @@
 {
-  "extends": "@tsconfig/svelte/tsconfig.json",
+  "extends": "$app/tsconfig",
+  "include": ["src", "test", "*"],
+  "exclude": ["src/service-worker"],
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
     "strict": true,
     "noEmit": true,
     "verbatimModuleSyntax": true,
-    "types": ["svelte"]
-  },
-  "include": ["src/**/*.ts", "src/**/*.svelte"]
+    "skipLibCheck": true
+  }
 }

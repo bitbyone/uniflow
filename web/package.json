@@ -3,16 +3,25 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite dev",
     "build": "vite build",
-    "check": "svelte-check --tsconfig ./tsconfig.json"
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },
   "devDependencies": {
+    "@awesome.me/webawesome": "3.16.0",
+    "@fortawesome/fontawesome-free": "7.3.1",
+    "@sveltejs/adapter-static": "4.0.1",
+    "@sveltejs/kit": "3.5.3",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
-    "@tsconfig/svelte": "5.0.9",
+    "@tanstack/svelte-query": "6.4.11",
+    "@tanstack/svelte-query-devtools": "6.4.11",
     "svelte": "5.61.1",
     "svelte-check": "4.8.1",
-    "typescript": "5.9.3",
+    "typescript": "6.0.3",
     "vite": "8.4.4"
+  },
+  "imports": {
+    "#lib": "./src/lib",
+    "#lib/*": "./src/lib/*"
   }
 }

@@ -5,3 +5,4 @@
 .env
 *.local
 /.dev/
+/web/.svelte-kit/

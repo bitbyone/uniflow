@@ -1,0 +1,36 @@
+// Live events from the control plane invalidate what they name; TanStack
+// Query refetches what is on screen.
+import { onEvents } from './api'
+import { keys, queryClient } from './queries'
+import type { LiveEvent } from './types'
+
+function invalidate(e: LiveEvent) {
+  const exact = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey, exact: true })
+  switch (e.kind) {
+    case 'task.updated':
+    case 'message.created':
+    case 'message.updated':
+    case 'question.updated':
+    case 'run.updated':
+      void exact(keys.tasks)
+      if (e.task_id) void exact(keys.task(e.task_id))
+      break
+    case 'run.log':
+      if (e.id) void exact(keys.logs(e.id))
+      break
+    case 'worker.updated':
+      void exact(keys.workers)
+      break
+    case 'config.updated':
+      void exact(keys.projects)
+      void exact(keys.personas)
+      void exact(keys.settings)
+      break
+  }
+}
+
+// connectLive listens until the returned function is called; the browser
+// reconnects on its own.
+export function connectLive(): () => void {
+  return onEvents(invalidate)
+}

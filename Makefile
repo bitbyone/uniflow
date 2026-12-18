@@ -29,8 +29,8 @@ web/node_modules: web/package.json web/pnpm-lock.yaml
 	@touch $@
 
 web: web/node_modules ## build the SPA into web/dist
-	rm -rf web/dist/assets web/dist/index.html
 	cd web && pnpm build
+	@touch web/dist/.keep
 
 web-check: web/node_modules ## type-check the SPA
 	cd web && pnpm check
@@ -53,4 +53,4 @@ kroki-down:
 	docker compose -f deploy/compose.yaml down
 
 clean:
-	rm -rf bin web/dist/assets web/dist/index.html
+	rm -rf bin web/dist web/.svelte-kit && mkdir -p web/dist && touch web/dist/.keep

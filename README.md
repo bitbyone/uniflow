@@ -63,6 +63,6 @@ runner to `demo`, create a project, and start a task.
 | --- | --- |
 | `cmd/uniflow`, `cmd/uniworker` | the control plane and the worker |
 | `internal/` | the code, split into modules per [architecture](docs/architecture.md) |
-| `web/` | Svelte 5 SPA, embedded in `uniflow` |
+| `web/` | the web UI (SvelteKit SPA, TanStack Query, Web Awesome), embedded in `uniflow` |
 | `deploy/` | Kroki for local use, Dockerfile |
 | `docs/` | [architecture](docs/architecture.md), [guidelines](docs/guidelines.md), [ADRs](docs/adr/) |
