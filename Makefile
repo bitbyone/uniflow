@@ -1,16 +1,17 @@
 GOLANGCI_LINT ?= golangci-lint
-COMPOSE       := docker compose -f deploy/compose.yaml
+PREFIX        ?= $(HOME)/.local
 VERSION       ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+DEV           := .dev
 
-# Local development: PostgreSQL and Kroki from deploy/compose.yaml.
-DEV_ENV := UNIFLOW_DATABASE_URL=postgres://uniflow:uniflow@127.0.0.1:5432/uniflow?sslmode=disable \
-	UNIFLOW_KROKI_URL=http://127.0.0.1:8000 \
-	UNIFLOW_WORKER_TOKEN=dev UNIFLOW_SEED_DEMO=true
-
-.PHONY: help check lint test test-integration web web-check build deps-up deps-down dev dev-memory server worker clean
+.PHONY: help install check lint test test-integration web web-check build dev kroki-up kroki-down clean
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
+
+install: build ## install uniflow and uniworker into $(PREFIX)/bin
+	install -d $(PREFIX)/bin
+	install -m 0755 bin/uniflow bin/uniworker $(PREFIX)/bin/
+	@echo "Installed into $(PREFIX)/bin. Next: uniflow start"
 
 check: lint test web-check ## everything CI checks
 
@@ -34,32 +35,22 @@ web: web/node_modules ## build the SPA into web/dist
 web-check: web/node_modules ## type-check the SPA
 	cd web && pnpm check
 
-build: web ## build bin/uniflow-server and bin/uniflow-worker
+build: web ## build bin/uniflow and bin/uniworker
 	go build -o bin/ -ldflags "-X main.version=$(VERSION)" ./cmd/...
 
-deps-up: ## start PostgreSQL and Kroki
-	$(COMPOSE) up -d --wait
-
-deps-down: ## stop them
-	$(COMPOSE) down
-
-dev: build deps-up ## the whole system locally: server, demo worker, Postgres, Kroki → http://localhost:8080
+dev: build ## control plane and a worker from this checkout, configured under .dev/ → http://localhost:8080
 	@trap 'kill 0' INT TERM EXIT; \
-	$(DEV_ENV) ./bin/uniflow-server & \
-	sleep 1; UNIFLOW_WORKER_TOKEN=dev UNIFLOW_WORKER_ID=local-demo ./bin/uniflow-worker & \
+	./bin/uniflow start --config $(DEV)/uniflow & \
+	until curl -sf http://127.0.0.1:8080/api/health >/dev/null; do sleep 1; done; \
+	[ -f $(DEV)/worker/worker.yaml ] || ./bin/uniworker register http://127.0.0.1:8080 --name local --config $(DEV)/worker; \
+	./bin/uniworker start --config $(DEV)/worker & \
 	wait
 
-dev-memory: build ## the same without Docker: in-memory store, diagrams as source
-	@trap 'kill 0' INT TERM EXIT; \
-	UNIFLOW_WORKER_TOKEN=dev UNIFLOW_SEED_DEMO=true ./bin/uniflow-server & \
-	sleep 1; UNIFLOW_WORKER_TOKEN=dev UNIFLOW_WORKER_ID=local-demo ./bin/uniflow-worker & \
-	wait
+kroki-up: ## run Kroki locally (http://127.0.0.1:8000), to set in Settings
+	docker compose -f deploy/compose.yaml up -d
 
-server: build ## only the server, against deps-up
-	$(DEV_ENV) ./bin/uniflow-server
-
-worker: build ## only a demo worker
-	UNIFLOW_WORKER_TOKEN=dev ./bin/uniflow-worker
+kroki-down:
+	docker compose -f deploy/compose.yaml down
 
 clean:
 	rm -rf bin web/dist/assets web/dist/index.html

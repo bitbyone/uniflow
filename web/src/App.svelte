@@ -5,12 +5,14 @@
   import Workers from './pages/Workers.svelte'
   import Projects from './pages/Projects.svelte'
   import Personas from './pages/Personas.svelte'
+  import Settings from './pages/Settings.svelte'
 
   const nav = [
     ['tasks', 'Tasks'],
     ['workers', 'Workers'],
     ['projects', 'Projects'],
     ['personas', 'Personas'],
+    ['settings', 'Settings'],
   ]
 </script>
 
@@ -32,6 +34,8 @@
     <Projects />
   {:else if route.page === 'personas'}
     <Personas />
+  {:else if route.page === 'settings'}
+    <Settings />
   {:else}
     <Tasks />
   {/if}

@@ -20,4 +20,4 @@ FROM alpine:3.22
 RUN apk add --no-cache ca-certificates tmux git
 COPY --from=go /out/ /usr/local/bin/
 EXPOSE 8080
-CMD ["uniflow-server"]
+CMD ["uniflow", "start", "--listen", ":8080"]

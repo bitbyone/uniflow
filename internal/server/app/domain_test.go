@@ -14,6 +14,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/app"
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
+	"github.com/bitbyone/uniflow/internal/server/core/fleet"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 	"github.com/bitbyone/uniflow/internal/server/store/memstore"
@@ -249,7 +250,8 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, ctx: context.Background(), gw: &fakeGateway{}, render: &fakeRenderer{}}
-	f.d = app.NewDomain(memstore.New(), nopPublisher{}, f.gw, f.render, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	st := memstore.New()
+	f.d = app.NewDomain(st, st, nopPublisher{}, f.gw, f.render, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	f.must(f.d.Config.EnsureDefaults(f.ctx))
 	p, err := f.d.Projects.Save(f.ctx, projects.Project{
 		Name: "demo", Env: "dev", Persona: config.DefaultPersona().Name,
@@ -267,9 +269,18 @@ func (f *fixture) must(err error) {
 	}
 }
 
+// worker registers, approves, configures and connects a worker.
 func (f *fixture) worker(id string, slots int) {
-	f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: id, Slots: slots}))
+	f.t.Helper()
+	f.must(f.d.Fleet.Register(f.ctx, protocol.Register{WorkerID: id, Secret: secret}))
+	f.must(f.d.Fleet.Approve(f.ctx, id))
+	set := fleet.DefaultSettings()
+	set.Slots = slots
+	f.must(f.d.Fleet.Configure(f.ctx, id, set))
+	f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: id}))
 }
+
+const secret = "0123456789abcdef0123456789abcdef"
 
 // open starts a task and dispatches, as the server's loop would.
 func (f *fixture) open(text string) tasks.Task {
@@ -342,11 +353,12 @@ type nopPublisher struct{}
 func (nopPublisher) Publish(core.LiveEvent) {}
 
 type fakeGateway struct {
-	mu       sync.Mutex
-	starts   []protocol.RunSpec
-	stops    []protocol.StopRun
-	results  []protocol.ToolResult
-	delivers []protocol.DeliverMessage
+	mu         sync.Mutex
+	configured map[string]protocol.WorkerSettings
+	starts     []protocol.RunSpec
+	stops      []protocol.StopRun
+	results    []protocol.ToolResult
+	delivers   []protocol.DeliverMessage
 }
 
 func (g *fakeGateway) StartRun(_ context.Context, _ string, s protocol.RunSpec) error {
@@ -376,6 +388,18 @@ func (g *fakeGateway) Deliver(_ context.Context, _ string, d protocol.DeliverMes
 	g.delivers = append(g.delivers, d)
 	return nil
 }
+
+func (g *fakeGateway) Configure(_ context.Context, id string, s protocol.WorkerSettings) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.configured == nil {
+		g.configured = map[string]protocol.WorkerSettings{}
+	}
+	g.configured[id] = s
+	return nil
+}
+
+func (g *fakeGateway) Disconnect(string) {}
 
 func (g *fakeGateway) lastStart(t *testing.T) protocol.RunSpec {
 	t.Helper()

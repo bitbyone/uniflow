@@ -11,6 +11,12 @@ import (
 
 // What workers report, as the hub adapter passes it on.
 
+// AuthenticateWorker checks a connecting worker's credential.
+func (s *Service) AuthenticateWorker(ctx context.Context, id, secret string) (bool, error) {
+	w, err := s.Fleet.Authenticate(ctx, id, secret)
+	return w.Approved, err
+}
+
 // WorkerHello registers a worker that connected and settles the runs it
 // had: those it no longer has are lost.
 func (s *Service) WorkerHello(ctx context.Context, h protocol.Hello) error {

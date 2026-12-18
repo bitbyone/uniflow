@@ -4,8 +4,8 @@ package hub
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -21,6 +21,9 @@ import (
 // Handler is the domain side of the hub: what workers report goes there.
 // Implemented by runs.Service.
 type Handler interface {
+	// AuthenticateWorker checks a worker's credential and says whether
+	// the person approved it.
+	AuthenticateWorker(ctx context.Context, id, secret string) (approved bool, err error)
 	WorkerHello(ctx context.Context, h protocol.Hello) error
 	WorkerGone(ctx context.Context, workerID string) error
 	WorkerHeartbeat(ctx context.Context, workerID string, hb protocol.Heartbeat) error
@@ -31,7 +34,6 @@ type Handler interface {
 }
 
 type Hub struct {
-	token   string
 	log     *slog.Logger
 	handler Handler
 
@@ -39,8 +41,8 @@ type Hub struct {
 	conns map[string]*conn
 }
 
-func New(token string, log *slog.Logger) *Hub {
-	return &Hub{token: token, log: log, conns: map[string]*conn{}}
+func New(log *slog.Logger) *Hub {
+	return &Hub{log: log, conns: map[string]*conn{}}
 }
 
 // SetHandler connects the domain; wired once at start.
@@ -61,11 +63,17 @@ func (c *conn) send(ctx context.Context, typ string, payload any) error {
 	return c.ws.Write(ctx, websocket.MessageText, b)
 }
 
-// ServeHTTP accepts a worker's connection: GET with the worker token as a
-// bearer, then hello, then messages until it goes.
+// ServeHTTP accepts a registered worker's connection: GET with
+// "Bearer <id>:<secret>", then hello, then messages until it goes.
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	got, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if subtle.ConstantTimeCompare([]byte(got), []byte(h.token)) != 1 {
+	cred, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	workerID, secret, _ := strings.Cut(cred, ":")
+	approved, err := h.handler.AuthenticateWorker(r.Context(), workerID, secret)
+	if errors.Is(err, core.ErrNotFound) {
+		http.Error(w, "unknown worker: register it first", http.StatusUnauthorized)
+		return
+	}
+	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -76,7 +84,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ws.SetReadLimit(4 << 20)
 	ctx := r.Context()
 	c := &conn{ws: ws}
-	id, err := h.hello(ctx, c)
+	id, err := h.hello(ctx, c, workerID, approved)
 	if err != nil {
 		h.log.Warn("worker hello", "err", err)
 		ws.Close(websocket.StatusPolicyViolation, err.Error())
@@ -101,7 +109,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *Hub) hello(ctx context.Context, c *conn) (string, error) {
+func (h *Hub) hello(ctx context.Context, c *conn, workerID string, approved bool) (string, error) {
 	_, b, err := c.ws.Read(ctx)
 	if err != nil {
 		return "", err
@@ -117,8 +125,8 @@ func (h *Hub) hello(ctx context.Context, c *conn) (string, error) {
 	if hello.ProtocolVersion != protocol.Version {
 		return "", fmt.Errorf("worker speaks protocol %d, server %d", hello.ProtocolVersion, protocol.Version)
 	}
-	if hello.WorkerID == "" {
-		return "", fmt.Errorf("hello without a worker id")
+	if hello.WorkerID != workerID {
+		return "", fmt.Errorf("hello from %q on the credential of %q", hello.WorkerID, workerID)
 	}
 	h.mu.Lock()
 	if old, ok := h.conns[hello.WorkerID]; ok {
@@ -126,7 +134,7 @@ func (h *Hub) hello(ctx context.Context, c *conn) (string, error) {
 	}
 	h.conns[hello.WorkerID] = c
 	h.mu.Unlock()
-	if err := c.send(ctx, protocol.TypeWelcome, protocol.Welcome{WorkerID: hello.WorkerID}); err != nil {
+	if err := c.send(ctx, protocol.TypeWelcome, protocol.Welcome{WorkerID: hello.WorkerID, Approved: approved}); err != nil {
 		return "", err
 	}
 	return hello.WorkerID, h.handler.WorkerHello(ctx, hello)
@@ -213,4 +221,20 @@ func (h *Hub) ToolResult(ctx context.Context, workerID string, r protocol.ToolRe
 
 func (h *Hub) Deliver(ctx context.Context, workerID string, d protocol.DeliverMessage) error {
 	return h.send(ctx, workerID, protocol.TypeDeliverMessage, d)
+}
+
+// fleet.Link
+
+func (h *Hub) Configure(ctx context.Context, workerID string, s protocol.WorkerSettings) error {
+	return h.send(ctx, workerID, protocol.TypeConfigure, protocol.Configure{Settings: s})
+}
+
+// Disconnect drops a worker's connection, if it has one.
+func (h *Hub) Disconnect(workerID string) {
+	h.mu.Lock()
+	c, ok := h.conns[workerID]
+	h.mu.Unlock()
+	if ok {
+		c.ws.Close(websocket.StatusPolicyViolation, "removed in the web UI")
+	}
 }

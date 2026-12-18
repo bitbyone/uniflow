@@ -12,18 +12,18 @@ import (
 )
 
 type Project struct {
-	ID           int64     `json:"id"`
-	Name         string    `json:"name"`
-	SlackChannel string    `json:"slack_channel"`
-	Repos        []Repo    `json:"repos"`
-	Env          string    `json:"env"`
-	Persona      string    `json:"persona"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID           int64     `json:"id" yaml:"id"`
+	Name         string    `json:"name" yaml:"name"`
+	SlackChannel string    `json:"slack_channel" yaml:"slack_channel"`
+	Repos        []Repo    `json:"repos" yaml:"repos"`
+	Env          string    `json:"env" yaml:"env"`
+	Persona      string    `json:"persona" yaml:"persona"`
+	CreatedAt    time.Time `json:"created_at" yaml:"created_at"`
 }
 
 type Repo struct {
-	URL        string `json:"url"`
-	BaseBranch string `json:"base_branch"`
+	URL        string `json:"url" yaml:"url"`
+	BaseBranch string `json:"base_branch" yaml:"base_branch"`
 }
 
 type Store interface {

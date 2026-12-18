@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
@@ -78,7 +79,40 @@ func Routes(mux *http.ServeMux, d Deps) {
 		return a.Projects.Save(r.Context(), p)
 	}))
 
+	mux.HandleFunc("GET /api/settings", handle(func(r *http.Request) (any, error) {
+		st, err := a.Config.Settings(r.Context())
+		return st.View(), err
+	}))
+	mux.HandleFunc("PUT /api/settings", handle(func(r *http.Request) (any, error) {
+		var c config.SettingsChange
+		if err := decode(r, &c); err != nil {
+			return nil, err
+		}
+		st, err := a.Config.ChangeSettings(r.Context(), c)
+		return st.View(), err
+	}))
+
 	mux.HandleFunc("GET /api/workers", handle(func(r *http.Request) (any, error) { return a.Fleet.List(r.Context()) }))
+	mux.HandleFunc("POST "+protocol.RegisterPath, handle(func(r *http.Request) (any, error) {
+		var reg protocol.Register
+		if err := decode(r, &reg); err != nil {
+			return nil, err
+		}
+		return nil, a.Fleet.Register(r.Context(), reg)
+	}))
+	mux.HandleFunc("POST /api/workers/{id}/approve", handle(func(r *http.Request) (any, error) {
+		return nil, a.Fleet.Approve(r.Context(), r.PathValue("id"))
+	}))
+	mux.HandleFunc("PUT /api/workers/{id}/settings", handle(func(r *http.Request) (any, error) {
+		var set protocol.WorkerSettings
+		if err := decode(r, &set); err != nil {
+			return nil, err
+		}
+		return nil, a.Fleet.Configure(r.Context(), r.PathValue("id"), set)
+	}))
+	mux.HandleFunc("DELETE /api/workers/{id}", handle(func(r *http.Request) (any, error) {
+		return nil, a.Fleet.Remove(r.Context(), r.PathValue("id"))
+	}))
 
 	mux.HandleFunc("GET /api/tasks", handle(func(r *http.Request) (any, error) {
 		project, _ := strconv.ParseInt(r.URL.Query().Get("project"), 10, 64)
@@ -233,7 +267,7 @@ func spa(dist fs.FS) http.Handler {
 			return
 		}
 		path := strings.TrimPrefix(r.URL.Path, "/")
-		if path != "" {
+		if path != "" && path != "index.html" {
 			if _, err := fs.Stat(dist, path); err == nil {
 				files.ServeHTTP(w, r)
 				return
@@ -244,6 +278,8 @@ func spa(dist fs.FS) http.Handler {
 			http.Error(w, "The web UI is not built: run `make web` and rebuild the server.", http.StatusNotFound)
 			return
 		}
+		// Always fresh, so that a new build's assets are picked up.
+		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(index)
 	})

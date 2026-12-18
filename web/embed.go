@@ -1,5 +1,5 @@
 // Package web is the control plane's SPA, built into dist by `make web`
-// and embedded in uniflow-server.
+// and embedded in uniflow.
 package web
 
 import (

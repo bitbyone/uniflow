@@ -3,16 +3,43 @@ package app
 import (
 	"context"
 
-	"github.com/bitbyone/uniflow/internal/server/bus"
+	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/slack"
 )
 
-func (s *Server) startSlack(ctx context.Context, events *bus.Bus) error {
-	api, sm := slack.Connect(s.cfg.SlackAppToken, s.cfg.SlackBotToken)
+type slackConn struct {
+	settings config.Slack
+	stop     context.CancelFunc
+}
+
+// syncSlack connects, reconnects or disconnects Slack to match settings.
+func (s *Server) syncSlack(ctx context.Context, want config.Slack) {
+	s.slackMu.Lock()
+	defer s.slackMu.Unlock()
+	if s.slack != nil && s.slack.settings == want {
+		return
+	}
+	if s.slack != nil {
+		s.slack.stop()
+		s.slack = nil
+		s.log.Info("Slack disconnected")
+	}
+	if !want.Ready() {
+		return
+	}
+	api, sm := slack.Connect(want.AppToken, want.BotToken)
 	a := slack.New(api, s.Domain.Tasks, s.Domain.Projects, s.log)
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	s.closers = append(s.closers, cancel)
-	go a.Run(ctx, sm, events)
-	s.log.Info("Slack is on (Socket Mode)")
-	return nil
+	s.slack = &slackConn{settings: want, stop: cancel}
+	go a.Run(ctx, sm, s.events)
+	s.log.Info("Slack connecting (Socket Mode)")
+}
+
+func (s *Server) stopSlack() {
+	s.slackMu.Lock()
+	defer s.slackMu.Unlock()
+	if s.slack != nil {
+		s.slack.stop()
+		s.slack = nil
+	}
 }

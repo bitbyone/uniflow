@@ -18,7 +18,7 @@ func (s *Service) DispatchOne(ctx context.Context) (bool, error) {
 		if err != nil || len(queued) == 0 {
 			return err
 		}
-		workers, err := s.Fleet.Online(ctx)
+		workers, err := s.Fleet.Available(ctx)
 		if err != nil || len(workers) == 0 {
 			return err
 		}
@@ -34,7 +34,7 @@ func (s *Service) DispatchOne(ctx context.Context) (bool, error) {
 		}
 		for _, r := range queued {
 			for _, w := range workers {
-				if !w.Offers(r.Env, r.Agent) || used[w.ID] >= w.Slots {
+				if !w.Offers(r.Env, r.Agent) || used[w.ID] >= w.Settings.Slots {
 					continue
 				}
 				spec, err := s.assign(ctx, &r, w.ID)
