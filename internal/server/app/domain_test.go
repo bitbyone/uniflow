@@ -1,0 +1,400 @@
+package app_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/bitbyone/uniflow/internal/protocol"
+	"github.com/bitbyone/uniflow/internal/server/app"
+	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/config"
+	"github.com/bitbyone/uniflow/internal/server/core/projects"
+	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/store/memstore"
+)
+
+// The domain's behaviour as the person and the workers see it, on the
+// in-memory store with a fake gateway to the workers.
+
+func TestNewTaskStartsAnAgentOnAFreeWorker(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+
+	task := f.open("Add a health endpoint")
+
+	start := f.gw.lastStart(t)
+	if start.TaskID != task.ID || start.Agent != "claude" || start.Env != "dev" {
+		t.Fatalf("started %+v", start)
+	}
+	for _, want := range []string{"Add a health endpoint", start.JobToken} {
+		if !strings.Contains(start.Prompt, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, start.Prompt)
+		}
+	}
+	if b := start.Repos[0].Branch; !b.Create || b.From != "main" {
+		t.Errorf("first run should create the task branch from main, got %+v", b)
+	}
+	f.expectState(task.ID, tasks.StateQueued)
+
+	f.started(start.RunID)
+	f.expectState(task.ID, tasks.StateRunning)
+}
+
+func TestTaskWaitsWhileNoWorkerHasASlot(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	first := f.open("first")
+	second := f.open("second")
+
+	if n := len(f.gw.starts); n != 1 {
+		t.Fatalf("%d runs started, want 1 (one slot)", n)
+	}
+	f.call(f.gw.lastStart(t).RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "done"})
+	f.dispatch()
+
+	if got := f.gw.lastStart(t).TaskID; got != second.ID {
+		t.Fatalf("next run is for task %d, want %d", got, second.ID)
+	}
+	f.expectState(first.ID, tasks.StateDone)
+}
+
+func TestAskHumanWaitsForTheAnswer(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Pick a database")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+
+	res := f.call(run, protocol.ToolAskHuman, protocol.AskHumanArgs{Question: "Postgres or SQLite?", Options: []string{"Postgres", "SQLite"}})
+	if res != nil {
+		t.Fatalf("ask_human answered at once: %+v", res)
+	}
+	f.expectState(task.ID, tasks.StateWaitingHuman)
+
+	q := f.openQuestion(task.ID)
+	if err := f.d.Tasks.Answer(f.ctx, q.ID, "Postgres", "jan"); err != nil {
+		t.Fatal(err)
+	}
+
+	got := f.gw.lastResult(t)
+	if got.CallID != "call-1" || !strings.Contains(got.Text, "Postgres") {
+		t.Fatalf("tool result %+v", got)
+	}
+	f.expectState(task.ID, tasks.StateRunning)
+}
+
+func TestAReplyInTheThreadAnswersTheOpenQuestion(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Pick a database")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+	f.call(run, protocol.ToolAskHuman, protocol.AskHumanArgs{Question: "Which one?"})
+
+	if _, err := f.d.Tasks.Post(f.ctx, task.ID, "SQLite, it is a toy", "jan", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := f.gw.lastResult(t).Text; !strings.Contains(got, "SQLite, it is a toy") {
+		t.Fatalf("tool result %q", got)
+	}
+	if len(f.gw.delivers) != 0 {
+		t.Fatalf("an answer is not also delivered as a message: %+v", f.gw.delivers)
+	}
+}
+
+func TestMessagesReachTheWorkingAgent(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Refactor the parser")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+
+	if _, err := f.d.Tasks.Post(f.ctx, task.ID, "Keep the public API as it is", "jan", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if d := f.gw.delivers; len(d) != 1 || d[0].RunID != run || d[0].Unread != 1 {
+		t.Fatalf("delivered %+v", d)
+	}
+	if got := f.call(run, protocol.ToolReadMessages, protocol.ReadMessagesArgs{}).Text; !strings.Contains(got, "Keep the public API") {
+		t.Fatalf("read_messages: %q", got)
+	}
+	if got := f.call(run, protocol.ToolReadMessages, protocol.ReadMessagesArgs{}).Text; got != "No new messages." {
+		t.Fatalf("second read_messages: %q", got)
+	}
+}
+
+func TestFinishEndsTheTaskAndStopsTheSession(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Fix the typo")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+
+	f.call(run, protocol.ToolFinish, protocol.FinishArgs{Summary: "Fixed in PR #1"})
+
+	f.expectState(task.ID, tasks.StateDone)
+	if s := f.gw.stops; len(s) != 1 || s[0].RunID != run {
+		t.Fatalf("stops %+v", s)
+	}
+	if last := f.messages(task.ID); last[len(last)-1].Text != "Fixed in PR #1" {
+		t.Fatalf("last message %+v", last[len(last)-1])
+	}
+	// The session ending afterwards changes nothing.
+	f.must(f.d.Runs.RunFinished(f.ctx, "w1", protocol.RunFinished{RunID: run, Outcome: protocol.OutcomeStopped}))
+	f.expectState(task.ID, tasks.StateDone)
+}
+
+func TestAMessageReopensAFinishedTaskOnItsBranch(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Fix the typo")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+	f.call(run, protocol.ToolFinish, protocol.FinishArgs{Summary: "done"})
+
+	if _, err := f.d.Tasks.Post(f.ctx, task.ID, "One more typo in the README", "jan", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.dispatch()
+
+	again := f.gw.lastStart(t)
+	if again.RunID == run || again.TaskID != task.ID {
+		t.Fatalf("restarted %+v", again)
+	}
+	if b := again.Repos[0].Branch; b.Create {
+		t.Errorf("a later run takes the existing branch, got %+v", b)
+	}
+	if !strings.Contains(again.Prompt, "One more typo") || !strings.Contains(again.Prompt, "Fix the typo") {
+		t.Errorf("prompt lacks the thread:\n%s", again.Prompt)
+	}
+}
+
+func TestClosingATaskStopsItsAgent(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Explore")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+
+	f.must(f.d.Tasks.Close(f.ctx, task.ID, "jan"))
+
+	f.expectState(task.ID, tasks.StateDone)
+	if s := f.gw.stops; len(s) != 1 || s[0].RunID != run {
+		t.Fatalf("stops %+v", s)
+	}
+}
+
+func TestASessionEndingWithoutFinishFailsTheTask(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Explore")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+
+	f.must(f.d.Runs.RunFinished(f.ctx, "w1", protocol.RunFinished{RunID: run, Outcome: protocol.OutcomeFailed, Error: "exit 1"}))
+
+	f.expectState(task.ID, tasks.StateFailed)
+}
+
+func TestADiagramThatFailsToRenderIsPostedAsSource(t *testing.T) {
+	f := newFixture(t)
+	f.render.err = errors.New("kroki down")
+	f.worker("w1", 1)
+	task := f.open("Draw it")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+
+	res := f.call(run, protocol.ToolRenderDiagram, protocol.RenderDiagramArgs{Mermaid: "graph TD; A-->B", Title: "Flow"})
+
+	if !strings.Contains(res.Text, "kroki down") {
+		t.Fatalf("result %q", res.Text)
+	}
+	if last := f.messages(task.ID); !strings.Contains(last[len(last)-1].Text, "A-->B") {
+		t.Fatalf("last message %+v", last[len(last)-1])
+	}
+}
+
+func TestToolCallsOfARunNotOnTheWorkerAreRefused(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	f.open("Explore")
+	run := f.gw.lastStart(t).RunID
+
+	_, err := f.d.Runs.ToolCall(f.ctx, "w2", protocol.ToolCall{CallID: "x", RunID: run, Tool: protocol.ToolUpdateStatus, Args: json.RawMessage(`{}`)})
+
+	if !errors.Is(err, core.ErrConflict) {
+		t.Fatalf("err = %v, want conflict", err)
+	}
+}
+
+// fixture
+
+type fixture struct {
+	t       *testing.T
+	ctx     context.Context
+	d       *app.Domain
+	gw      *fakeGateway
+	render  *fakeRenderer
+	project projects.Project
+	calls   int
+}
+
+func newFixture(t *testing.T) *fixture {
+	f := &fixture{t: t, ctx: context.Background(), gw: &fakeGateway{}, render: &fakeRenderer{}}
+	f.d = app.NewDomain(memstore.New(), nopPublisher{}, f.gw, f.render, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	f.must(f.d.Config.EnsureDefaults(f.ctx))
+	p, err := f.d.Projects.Save(f.ctx, projects.Project{
+		Name: "demo", Env: "dev", Persona: config.DefaultPersona().Name,
+		Repos: []projects.Repo{{URL: "https://github.com/example/demo.git", BaseBranch: "main"}},
+	})
+	f.must(err)
+	f.project = p
+	return f
+}
+
+func (f *fixture) must(err error) {
+	f.t.Helper()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *fixture) worker(id string, slots int) {
+	f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: id, Slots: slots}))
+}
+
+// open starts a task and dispatches, as the server's loop would.
+func (f *fixture) open(text string) tasks.Task {
+	f.t.Helper()
+	task, err := f.d.Tasks.Open(f.ctx, tasks.NewTask{ProjectID: f.project.ID, Text: text, By: "jan"})
+	f.must(err)
+	f.dispatch()
+	return task
+}
+
+func (f *fixture) dispatch() {
+	f.t.Helper()
+	for {
+		ok, err := f.d.Runs.DispatchOne(f.ctx)
+		f.must(err)
+		if !ok {
+			return
+		}
+	}
+}
+
+func (f *fixture) started(runID int64) {
+	f.t.Helper()
+	f.must(f.d.Runs.RunStarted(f.ctx, "w1", protocol.RunStarted{RunID: runID}))
+}
+
+func (f *fixture) call(runID int64, tool string, args any) *protocol.ToolResult {
+	f.t.Helper()
+	raw, _ := json.Marshal(args)
+	f.calls++
+	res, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "call-" + string(rune('0'+f.calls)), RunID: runID, Tool: tool, Args: raw})
+	f.must(err)
+	if res != nil && res.Error != "" {
+		f.t.Fatalf("%s: %s", tool, res.Error)
+	}
+	return res
+}
+
+func (f *fixture) expectState(taskID int64, want tasks.State) {
+	f.t.Helper()
+	got, err := f.d.Tasks.Get(f.ctx, taskID)
+	f.must(err)
+	if got.State != want {
+		f.t.Fatalf("task %d is %s, want %s", taskID, got.State, want)
+	}
+}
+
+func (f *fixture) openQuestion(taskID int64) tasks.Question {
+	f.t.Helper()
+	qs, err := f.d.Tasks.Questions(f.ctx, taskID)
+	f.must(err)
+	for _, q := range qs {
+		if q.Open() {
+			return q
+		}
+	}
+	f.t.Fatal("no open question")
+	return tasks.Question{}
+}
+
+func (f *fixture) messages(taskID int64) []tasks.Message {
+	f.t.Helper()
+	ms, err := f.d.Tasks.Messages(f.ctx, taskID, 0)
+	f.must(err)
+	return ms
+}
+
+type nopPublisher struct{}
+
+func (nopPublisher) Publish(core.LiveEvent) {}
+
+type fakeGateway struct {
+	mu       sync.Mutex
+	starts   []protocol.RunSpec
+	stops    []protocol.StopRun
+	results  []protocol.ToolResult
+	delivers []protocol.DeliverMessage
+}
+
+func (g *fakeGateway) StartRun(_ context.Context, _ string, s protocol.RunSpec) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.starts = append(g.starts, s)
+	return nil
+}
+
+func (g *fakeGateway) StopRun(_ context.Context, _ string, s protocol.StopRun) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.stops = append(g.stops, s)
+	return nil
+}
+
+func (g *fakeGateway) ToolResult(_ context.Context, _ string, r protocol.ToolResult) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.results = append(g.results, r)
+	return nil
+}
+
+func (g *fakeGateway) Deliver(_ context.Context, _ string, d protocol.DeliverMessage) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.delivers = append(g.delivers, d)
+	return nil
+}
+
+func (g *fakeGateway) lastStart(t *testing.T) protocol.RunSpec {
+	t.Helper()
+	if len(g.starts) == 0 {
+		t.Fatal("no run started")
+	}
+	return g.starts[len(g.starts)-1]
+}
+
+func (g *fakeGateway) lastResult(t *testing.T) protocol.ToolResult {
+	t.Helper()
+	if len(g.results) == 0 {
+		t.Fatal("no tool result sent")
+	}
+	return g.results[len(g.results)-1]
+}
+
+type fakeRenderer struct{ err error }
+
+func (r *fakeRenderer) RenderMermaid(context.Context, string) ([]byte, error) {
+	return []byte("png"), r.err
+}

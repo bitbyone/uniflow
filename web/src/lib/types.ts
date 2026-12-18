@@ -1,0 +1,129 @@
+// Shapes of the server's JSON, as internal/server/api returns them.
+
+export type TaskState = 'QUEUED' | 'RUNNING' | 'WAITING_HUMAN' | 'DONE' | 'FAILED'
+
+export interface Task {
+  id: number
+  project_id: number
+  title: string
+  state: TaskState
+  status_text: string
+  created_by: string
+  slack_channel: string
+  slack_thread_ts: string
+  created_at: string
+  updated_at: string
+}
+
+export interface Author {
+  kind: 'agent' | 'human' | 'system'
+  name: string
+  display_name: string
+  icon: string
+}
+
+export interface Message {
+  id: number
+  task_id: number
+  author: Author
+  text: string
+  attachment_id: number | null
+  question_id: number | null
+  created_at: string
+}
+
+export interface Question {
+  id: number
+  text: string
+  options: string[] | null
+  answer: string
+  answered_by: string
+  answered_at: string | null
+}
+
+export interface Run {
+  id: number
+  task_id: number
+  persona: string
+  state: string
+  worker_id: string
+  agent: string
+  model: string
+  env: string
+  summary: string
+  error: string
+  attach_command: string
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+}
+
+export interface LogLine {
+  id: number
+  line: string
+  at: string
+}
+
+export interface Repo {
+  url: string
+  base_branch: string
+}
+
+export interface Project {
+  id: number
+  name: string
+  slack_channel: string
+  repos: Repo[] | null
+  env: string
+  persona: string
+}
+
+export interface Persona {
+  name: string
+  display_name: string
+  icon: string
+  description: string
+  prompt_template: string
+  agent: string
+  model: string
+  effort: string
+  updated_at?: string
+}
+
+export interface Metrics {
+  cpu_percent: number
+  mem_used_bytes: number
+  mem_total_bytes: number
+  disk_used_bytes: number
+  disk_total_bytes: number
+}
+
+export interface Worker {
+  id: string
+  hostname: string
+  version: string
+  runner: string
+  envs: string[] | null
+  agents: string[] | null
+  slots: number
+  ssh_host: string
+  metrics: Metrics
+  running: number[] | null
+  online: boolean
+  last_seen: string
+}
+
+export interface TaskDetail {
+  task: Task
+  project: Project
+  messages: Message[] | null
+  questions: Question[] | null
+  runs: Run[] | null
+}
+
+export interface LiveEvent {
+  kind: string
+  task_id?: number
+  worker_id?: string
+  id?: number
+}

@@ -1,0 +1,310 @@
+// Package api is the control plane's HTTP interface: a REST API for the
+// web UI, a stream of live events (SSE), and the SPA itself.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/config"
+	"github.com/bitbyone/uniflow/internal/server/core/fleet"
+	"github.com/bitbyone/uniflow/internal/server/core/projects"
+	"github.com/bitbyone/uniflow/internal/server/core/runs"
+	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+)
+
+// Subscriber gives a stream of live events. Implemented by bus.
+type Subscriber interface {
+	Subscribe() (<-chan core.LiveEvent, func())
+}
+
+type Deps struct {
+	Config   *config.Service
+	Projects *projects.Service
+	Fleet    *fleet.Service
+	Tasks    *tasks.Service
+	Runs     *runs.Service
+	Events   Subscriber
+	SPA      fs.FS
+	Log      *slog.Logger
+}
+
+type API struct{ Deps }
+
+// Routes registers the API and the SPA on mux.
+func Routes(mux *http.ServeMux, d Deps) {
+	a := &API{d}
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { reply(w, map[string]string{"status": "ok"}) })
+	mux.HandleFunc("GET /api/events", a.events)
+
+	mux.HandleFunc("GET /api/personas", handle(func(r *http.Request) (any, error) { return a.Config.Personas(r.Context()) }))
+	mux.HandleFunc("PUT /api/personas/{name}", handle(func(r *http.Request) (any, error) {
+		var p config.Persona
+		if err := decode(r, &p); err != nil {
+			return nil, err
+		}
+		p.Name = r.PathValue("name")
+		return a.Config.SavePersona(r.Context(), p)
+	}))
+
+	mux.HandleFunc("GET /api/projects", handle(func(r *http.Request) (any, error) { return a.Projects.List(r.Context()) }))
+	mux.HandleFunc("POST /api/projects", handle(func(r *http.Request) (any, error) {
+		var p projects.Project
+		if err := decode(r, &p); err != nil {
+			return nil, err
+		}
+		p.ID = 0
+		return a.Projects.Save(r.Context(), p)
+	}))
+	mux.HandleFunc("PUT /api/projects/{id}", handle(func(r *http.Request) (any, error) {
+		var p projects.Project
+		if err := decode(r, &p); err != nil {
+			return nil, err
+		}
+		id, err := pathID(r, "id")
+		p.ID = id
+		if err != nil {
+			return nil, err
+		}
+		return a.Projects.Save(r.Context(), p)
+	}))
+
+	mux.HandleFunc("GET /api/workers", handle(func(r *http.Request) (any, error) { return a.Fleet.List(r.Context()) }))
+
+	mux.HandleFunc("GET /api/tasks", handle(func(r *http.Request) (any, error) {
+		project, _ := strconv.ParseInt(r.URL.Query().Get("project"), 10, 64)
+		return a.Tasks.List(r.Context(), tasks.Filter{ProjectID: project, Limit: 200})
+	}))
+	mux.HandleFunc("POST /api/tasks", handle(func(r *http.Request) (any, error) {
+		var in struct {
+			ProjectID int64  `json:"project_id"`
+			Text      string `json:"text"`
+			By        string `json:"by"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return a.Tasks.Open(r.Context(), tasks.NewTask{ProjectID: in.ProjectID, Text: in.Text, By: by(in.By)})
+	}))
+	mux.HandleFunc("GET /api/tasks/{id}", handle(a.task))
+	mux.HandleFunc("POST /api/tasks/{id}/messages", handle(func(r *http.Request) (any, error) {
+		var in struct{ Text, By string }
+		id, err := pathID(r, "id")
+		if err == nil {
+			err = decode(r, &in)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return a.Tasks.Post(r.Context(), id, in.Text, by(in.By), "")
+	}))
+	mux.HandleFunc("POST /api/tasks/{id}/close", handle(func(r *http.Request) (any, error) {
+		var in struct{ By string }
+		id, err := pathID(r, "id")
+		if err == nil {
+			err = decode(r, &in)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return nil, a.Tasks.Close(r.Context(), id, by(in.By))
+	}))
+	mux.HandleFunc("POST /api/questions/{id}/answer", handle(func(r *http.Request) (any, error) {
+		var in struct{ Answer, By string }
+		id, err := pathID(r, "id")
+		if err == nil {
+			err = decode(r, &in)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return nil, a.Tasks.Answer(r.Context(), id, in.Answer, by(in.By))
+	}))
+	mux.HandleFunc("GET /api/runs/{id}/logs", handle(func(r *http.Request) (any, error) {
+		id, err := pathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+		return a.Runs.Logs(r.Context(), id, after, 2000)
+	}))
+	mux.HandleFunc("GET /api/attachments/{id}", a.attachment)
+
+	mux.Handle("/", spa(d.SPA))
+}
+
+// TaskDetail is a task with all that belongs to it.
+type TaskDetail struct {
+	Task      tasks.Task       `json:"task"`
+	Project   projects.Project `json:"project"`
+	Messages  []tasks.Message  `json:"messages"`
+	Questions []tasks.Question `json:"questions"`
+	Runs      []runs.Run       `json:"runs"`
+}
+
+func (a *API) task(r *http.Request) (any, error) {
+	ctx := r.Context()
+	id, err := pathID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	var d TaskDetail
+	if d.Task, err = a.Tasks.Get(ctx, id); err != nil {
+		return nil, err
+	}
+	if d.Project, err = a.Projects.Get(ctx, d.Task.ProjectID); err != nil {
+		return nil, err
+	}
+	if d.Messages, err = a.Tasks.Messages(ctx, id, 0); err != nil {
+		return nil, err
+	}
+	if d.Questions, err = a.Tasks.Questions(ctx, id); err != nil {
+		return nil, err
+	}
+	d.Runs, err = a.Runs.List(ctx, id)
+	return d, err
+}
+
+func (a *API) attachment(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	att, err := a.Tasks.Attachment(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", att.MIME)
+	w.Header().Set("Cache-Control", "private, max-age=86400, immutable")
+	_, _ = w.Write(att.Data)
+}
+
+// events streams live events as Server-Sent Events.
+func (a *API) events(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Accel-Buffering", "no")
+	ch, done := a.Events.Subscribe()
+	defer done()
+	_, _ = fmt.Fprint(w, ": connected\n\n")
+	flusher.Flush()
+	ping := time.NewTicker(25 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ping.C:
+			_, _ = fmt.Fprint(w, ": ping\n\n")
+		case e, ok := <-ch:
+			if !ok {
+				return
+			}
+			b, _ := json.Marshal(e)
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", b)
+		}
+		flusher.Flush()
+	}
+}
+
+// spa serves the built web UI, and index.html for any path it does not
+// know, so that the client-side router takes over.
+func spa(dist fs.FS) http.Handler {
+	files := http.FileServerFS(dist)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			http.NotFound(w, r)
+			return
+		}
+		path := strings.TrimPrefix(r.URL.Path, "/")
+		if path != "" {
+			if _, err := fs.Stat(dist, path); err == nil {
+				files.ServeHTTP(w, r)
+				return
+			}
+		}
+		index, err := fs.ReadFile(dist, "index.html")
+		if err != nil {
+			http.Error(w, "The web UI is not built: run `make web` and rebuild the server.", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(index)
+	})
+}
+
+func handle(f func(r *http.Request) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		v, err := f(r)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if v == nil {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		reply(w, v)
+	}
+}
+
+func reply(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, err error) {
+	code := http.StatusInternalServerError
+	switch {
+	case errors.Is(err, core.ErrNotFound):
+		code = http.StatusNotFound
+	case errors.Is(err, core.ErrInvalid):
+		code = http.StatusBadRequest
+	case errors.Is(err, core.ErrConflict):
+		code = http.StatusConflict
+	case errors.Is(err, context.Canceled):
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+}
+
+func decode(r *http.Request, v any) error {
+	if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)).Decode(v); err != nil {
+		return fmt.Errorf("request body: %w: %w", err, core.ErrInvalid)
+	}
+	return nil
+}
+
+func pathID(r *http.Request, name string) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s %q: %w", name, r.PathValue(name), core.ErrInvalid)
+	}
+	return id, nil
+}
+
+// by is who did something in the web UI; there is no login yet.
+func by(name string) string {
+	if strings.TrimSpace(name) == "" {
+		return "web"
+	}
+	return name
+}

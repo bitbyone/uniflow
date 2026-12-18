@@ -1,0 +1,28 @@
+# What uniflow-server needs next to it. Locally: `make deps-up`.
+name: uniflow
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: uniflow
+      POSTGRES_USER: uniflow
+      POSTGRES_PASSWORD: uniflow
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U uniflow -d uniflow"]
+      interval: 2s
+      retries: 30
+
+  kroki:
+    image: yuzutech/kroki:0.28.0
+    environment:
+      KROKI_MERMAID_HOST: kroki-mermaid
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: [kroki-mermaid]
+
+  kroki-mermaid:
+    image: yuzutech/kroki-mermaid:0.28.0
+
+volumes:
+  pgdata:

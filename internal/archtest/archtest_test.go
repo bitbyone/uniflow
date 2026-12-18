@@ -30,14 +30,23 @@ const (
 	server   = "internal/server/"
 	worker   = "internal/worker/"
 	protocol = "internal/protocol"
+	memstore = "internal/server/store/memstore"
 )
+
+type importRef struct {
+	path string
+	test bool // imported by a _test.go file
+}
 
 func TestImportRules(t *testing.T) {
 	root := repoRoot(t)
 	for pkg, imports := range packages(t, root) {
 		for _, imp := range imports {
-			if err := check(pkg, imp); err != "" {
-				t.Errorf("%s imports %s: %s", pkg, imp, err)
+			if imp.test && imp.path == memstore {
+				continue // tests of any package may run on the in-memory store
+			}
+			if err := check(pkg, imp.path); err != "" {
+				t.Errorf("%s imports %s: %s", pkg, imp.path, err)
 			}
 		}
 	}
@@ -100,9 +109,9 @@ func adapter(pkg string) string {
 
 // packages maps each uniflow package directory (relative to the root) to
 // the uniflow packages it imports, tests included.
-func packages(t *testing.T, root string) map[string][]string {
+func packages(t *testing.T, root string) map[string][]importRef {
 	t.Helper()
-	out := map[string][]string{}
+	out := map[string][]importRef{}
 	fset := token.NewFileSet()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -125,7 +134,7 @@ func packages(t *testing.T, root string) map[string][]string {
 		rel = filepath.ToSlash(rel)
 		for _, s := range f.Imports {
 			if imp, ok := strings.CutPrefix(strings.Trim(s.Path.Value, `"`), module); ok {
-				out[rel] = append(out[rel], imp)
+				out[rel] = append(out[rel], importRef{imp, strings.HasSuffix(path, "_test.go")})
 			}
 		}
 		return nil

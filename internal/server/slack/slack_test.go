@@ -1,0 +1,233 @@
+package slack_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	goslack "github.com/slack-go/slack"
+
+	"github.com/bitbyone/uniflow/internal/protocol"
+	"github.com/bitbyone/uniflow/internal/server/app"
+	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/projects"
+	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/slack"
+	"github.com/bitbyone/uniflow/internal/server/store/memstore"
+)
+
+func TestATopLevelMessageInAProjectChannelOpensATask(t *testing.T) {
+	f := newFixture(t)
+
+	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Add dark mode", TS: "100.1"}))
+
+	got, err := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
+	f.must(err)
+	if got.Title != "Add dark mode" || got.CreatedBy != "Jan" {
+		t.Fatalf("task %+v", got)
+	}
+}
+
+func TestMessagesInOtherChannelsAreIgnored(t *testing.T) {
+	f := newFixture(t)
+
+	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C-random", User: "U1", Text: "lunch?", TS: "1.1"}))
+
+	ts, err := f.d.Tasks.List(f.ctx, tasks.Filter{})
+	f.must(err)
+	if len(ts) != 0 {
+		t.Fatalf("tasks %+v", ts)
+	}
+}
+
+func TestAnAgentsQuestionIsPostedInTheThreadAsThePersonaWithButtons(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Pick a DB", TS: "100.1"}))
+	task, _ := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
+	run := f.startRun(task.ID)
+
+	_, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "c1", RunID: run, Tool: protocol.ToolAskHuman,
+		Args: json.RawMessage(`{"question":"Postgres or SQLite?","options":["Postgres","SQLite"]}`)})
+	f.must(err)
+	f.syncAll(task.ID)
+
+	post := f.api.find(t, "Postgres or SQLite?")
+	if post.Get("thread_ts") != "100.1" || post.Get("username") != "Engineer" || !strings.Contains(post.Get("blocks"), `"value":"`) {
+		t.Fatalf("post %v", post)
+	}
+}
+
+func TestClickingAnOptionAnswersTheQuestion(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Pick a DB", TS: "100.1"}))
+	task, _ := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
+	run := f.startRun(task.ID)
+	_, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "c1", RunID: run, Tool: protocol.ToolAskHuman,
+		Args: json.RawMessage(`{"question":"Which?","options":["Postgres"]}`)})
+	f.must(err)
+	qs, _ := f.d.Tasks.Questions(f.ctx, task.ID)
+
+	f.must(f.slack.HandleAction(f.ctx, "uniflow_answer", fmt.Sprintf("%d|Postgres", qs[0].ID), "U1"))
+
+	qs, _ = f.d.Tasks.Questions(f.ctx, task.ID)
+	if qs[0].Answer != "Postgres" || qs[0].AnsweredBy != "Jan" {
+		t.Fatalf("question %+v", qs[0])
+	}
+}
+
+func TestAThreadReplyGoesToTheTaskAndIsNotEchoed(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Pick a DB", TS: "100.1"}))
+	task, _ := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
+
+	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "SQLite please", TS: "100.2", ThreadTS: "100.1"}))
+	f.syncAll(task.ID)
+
+	ms, _ := f.d.Tasks.Messages(f.ctx, task.ID, 0)
+	if last := ms[len(ms)-1]; last.Text != "SQLite please" {
+		t.Fatalf("last message %+v", last)
+	}
+	for _, p := range f.api.posts {
+		if strings.Contains(p.Get("text"), "SQLite please") {
+			t.Fatalf("echoed back to Slack: %v", p)
+		}
+	}
+}
+
+func TestTheStatusIsOneMessageEditedInPlace(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Go", TS: "100.1"}))
+	task, _ := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
+	run := f.startRun(task.ID)
+
+	for _, s := range []string{"Reading", "Testing"} {
+		_, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: s, RunID: run, Tool: protocol.ToolUpdateStatus,
+			Args: json.RawMessage(`{"text":"` + s + `"}`)})
+		f.must(err)
+		f.must(f.slack.Sync(f.ctx, core.LiveEvent{Kind: core.LiveTaskUpdated, TaskID: task.ID}))
+	}
+
+	statusPosts := 0
+	for _, p := range f.api.posts {
+		if strings.Contains(p.Get("text"), "working") {
+			statusPosts++
+		}
+	}
+	if statusPosts != 1 || len(f.api.updates) != 1 || !strings.Contains(f.api.updates[0].Get("text"), "Testing") {
+		t.Fatalf("status posts %d, updates %v", statusPosts, f.api.updates)
+	}
+}
+
+// fixture
+
+type fixture struct {
+	t     *testing.T
+	ctx   context.Context
+	d     *app.Domain
+	api   *fakeSlack
+	slack *slack.Adapter
+}
+
+func newFixture(t *testing.T) *fixture {
+	f := &fixture{t: t, ctx: context.Background(), api: newFakeSlack(t)}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	f.d = app.NewDomain(memstore.New(), nop{}, nopGateway{}, nil, log)
+	f.must(f.d.Config.EnsureDefaults(f.ctx))
+	_, err := f.d.Projects.Save(f.ctx, projects.Project{Name: "web", SlackChannel: "C1", Env: "dev", Persona: "engineer"})
+	f.must(err)
+	f.slack = slack.New(f.api.client(), f.d.Tasks, f.d.Projects, log)
+	return f
+}
+
+func (f *fixture) must(err error) {
+	f.t.Helper()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// startRun puts the task's queued run on worker w1 and starts it.
+func (f *fixture) startRun(taskID int64) int64 {
+	f.t.Helper()
+	f.must(f.d.Runs.WorkerHello(f.ctx, protocol.Hello{WorkerID: "w1", Slots: 1}))
+	ok, err := f.d.Runs.DispatchOne(f.ctx)
+	f.must(err)
+	if !ok {
+		f.t.Fatal("nothing dispatched")
+	}
+	active, _ := f.d.Runs.List(f.ctx, taskID)
+	run := active[len(active)-1].ID
+	f.must(f.d.Runs.RunStarted(f.ctx, "w1", protocol.RunStarted{RunID: run}))
+	return run
+}
+
+// syncAll replays the events the bus would carry for a task's messages.
+func (f *fixture) syncAll(taskID int64) {
+	ms, err := f.d.Tasks.Messages(f.ctx, taskID, 0)
+	f.must(err)
+	for _, m := range ms {
+		f.must(f.slack.Sync(f.ctx, core.LiveEvent{Kind: core.LiveMessageCreated, TaskID: taskID, ID: m.ID}))
+	}
+}
+
+// fakeSlack is Slack's Web API as far as uniflow uses it; the real client
+// talks to it, so what is recorded is what Slack would receive.
+type fakeSlack struct {
+	srv            *httptest.Server
+	posts, updates []url.Values
+}
+
+func newFakeSlack(t *testing.T) *fakeSlack {
+	f := &fakeSlack{}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/chat.postMessage":
+			f.posts = append(f.posts, r.Form)
+			fmt.Fprintf(w, `{"ok":true,"channel":%q,"ts":"200.%d"}`, r.Form.Get("channel"), len(f.posts))
+		case "/chat.update":
+			f.updates = append(f.updates, r.Form)
+			fmt.Fprintf(w, `{"ok":true,"channel":%q,"ts":%q}`, r.Form.Get("channel"), r.Form.Get("ts"))
+		case "/users.info":
+			fmt.Fprint(w, `{"ok":true,"user":{"id":"U1","name":"jan","profile":{"display_name":"Jan"}}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func (f *fakeSlack) client() *goslack.Client {
+	return goslack.New("xoxb-test", goslack.OptionAPIURL(f.srv.URL+"/"))
+}
+
+func (f *fakeSlack) find(t *testing.T, text string) url.Values {
+	t.Helper()
+	for _, p := range f.posts {
+		if strings.Contains(p.Get("text"), text) {
+			return p
+		}
+	}
+	t.Fatalf("no post with %q in %v", text, f.posts)
+	return nil
+}
+
+type nop struct{}
+
+func (nop) Publish(core.LiveEvent) {}
+
+type nopGateway struct{}
+
+func (nopGateway) StartRun(context.Context, string, protocol.RunSpec) error       { return nil }
+func (nopGateway) StopRun(context.Context, string, protocol.StopRun) error        { return nil }
+func (nopGateway) ToolResult(context.Context, string, protocol.ToolResult) error  { return nil }
+func (nopGateway) Deliver(context.Context, string, protocol.DeliverMessage) error { return nil }

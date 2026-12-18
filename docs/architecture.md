@@ -47,8 +47,14 @@ flowchart LR
    are only for deployment (addresses, tokens).
 7. **It all runs locally.** `make dev` runs the whole system with no
    Slack, no unibox and no LLM: a demo runner stands in for the agent.
+8. **Tests are fast and state behaviour.** They read as a contract of
+   what the system does. External services sit behind ports and are
+   faked: an in-memory store, a fake gateway or Slack. A few integration
+   tests (build tag `integration`, testcontainers) cover the real
+   adapters, such as PostgreSQL.
 
-`internal/archtest` checks rules 1–3 on every `go test ./...`.
+`internal/archtest` checks rules 1–3 on every `go test ./...`; tests may use
+`memstore` from anywhere.
 
 ## Modules
 
@@ -56,12 +62,12 @@ flowchart LR
 | --- | --- |
 | `internal/protocol` | server ↔ worker messages, job spec, agent tool names and arguments |
 | `internal/server/core` | shared kernel: errors, live events, `Publisher`, transactions |
-| `core/config` | personas (prompt template, agent, model) and settings |
+| `core/config` | personas: prompt template, agent, model |
 | `core/projects` | projects: Slack channel, repositories, unibox env, persona |
 | `core/fleet` | worker registry, capacity, metrics |
 | `core/tasks` | tasks, their thread (messages), open questions, closing |
 | `core/runs` | agent runs: queue, dispatch, prompt, tool calls, message delivery |
-| `internal/server/store` | PostgreSQL, migrations; implements every slice's store port |
+| `internal/server/store` | `postgres` (migrations, queries) and `memstore` (in-memory, for tests and quick local runs); both implement every slice's store port |
 | `internal/server/hub` | worker WebSocket connections |
 | `internal/server/bus` | in-process live events (SSE, Slack) |
 | `internal/server/api` | REST, SSE, the embedded SPA |
@@ -72,6 +78,7 @@ flowchart LR
 | `internal/worker/toolserver` | MCP endpoint for agents, job token check |
 | `internal/worker/runner` | `unibox` (tmux) and `demo` runners |
 | `internal/worker/metrics` | host CPU, memory, disk |
+| `internal/e2e` | the end-to-end test: server, worker, MCP and demo agent in one process |
 | `web/` | Svelte 5 SPA, embedded with `//go:embed` |
 
 ## How a task goes
@@ -92,7 +99,8 @@ flowchart LR
    it. The worker then ends the session and removes the unibox task. A new
    message in the thread of a finished task starts a fresh run.
 
-Task states: `QUEUED → RUNNING ⇄ WAITING_HUMAN → DONE | FAILED | CANCELLED`
+Task states: `QUEUED → RUNNING ⇄ WAITING_HUMAN → DONE | FAILED`; a new message
+reopens a `DONE` or `FAILED` task
 (`core/tasks/state.go`).
 
 ## Not decided yet

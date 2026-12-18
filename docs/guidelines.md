@@ -30,11 +30,19 @@ rewritten. A newer one supersedes it instead.
 
 ## Tests and checks
 
-- `make check` runs `golangci-lint`, `go test ./...` (archtest
-  included) and the web build. CI runs the same.
-- Tests that need PostgreSQL skip without `UNIFLOW_TEST_DATABASE_URL`.
-  `make test-e2e` provides one.
-- Test a module through its public API.
+- `go test ./...` finishes in seconds and needs nothing running. The
+  end-to-end test in `internal/e2e` runs server, worker, MCP and the demo
+  agent in one process on `memstore`.
+- A test describes behaviour: its name says what the system does
+  (`TestAnswerResumesWaitingAgent`), and its body reads as setup → action →
+  expectation. Test through public APIs, not internals.
+- Fake what is external (store, gateway, Slack, Kroki) with small
+  hand-written fakes. No mocking frameworks, and no sleeps where a channel
+  or a poll with a deadline will do.
+- Integration tests carry `//go:build integration` and start what they
+  need with testcontainers. `make test-integration` runs them.
+- `make check` runs `golangci-lint`, `go test ./...` (archtest included)
+  and the web build, as CI does.
 
 ## Git
 

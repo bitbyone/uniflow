@@ -1,0 +1,216 @@
+// Package hub holds the WebSocket connections of workers: it passes what
+// they report to the domain and implements runs.Gateway to reach them.
+package hub
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+
+	"github.com/coder/websocket"
+
+	"github.com/bitbyone/uniflow/internal/protocol"
+	"github.com/bitbyone/uniflow/internal/server/core"
+)
+
+// Handler is the domain side of the hub: what workers report goes there.
+// Implemented by runs.Service.
+type Handler interface {
+	WorkerHello(ctx context.Context, h protocol.Hello) error
+	WorkerGone(ctx context.Context, workerID string) error
+	WorkerHeartbeat(ctx context.Context, workerID string, hb protocol.Heartbeat) error
+	RunStarted(ctx context.Context, workerID string, s protocol.RunStarted) error
+	RunLog(ctx context.Context, workerID string, l protocol.RunLog) error
+	RunFinished(ctx context.Context, workerID string, f protocol.RunFinished) error
+	ToolCall(ctx context.Context, workerID string, c protocol.ToolCall) (*protocol.ToolResult, error)
+}
+
+type Hub struct {
+	token   string
+	log     *slog.Logger
+	handler Handler
+
+	mu    sync.Mutex
+	conns map[string]*conn
+}
+
+func New(token string, log *slog.Logger) *Hub {
+	return &Hub{token: token, log: log, conns: map[string]*conn{}}
+}
+
+// SetHandler connects the domain; wired once at start.
+func (h *Hub) SetHandler(hd Handler) { h.handler = hd }
+
+type conn struct {
+	ws *websocket.Conn
+	mu sync.Mutex // one writer at a time
+}
+
+func (c *conn) send(ctx context.Context, typ string, payload any) error {
+	b, err := protocol.Encode(typ, payload)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ws.Write(ctx, websocket.MessageText, b)
+}
+
+// ServeHTTP accepts a worker's connection: GET with the worker token as a
+// bearer, then hello, then messages until it goes.
+func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	got, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if subtle.ConstantTimeCompare([]byte(got), []byte(h.token)) != 1 {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	ws, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	ws.SetReadLimit(4 << 20)
+	ctx := r.Context()
+	c := &conn{ws: ws}
+	id, err := h.hello(ctx, c)
+	if err != nil {
+		h.log.Warn("worker hello", "err", err)
+		ws.Close(websocket.StatusPolicyViolation, err.Error())
+		return
+	}
+	defer h.gone(id, c)
+	h.log.Info("worker connected", "worker", id)
+	for {
+		_, b, err := ws.Read(ctx)
+		if err != nil {
+			h.log.Info("worker disconnected", "worker", id, "err", err)
+			return
+		}
+		var env protocol.Envelope
+		if err := json.Unmarshal(b, &env); err != nil {
+			h.log.Warn("bad frame", "worker", id, "err", err)
+			continue
+		}
+		if err := h.handle(ctx, id, c, env); err != nil {
+			h.log.Warn("worker message", "worker", id, "type", env.Type, "err", err)
+		}
+	}
+}
+
+func (h *Hub) hello(ctx context.Context, c *conn) (string, error) {
+	_, b, err := c.ws.Read(ctx)
+	if err != nil {
+		return "", err
+	}
+	var env protocol.Envelope
+	var hello protocol.Hello
+	if err := json.Unmarshal(b, &env); err != nil || env.Type != protocol.TypeHello {
+		return "", fmt.Errorf("expected hello")
+	}
+	if err := json.Unmarshal(env.Payload, &hello); err != nil {
+		return "", err
+	}
+	if hello.ProtocolVersion != protocol.Version {
+		return "", fmt.Errorf("worker speaks protocol %d, server %d", hello.ProtocolVersion, protocol.Version)
+	}
+	if hello.WorkerID == "" {
+		return "", fmt.Errorf("hello without a worker id")
+	}
+	h.mu.Lock()
+	if old, ok := h.conns[hello.WorkerID]; ok {
+		old.ws.Close(websocket.StatusPolicyViolation, "replaced by a new connection")
+	}
+	h.conns[hello.WorkerID] = c
+	h.mu.Unlock()
+	if err := c.send(ctx, protocol.TypeWelcome, protocol.Welcome{WorkerID: hello.WorkerID}); err != nil {
+		return "", err
+	}
+	return hello.WorkerID, h.handler.WorkerHello(ctx, hello)
+}
+
+func (h *Hub) gone(id string, c *conn) {
+	h.mu.Lock()
+	current := h.conns[id] == c
+	if current {
+		delete(h.conns, id)
+	}
+	h.mu.Unlock()
+	if current {
+		if err := h.handler.WorkerGone(context.Background(), id); err != nil {
+			h.log.Warn("worker gone", "worker", id, "err", err)
+		}
+	}
+}
+
+func (h *Hub) handle(ctx context.Context, id string, c *conn, env protocol.Envelope) error {
+	switch env.Type {
+	case protocol.TypeHeartbeat:
+		return decodeThen(env, func(v protocol.Heartbeat) error { return h.handler.WorkerHeartbeat(ctx, id, v) })
+	case protocol.TypeRunStarted:
+		return decodeThen(env, func(v protocol.RunStarted) error { return h.handler.RunStarted(ctx, id, v) })
+	case protocol.TypeRunLog:
+		return decodeThen(env, func(v protocol.RunLog) error { return h.handler.RunLog(ctx, id, v) })
+	case protocol.TypeRunFinished:
+		return decodeThen(env, func(v protocol.RunFinished) error { return h.handler.RunFinished(ctx, id, v) })
+	case protocol.TypeToolCall:
+		return decodeThen(env, func(v protocol.ToolCall) error {
+			// A tool call may take a while (rendering); the read loop goes on.
+			go h.toolCall(ctx, id, c, v)
+			return nil
+		})
+	}
+	return fmt.Errorf("unknown message type %q", env.Type)
+}
+
+func (h *Hub) toolCall(ctx context.Context, id string, c *conn, call protocol.ToolCall) {
+	res, err := h.handler.ToolCall(ctx, id, call)
+	if err != nil {
+		res = &protocol.ToolResult{CallID: call.CallID, Error: err.Error()}
+	}
+	if res == nil {
+		return // answered later, through ToolResult
+	}
+	if err := c.send(ctx, protocol.TypeToolResult, res); err != nil {
+		h.log.Warn("tool result", "worker", id, "err", err)
+	}
+}
+
+func decodeThen[T any](env protocol.Envelope, f func(T) error) error {
+	var v T
+	if err := json.Unmarshal(env.Payload, &v); err != nil {
+		return err
+	}
+	return f(v)
+}
+
+// runs.Gateway
+
+func (h *Hub) send(ctx context.Context, workerID, typ string, payload any) error {
+	h.mu.Lock()
+	c, ok := h.conns[workerID]
+	h.mu.Unlock()
+	if !ok {
+		return fmt.Errorf("worker %s is not connected: %w", workerID, core.ErrNotFound)
+	}
+	return c.send(ctx, typ, payload)
+}
+
+func (h *Hub) StartRun(ctx context.Context, workerID string, spec protocol.RunSpec) error {
+	return h.send(ctx, workerID, protocol.TypeStartRun, protocol.StartRun{Run: spec})
+}
+
+func (h *Hub) StopRun(ctx context.Context, workerID string, s protocol.StopRun) error {
+	return h.send(ctx, workerID, protocol.TypeStopRun, s)
+}
+
+func (h *Hub) ToolResult(ctx context.Context, workerID string, r protocol.ToolResult) error {
+	return h.send(ctx, workerID, protocol.TypeToolResult, r)
+}
+
+func (h *Hub) Deliver(ctx context.Context, workerID string, d protocol.DeliverMessage) error {
+	return h.send(ctx, workerID, protocol.TypeDeliverMessage, d)
+}

@@ -1,0 +1,126 @@
+// Package tasks holds tasks and their thread: messages, the agent's open
+// questions, attachments. A task is one Slack thread.
+package tasks
+
+import (
+	"context"
+	"time"
+
+	"github.com/bitbyone/uniflow/internal/server/core"
+)
+
+var errConflict = core.ErrConflict
+
+type Task struct {
+	ID            int64     `json:"id"`
+	ProjectID     int64     `json:"project_id"`
+	Title         string    `json:"title"`
+	State         State     `json:"state"`
+	StatusText    string    `json:"status_text"`
+	CreatedBy     string    `json:"created_by"`
+	SlackChannel  string    `json:"slack_channel"`
+	SlackThreadTS string    `json:"slack_thread_ts"`
+	SlackStatusTS string    `json:"slack_status_ts"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+type AuthorKind string
+
+const (
+	AuthorAgent  AuthorKind = "agent"
+	AuthorHuman  AuthorKind = "human"
+	AuthorSystem AuthorKind = "system"
+)
+
+// Author is who a message is from, as Slack and the web UI show it.
+type Author struct {
+	Kind        AuthorKind `json:"kind"`
+	Name        string     `json:"name"`
+	DisplayName string     `json:"display_name"`
+	Icon        string     `json:"icon"`
+}
+
+var system = Author{Kind: AuthorSystem, Name: "uniflow", DisplayName: "uniflow", Icon: ":factory:"}
+
+// Human is a person, by the name Slack or the web UI knows them by.
+func Human(name string) Author {
+	return Author{Kind: AuthorHuman, Name: name, DisplayName: name}
+}
+
+type Message struct {
+	ID           int64     `json:"id"`
+	TaskID       int64     `json:"task_id"`
+	Author       Author    `json:"author"`
+	Text         string    `json:"text"`
+	AttachmentID *int64    `json:"attachment_id"`
+	QuestionID   *int64    `json:"question_id"`
+	SlackTS      string    `json:"slack_ts"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+// Question is an agent's ask_human, open until the person answers.
+type Question struct {
+	ID         int64      `json:"id"`
+	TaskID     int64      `json:"task_id"`
+	RunID      int64      `json:"run_id"`
+	CallID     string     `json:"call_id"`
+	Text       string     `json:"text"`
+	Options    []string   `json:"options"`
+	Answer     string     `json:"answer"`
+	AnsweredBy string     `json:"answered_by"`
+	AnsweredAt *time.Time `json:"answered_at"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+
+func (q Question) Open() bool { return q.AnsweredAt == nil }
+
+type Attachment struct {
+	ID     int64  `json:"id"`
+	TaskID int64  `json:"task_id"`
+	Name   string `json:"name"`
+	MIME   string `json:"mime"`
+	Data   []byte `json:"-"`
+}
+
+type Store interface {
+	CreateTask(ctx context.Context, t *Task) error
+	GetTask(ctx context.Context, id int64) (Task, error)
+	// LockTask reads a task and holds it until the transaction ends.
+	LockTask(ctx context.Context, id int64) (Task, error)
+	UpdateTask(ctx context.Context, t Task) error
+	ListTasks(ctx context.Context, f Filter) ([]Task, error)
+	TaskBySlackThread(ctx context.Context, channel, threadTS string) (Task, error)
+
+	CreateMessage(ctx context.Context, m *Message) error
+	GetMessage(ctx context.Context, id int64) (Message, error)
+	UpdateMessage(ctx context.Context, m Message) error
+	// ListMessages lists a task's messages with an ID above afterID.
+	ListMessages(ctx context.Context, taskID, afterID int64) ([]Message, error)
+
+	CreateQuestion(ctx context.Context, q *Question) error
+	LockQuestion(ctx context.Context, id int64) (Question, error)
+	UpdateQuestion(ctx context.Context, q Question) error
+	ListQuestions(ctx context.Context, taskID int64) ([]Question, error)
+
+	CreateAttachment(ctx context.Context, a *Attachment) error
+	GetAttachment(ctx context.Context, id int64) (Attachment, error)
+}
+
+type Filter struct {
+	ProjectID int64
+	Limit     int
+}
+
+// Hooks is how tasks sets the agent side in motion. Implemented by the
+// runs slice. Each is called inside the transaction of the change.
+type Hooks interface {
+	// TaskOpened: a task is new or reopened and needs an agent.
+	TaskOpened(ctx context.Context, t Task) error
+	// HumanMessage: the person wrote to a task whose agent may be at work.
+	HumanMessage(ctx context.Context, t Task, m Message) error
+	// QuestionAnswered: the agent waiting on q can go on.
+	QuestionAnswered(ctx context.Context, q Question) error
+	// TaskClosed: the person ended the task; its agent stops.
+	TaskClosed(ctx context.Context, t Task) error
+}

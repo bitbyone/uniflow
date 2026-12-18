@@ -1,0 +1,133 @@
+//go:build integration
+
+package postgres_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/testcontainers/testcontainers-go"
+	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
+	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/bitbyone/uniflow/internal/protocol"
+	"github.com/bitbyone/uniflow/internal/server/app"
+	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/projects"
+	"github.com/bitbyone/uniflow/internal/server/core/runs"
+	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/store/postgres"
+)
+
+// The domain on real PostgreSQL: what memstore does in the fast tests,
+// this store does too.
+func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
+	ctx := context.Background()
+	st := open(t, ctx)
+	d := app.NewDomain(st, nop{}, nopGateway{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	must(t, d.Config.EnsureDefaults(ctx))
+	p, err := d.Projects.Save(ctx, projects.Project{Name: "demo", Env: "dev", Persona: "engineer", SlackChannel: "C1",
+		Repos: []projects.Repo{{URL: "https://example.com/x.git", BaseBranch: "main"}}})
+	must(t, err)
+	must(t, d.Runs.WorkerHello(ctx, protocol.Hello{WorkerID: "w1", Slots: 1, Envs: []string{"dev"}}))
+
+	task, err := d.Tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: "Do it", By: "jan", SlackChannel: "C1", SlackThreadTS: "1.1"})
+	must(t, err)
+	ok, err := d.Runs.DispatchOne(ctx)
+	must(t, err)
+	if !ok {
+		t.Fatal("nothing dispatched")
+	}
+	rs, _ := d.Runs.List(ctx, task.ID)
+	run := rs[0].ID
+	must(t, d.Runs.RunStarted(ctx, "w1", protocol.RunStarted{RunID: run, AttachCommand: "tmux attach"}))
+	call(t, d, run, protocol.ToolAskHuman, `{"question":"Sure?","options":["Yes"]}`)
+	qs, _ := d.Tasks.Questions(ctx, task.ID)
+	must(t, d.Tasks.Answer(ctx, qs[0].ID, "Yes", "jan"))
+	_, err = d.Tasks.Post(ctx, task.ID, "and add tests", "jan", "1.2")
+	must(t, err)
+	if got := call(t, d, run, protocol.ToolReadMessages, `{}`); got != "jan (human): and add tests" {
+		t.Fatalf("read_messages %q", got)
+	}
+	call(t, d, run, protocol.ToolFinish, `{"summary":"done"}`)
+
+	got, err := d.Tasks.BySlackThread(ctx, "C1", "1.1")
+	must(t, err)
+	if got.State != tasks.StateDone {
+		t.Fatalf("task %+v", got)
+	}
+	r, _ := d.Runs.Get(ctx, run)
+	if r.State != runs.StateFinished || r.AttachCommand != "tmux attach" || r.FinishedAt == nil {
+		t.Fatalf("run %+v", r)
+	}
+	if ms, _ := d.Tasks.Messages(ctx, task.ID, 0); len(ms) != 5 {
+		t.Fatalf("%d messages, want 5: %+v", len(ms), ms)
+	}
+}
+
+func TestATransactionThatFailsLeavesNothingBehind(t *testing.T) {
+	ctx := context.Background()
+	st := open(t, ctx)
+
+	err := st.InTx(ctx, func(ctx context.Context) error {
+		must(t, st.CreateProject(ctx, &projects.Project{Name: "x", Env: "dev", Persona: "p"}))
+		return core.ErrConflict
+	})
+
+	ps, _ := st.ListProjects(ctx)
+	if err == nil || len(ps) != 0 {
+		t.Fatalf("err=%v projects=%v", err, ps)
+	}
+}
+
+func open(t *testing.T, ctx context.Context) *postgres.Store {
+	t.Helper()
+	c, err := tcpostgres.Run(ctx, "postgres:17-alpine",
+		tcpostgres.WithDatabase("uniflow"), tcpostgres.WithUsername("uniflow"), tcpostgres.WithPassword("uniflow"),
+		testcontainers.WithWaitStrategy(wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(60*time.Second)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Terminate(context.Background()) })
+	url, err := c.ConnectionString(ctx, "sslmode=disable")
+	must(t, err)
+	st, err := postgres.Open(ctx, url)
+	must(t, err)
+	t.Cleanup(st.Close)
+	return st
+}
+
+func call(t *testing.T, d *app.Domain, run int64, tool, args string) string {
+	t.Helper()
+	res, err := d.Runs.ToolCall(context.Background(), "w1", protocol.ToolCall{CallID: tool, RunID: run, Tool: tool, Args: json.RawMessage(args)})
+	must(t, err)
+	if res == nil {
+		return ""
+	}
+	if res.Error != "" {
+		t.Fatalf("%s: %s", tool, res.Error)
+	}
+	return res.Text
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+type nop struct{}
+
+func (nop) Publish(core.LiveEvent) {}
+
+type nopGateway struct{}
+
+func (nopGateway) StartRun(context.Context, string, protocol.RunSpec) error       { return nil }
+func (nopGateway) StopRun(context.Context, string, protocol.StopRun) error        { return nil }
+func (nopGateway) ToolResult(context.Context, string, protocol.ToolResult) error  { return nil }
+func (nopGateway) Deliver(context.Context, string, protocol.DeliverMessage) error { return nil }

@@ -1,0 +1,336 @@
+// Package memstore keeps everything in memory: the store of fast tests and
+// of quick local runs. A transaction holds one lock and rolls back on
+// error.
+package memstore
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/config"
+	"github.com/bitbyone/uniflow/internal/server/core/fleet"
+	"github.com/bitbyone/uniflow/internal/server/core/projects"
+	"github.com/bitbyone/uniflow/internal/server/core/runs"
+	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+)
+
+type data struct {
+	seq         int64
+	personas    map[string]config.Persona
+	projects    map[int64]projects.Project
+	workers     map[string]fleet.Worker
+	tasks       map[int64]tasks.Task
+	messages    map[int64]tasks.Message
+	questions   map[int64]tasks.Question
+	attachments map[int64]tasks.Attachment
+	runs        map[int64]runs.Run
+	logs        map[int64]runs.LogLine
+}
+
+func (d *data) clone() *data {
+	c := *d
+	c.personas, c.projects, c.workers = maps.Clone(d.personas), maps.Clone(d.projects), maps.Clone(d.workers)
+	c.tasks, c.messages, c.questions = maps.Clone(d.tasks), maps.Clone(d.messages), maps.Clone(d.questions)
+	c.attachments, c.runs, c.logs = maps.Clone(d.attachments), maps.Clone(d.runs), maps.Clone(d.logs)
+	return &c
+}
+
+type Store struct {
+	mu  sync.Mutex
+	d   *data
+	now func() time.Time
+}
+
+func New() *Store {
+	return &Store{now: time.Now, d: &data{
+		personas: map[string]config.Persona{}, projects: map[int64]projects.Project{},
+		workers: map[string]fleet.Worker{}, tasks: map[int64]tasks.Task{},
+		messages: map[int64]tasks.Message{}, questions: map[int64]tasks.Question{},
+		attachments: map[int64]tasks.Attachment{}, runs: map[int64]runs.Run{}, logs: map[int64]runs.LogLine{},
+	}}
+}
+
+type txKey struct{}
+
+func (s *Store) InTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	if ctx.Value(txKey{}) != nil {
+		return fn(ctx)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	saved := s.d.clone()
+	if err := fn(context.WithValue(ctx, txKey{}, true)); err != nil {
+		s.d = saved
+		return err
+	}
+	return nil
+}
+
+// with runs f under the lock, unless ctx is in a transaction, which holds
+// it already.
+func with[T any](s *Store, ctx context.Context, f func(d *data) (T, error)) (T, error) {
+	if ctx.Value(txKey{}) == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+	}
+	return f(s.d)
+}
+
+func do(s *Store, ctx context.Context, f func(d *data) error) error {
+	_, err := with(s, ctx, func(d *data) (struct{}, error) { return struct{}{}, f(d) })
+	return err
+}
+
+func get[K comparable, V any](m map[K]V, k K, what string) (V, error) {
+	v, ok := m[k]
+	if !ok {
+		return v, fmt.Errorf("%s %v: %w", what, k, core.ErrNotFound)
+	}
+	return v, nil
+}
+
+func put[K comparable, V any](m map[K]V, k K, v V, what string) error {
+	if _, ok := m[k]; !ok {
+		return fmt.Errorf("%s %v: %w", what, k, core.ErrNotFound)
+	}
+	m[k] = v
+	return nil
+}
+
+func sorted[K cmp.Ordered, V any](m map[K]V, keep func(V) bool) []V {
+	var out []V
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		if keep == nil || keep(m[k]) {
+			out = append(out, m[k])
+		}
+	}
+	return out
+}
+
+func (d *data) next() int64 { d.seq++; return d.seq }
+
+// config.Store
+
+func (s *Store) ListPersonas(ctx context.Context) ([]config.Persona, error) {
+	return with(s, ctx, func(d *data) ([]config.Persona, error) { return sorted(d.personas, nil), nil })
+}
+
+func (s *Store) GetPersona(ctx context.Context, name string) (config.Persona, error) {
+	return with(s, ctx, func(d *data) (config.Persona, error) { return get(d.personas, name, "persona") })
+}
+
+func (s *Store) UpsertPersona(ctx context.Context, p config.Persona) error {
+	return do(s, ctx, func(d *data) error { p.UpdatedAt = s.now(); d.personas[p.Name] = p; return nil })
+}
+
+// projects.Store
+
+func (s *Store) CreateProject(ctx context.Context, p *projects.Project) error {
+	return do(s, ctx, func(d *data) error {
+		p.ID, p.CreatedAt = d.next(), s.now()
+		d.projects[p.ID] = *p
+		return nil
+	})
+}
+
+func (s *Store) UpdateProject(ctx context.Context, p projects.Project) error {
+	return do(s, ctx, func(d *data) error { return put(d.projects, p.ID, p, "project") })
+}
+
+func (s *Store) GetProject(ctx context.Context, id int64) (projects.Project, error) {
+	return with(s, ctx, func(d *data) (projects.Project, error) { return get(d.projects, id, "project") })
+}
+
+func (s *Store) ListProjects(ctx context.Context) ([]projects.Project, error) {
+	return with(s, ctx, func(d *data) ([]projects.Project, error) { return sorted(d.projects, nil), nil })
+}
+
+func (s *Store) ProjectBySlackChannel(ctx context.Context, channel string) (projects.Project, error) {
+	return with(s, ctx, func(d *data) (projects.Project, error) {
+		for _, p := range d.projects {
+			if p.SlackChannel == channel {
+				return p, nil
+			}
+		}
+		return projects.Project{}, fmt.Errorf("project of channel %s: %w", channel, core.ErrNotFound)
+	})
+}
+
+// fleet.Store
+
+func (s *Store) UpsertWorker(ctx context.Context, w fleet.Worker) error {
+	return do(s, ctx, func(d *data) error { d.workers[w.ID] = w; return nil })
+}
+
+func (s *Store) GetWorker(ctx context.Context, id string) (fleet.Worker, error) {
+	return with(s, ctx, func(d *data) (fleet.Worker, error) { return get(d.workers, id, "worker") })
+}
+
+func (s *Store) ListWorkers(ctx context.Context) ([]fleet.Worker, error) {
+	return with(s, ctx, func(d *data) ([]fleet.Worker, error) { return sorted(d.workers, nil), nil })
+}
+
+// tasks.Store
+
+func (s *Store) CreateTask(ctx context.Context, t *tasks.Task) error {
+	return do(s, ctx, func(d *data) error {
+		t.ID, t.CreatedAt, t.UpdatedAt = d.next(), s.now(), s.now()
+		d.tasks[t.ID] = *t
+		return nil
+	})
+}
+
+func (s *Store) GetTask(ctx context.Context, id int64) (tasks.Task, error) {
+	return with(s, ctx, func(d *data) (tasks.Task, error) { return get(d.tasks, id, "task") })
+}
+
+func (s *Store) LockTask(ctx context.Context, id int64) (tasks.Task, error) {
+	return s.GetTask(ctx, id)
+}
+
+func (s *Store) UpdateTask(ctx context.Context, t tasks.Task) error {
+	return do(s, ctx, func(d *data) error { return put(d.tasks, t.ID, t, "task") })
+}
+
+func (s *Store) ListTasks(ctx context.Context, f tasks.Filter) ([]tasks.Task, error) {
+	return with(s, ctx, func(d *data) ([]tasks.Task, error) {
+		out := sorted(d.tasks, func(t tasks.Task) bool { return f.ProjectID == 0 || t.ProjectID == f.ProjectID })
+		slices.Reverse(out)
+		if f.Limit > 0 && len(out) > f.Limit {
+			out = out[:f.Limit]
+		}
+		return out, nil
+	})
+}
+
+func (s *Store) TaskBySlackThread(ctx context.Context, channel, threadTS string) (tasks.Task, error) {
+	return with(s, ctx, func(d *data) (tasks.Task, error) {
+		for _, t := range d.tasks {
+			if t.SlackChannel == channel && t.SlackThreadTS == threadTS {
+				return t, nil
+			}
+		}
+		return tasks.Task{}, fmt.Errorf("task of thread %s/%s: %w", channel, threadTS, core.ErrNotFound)
+	})
+}
+
+func (s *Store) CreateMessage(ctx context.Context, m *tasks.Message) error {
+	return do(s, ctx, func(d *data) error {
+		m.ID, m.CreatedAt = d.next(), s.now()
+		d.messages[m.ID] = *m
+		return nil
+	})
+}
+
+func (s *Store) GetMessage(ctx context.Context, id int64) (tasks.Message, error) {
+	return with(s, ctx, func(d *data) (tasks.Message, error) { return get(d.messages, id, "message") })
+}
+
+func (s *Store) UpdateMessage(ctx context.Context, m tasks.Message) error {
+	return do(s, ctx, func(d *data) error { return put(d.messages, m.ID, m, "message") })
+}
+
+func (s *Store) ListMessages(ctx context.Context, taskID, afterID int64) ([]tasks.Message, error) {
+	return with(s, ctx, func(d *data) ([]tasks.Message, error) {
+		return sorted(d.messages, func(m tasks.Message) bool { return m.TaskID == taskID && m.ID > afterID }), nil
+	})
+}
+
+func (s *Store) CreateQuestion(ctx context.Context, q *tasks.Question) error {
+	return do(s, ctx, func(d *data) error {
+		q.ID, q.CreatedAt = d.next(), s.now()
+		d.questions[q.ID] = *q
+		return nil
+	})
+}
+
+func (s *Store) LockQuestion(ctx context.Context, id int64) (tasks.Question, error) {
+	return with(s, ctx, func(d *data) (tasks.Question, error) { return get(d.questions, id, "question") })
+}
+
+func (s *Store) UpdateQuestion(ctx context.Context, q tasks.Question) error {
+	return do(s, ctx, func(d *data) error { return put(d.questions, q.ID, q, "question") })
+}
+
+func (s *Store) ListQuestions(ctx context.Context, taskID int64) ([]tasks.Question, error) {
+	return with(s, ctx, func(d *data) ([]tasks.Question, error) {
+		return sorted(d.questions, func(q tasks.Question) bool { return q.TaskID == taskID }), nil
+	})
+}
+
+func (s *Store) CreateAttachment(ctx context.Context, a *tasks.Attachment) error {
+	return do(s, ctx, func(d *data) error {
+		a.ID = d.next()
+		d.attachments[a.ID] = *a
+		return nil
+	})
+}
+
+func (s *Store) GetAttachment(ctx context.Context, id int64) (tasks.Attachment, error) {
+	return with(s, ctx, func(d *data) (tasks.Attachment, error) { return get(d.attachments, id, "attachment") })
+}
+
+// runs.Store
+
+func (s *Store) CreateRun(ctx context.Context, r *runs.Run) error {
+	return do(s, ctx, func(d *data) error {
+		r.ID, r.CreatedAt = d.next(), s.now()
+		d.runs[r.ID] = *r
+		return nil
+	})
+}
+
+func (s *Store) GetRun(ctx context.Context, id int64) (runs.Run, error) {
+	return with(s, ctx, func(d *data) (runs.Run, error) { return get(d.runs, id, "run") })
+}
+
+func (s *Store) LockRun(ctx context.Context, id int64) (runs.Run, error) { return s.GetRun(ctx, id) }
+
+func (s *Store) UpdateRun(ctx context.Context, r runs.Run) error {
+	return do(s, ctx, func(d *data) error { return put(d.runs, r.ID, r, "run") })
+}
+
+func (s *Store) ListRuns(ctx context.Context, taskID int64) ([]runs.Run, error) {
+	return with(s, ctx, func(d *data) ([]runs.Run, error) {
+		return sorted(d.runs, func(r runs.Run) bool { return r.TaskID == taskID }), nil
+	})
+}
+
+func (s *Store) LockQueuedRuns(ctx context.Context, limit int) ([]runs.Run, error) {
+	return with(s, ctx, func(d *data) ([]runs.Run, error) {
+		out := sorted(d.runs, func(r runs.Run) bool { return r.State == runs.StateQueued })
+		return out[:min(limit, len(out))], nil
+	})
+}
+
+func (s *Store) ActiveRuns(ctx context.Context) ([]runs.Run, error) {
+	return with(s, ctx, func(d *data) ([]runs.Run, error) {
+		return sorted(d.runs, func(r runs.Run) bool { return r.State.Active() }), nil
+	})
+}
+
+func (s *Store) AppendLogs(ctx context.Context, runID int64, lines []string) error {
+	return do(s, ctx, func(d *data) error {
+		for _, l := range lines {
+			id := d.next()
+			d.logs[id] = runs.LogLine{ID: id, RunID: runID, Line: l, At: s.now()}
+		}
+		return nil
+	})
+}
+
+func (s *Store) ListLogs(ctx context.Context, runID, afterID int64, limit int) ([]runs.LogLine, error) {
+	return with(s, ctx, func(d *data) ([]runs.LogLine, error) {
+		out := sorted(d.logs, func(l runs.LogLine) bool { return l.RunID == runID && l.ID > afterID })
+		if limit > 0 && len(out) > limit {
+			out = out[len(out)-limit:]
+		}
+		return out, nil
+	})
+}
