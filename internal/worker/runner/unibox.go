@@ -122,7 +122,7 @@ type acpSession struct {
 
 	mu      sync.Mutex
 	session string
-	inTurn  chan struct{} // closed when the turn on ends; nil between turns
+	inTurn  chan struct{}   // closed when the turn on ends; nil between turns
 	text    strings.Builder // the agent's message, until a line ends
 	total   protocol.Usage
 }
