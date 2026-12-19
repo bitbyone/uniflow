@@ -38,7 +38,7 @@ func New(ctx context.Context, state StateStore, cfg ConfigStore, spa fs.FS, log 
 	h := hub.New(log)
 	kroki := render.NewKroki(func() string { return s.current().KrokiURL })
 	s.Domain = NewDomain(state, cfg, s.events, h, kroki, log)
-	h.SetHandler(s.Domain.Runs)
+	h.SetHandler(s.Domain.Runs, s.Domain.Fleet)
 	if err := s.Domain.Config.EnsureDefaults(ctx); err != nil {
 		return nil, err
 	}

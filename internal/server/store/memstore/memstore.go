@@ -27,6 +27,7 @@ type data struct {
 	personas    map[string]config.Persona
 	projects    map[int64]projects.Project
 	workers     map[string]fleet.Worker
+	tokens      map[string]fleet.Token
 	tasks       map[int64]tasks.Task
 	messages    map[int64]tasks.Message
 	questions   map[int64]tasks.Question
@@ -37,7 +38,7 @@ type data struct {
 
 func (d *data) clone() *data {
 	c := *d
-	c.personas, c.projects, c.workers = maps.Clone(d.personas), maps.Clone(d.projects), maps.Clone(d.workers)
+	c.personas, c.projects, c.workers, c.tokens = maps.Clone(d.personas), maps.Clone(d.projects), maps.Clone(d.workers), maps.Clone(d.tokens)
 	c.tasks, c.messages, c.questions = maps.Clone(d.tasks), maps.Clone(d.messages), maps.Clone(d.questions)
 	c.attachments, c.runs, c.logs = maps.Clone(d.attachments), maps.Clone(d.runs), maps.Clone(d.logs)
 	return &c
@@ -52,7 +53,7 @@ type Store struct {
 func New() *Store {
 	return &Store{now: time.Now, d: &data{
 		personas: map[string]config.Persona{}, projects: map[int64]projects.Project{},
-		workers: map[string]fleet.Worker{}, tasks: map[int64]tasks.Task{},
+		workers: map[string]fleet.Worker{}, tokens: map[string]fleet.Token{}, tasks: map[int64]tasks.Task{},
 		messages: map[int64]tasks.Message{}, questions: map[int64]tasks.Question{},
 		attachments: map[int64]tasks.Attachment{}, runs: map[int64]runs.Run{}, logs: map[int64]runs.LogLine{},
 	}}
@@ -194,6 +195,20 @@ func (s *Store) DeleteWorker(ctx context.Context, id string) error {
 		delete(d.workers, id)
 		return nil
 	})
+}
+
+// fleet.TokenStore
+
+func (s *Store) ListTokens(ctx context.Context) ([]fleet.Token, error) {
+	return with(s, ctx, func(d *data) ([]fleet.Token, error) { return sorted(d.tokens, nil), nil })
+}
+
+func (s *Store) PutToken(ctx context.Context, t fleet.Token) error {
+	return do(s, ctx, func(d *data) error { d.tokens[t.Key()] = t; return nil })
+}
+
+func (s *Store) DeleteToken(ctx context.Context, t protocol.Token) error {
+	return do(s, ctx, func(d *data) error { delete(d.tokens, t.Key()); return nil })
 }
 
 // tasks.Store

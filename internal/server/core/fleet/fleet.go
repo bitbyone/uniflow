@@ -27,6 +27,8 @@ type Worker struct {
 	Settings     protocol.WorkerSettings `json:"settings" yaml:"settings"`
 	RegisteredAt time.Time               `json:"registered_at" yaml:"registered_at"`
 	Status       Status                  `json:"status" yaml:"-"`
+	// Gaps are what its machine lacks for runs, worked out live.
+	Gaps []Gap `json:"gaps" yaml:"-"`
 }
 
 type Status struct {
@@ -65,21 +67,31 @@ type Store interface {
 type Link interface {
 	Configure(ctx context.Context, workerID string, s protocol.WorkerSettings) error
 	Disconnect(workerID string)
+	KeepToken(ctx context.Context, workerID string, t protocol.KeepToken) error
+	DropToken(ctx context.Context, workerID string, t protocol.DropToken) error
+	CheckSignIns(ctx context.Context, workerID string, c protocol.CheckSignIns) error
+	StartSignIn(ctx context.Context, workerID string, s protocol.StartSignIn) error
+	SignInInput(ctx context.Context, workerID string, in protocol.SignInInput) error
+	StopSignIn(ctx context.Context, workerID string, s protocol.StopSignIn) error
 }
 
 type Service struct {
-	store Store
-	tx    core.TxRunner
-	pub   core.Publisher
-	link  Link
-	now   func() time.Time
+	store  Store
+	tokens TokenStore
+	tx     core.TxRunner
+	pub    core.Publisher
+	link   Link
+	now    func() time.Time
 
-	mu     sync.Mutex
-	status map[string]Status
+	mu      sync.Mutex
+	status  map[string]Status
+	sent    map[string]map[string]sent // by worker and token key
+	signIns map[string]*SignIn
 }
 
-func NewService(store Store, tx core.TxRunner, pub core.Publisher, link Link) *Service {
-	return &Service{store: store, tx: tx, pub: pub, link: link, now: time.Now, status: map[string]Status{}}
+func NewService(store Store, tokens TokenStore, tx core.TxRunner, pub core.Publisher, link Link) *Service {
+	return &Service{store: store, tokens: tokens, tx: tx, pub: pub, link: link, now: time.Now,
+		status: map[string]Status{}, sent: map[string]map[string]sent{}, signIns: map[string]*SignIn{}}
 }
 
 var idRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
@@ -151,6 +163,7 @@ func (s *Service) Remove(ctx context.Context, id string) error {
 		s.link.Disconnect(id)
 		s.mu.Lock()
 		delete(s.status, id)
+		delete(s.sent, id)
 		s.mu.Unlock()
 	}
 	return err
@@ -171,7 +184,11 @@ func (s *Service) change(ctx context.Context, id string, f func(*Worker) error) 
 	if err != nil || !w.Approved || !s.statusOf(id).Online {
 		return err
 	}
-	return s.link.Configure(ctx, id, w.Settings)
+	if err := s.link.Configure(ctx, id, w.Settings); err != nil {
+		return err
+	}
+	w.Status = s.statusOf(id)
+	return s.syncTokens(ctx, w)
 }
 
 // Live status, kept in memory.
@@ -182,24 +199,40 @@ func (s *Service) Connected(ctx context.Context, h protocol.Hello) error {
 	if err != nil {
 		return err
 	}
+	// What was sent before it connected again is sent again.
+	s.mu.Lock()
+	delete(s.sent, h.WorkerID)
+	s.mu.Unlock()
 	s.setStatus(h.WorkerID, func(st *Status) {
 		st.Online, st.Version, st.Machine, st.Running = true, h.Version, h.Machine, h.RunningRuns
 	})
 	if !w.Approved {
 		return nil
 	}
-	return s.link.Configure(ctx, w.ID, w.Settings)
+	if err := s.link.Configure(ctx, w.ID, w.Settings); err != nil {
+		return err
+	}
+	w.Status = s.statusOf(w.ID)
+	return s.syncTokens(ctx, w)
 }
 
-func (s *Service) Heartbeat(_ context.Context, id string, hb protocol.Heartbeat) error {
+func (s *Service) Heartbeat(ctx context.Context, id string, hb protocol.Heartbeat) error {
 	s.setStatus(id, func(st *Status) {
-		st.Online, st.Metrics, st.Machine, st.Running = true, hb.Metrics, hb.Machine, hb.RunningRuns
+		st.Online, st.Machine, st.Running = true, hb.Machine, hb.RunningRuns
+		if hb.Metrics != (protocol.Metrics{}) {
+			st.Metrics = hb.Metrics
+		}
 	})
-	return nil
+	w, err := s.Get(ctx, id)
+	if err != nil || !w.Approved {
+		return err
+	}
+	return s.syncTokens(ctx, w)
 }
 
 func (s *Service) Disconnected(_ context.Context, id string) error {
 	s.setStatus(id, func(st *Status) { st.Online = false })
+	s.endSignIns(id, "the worker disconnected")
 	return nil
 }
 
@@ -227,6 +260,22 @@ func (s *Service) List(ctx context.Context) ([]Worker, error) {
 		ws[i].Status = s.statusOf(ws[i].ID)
 	}
 	return ws, err
+}
+
+// Survey lists the workers with what each lacks for runs.
+func (s *Service) Survey(ctx context.Context) ([]Worker, error) {
+	ws, err := s.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ts, err := s.tokens.ListTokens(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range ws {
+		ws[i].Gaps = s.gaps(ws[i], ts)
+	}
+	return ws, nil
 }
 
 func (s *Service) Get(ctx context.Context, id string) (Worker, error) {

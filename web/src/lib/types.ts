@@ -127,12 +127,63 @@ export interface Machine {
   unibox: string
   envs: MachineEnv[] | null
   problems: string[] | null
+  tokens: Record<string, string> | null
 }
 
 export interface MachineEnv {
   name: string
   kit: string
   agents: string[] | null
+  sandbox: string
+  running: boolean
+  secrets: MachineSecret[] | null
+  sign_ins: SignInState[] | null
+}
+
+// A token an env's sandboxes need, and whether the machine keeps it.
+export interface MachineSecret {
+  service: string
+  stored: boolean
+  optional: boolean
+  scope: string
+  hint: string
+  page: string
+}
+
+export interface SignInState {
+  agent: string
+  state: 'signed_in' | 'signed_out' | 'unknown'
+  token?: string
+  checked_at?: string
+}
+
+// What a worker's machine lacks for runs.
+export interface Gap {
+  kind: 'machine' | 'sandbox' | 'token' | 'token_failed' | 'sign_in' | 'unchecked'
+  env?: string
+  subject?: string
+  text: string
+}
+
+// A token handed out to the workers; its value is never sent back.
+export interface Token {
+  service: string
+  env: string
+  version: string
+  updated_at: string
+  workers: { worker_id: string; state: 'kept' | 'sending' | 'failed' | 'offline'; error?: string }[]
+}
+
+export interface SignIn {
+  id: string
+  worker_id: string
+  env: string
+  agent: string
+  output: string
+  done: boolean
+  signed_in: boolean
+  error?: string
+  started_at: string
 }
 
 export interface WorkerStatus {
@@ -151,6 +202,7 @@ export interface Worker {
   settings: WorkerSettings
   registered_at: string
   status: WorkerStatus
+  gaps: Gap[] | null
 }
 
 export interface Settings {

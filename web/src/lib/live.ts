@@ -20,8 +20,11 @@ function invalidate(e: LiveEvent) {
       break
     case 'worker.updated':
       void exact(keys.workers)
+      void exact(keys.tokens)
       break
     case 'config.updated':
+      void exact(keys.tokens)
+      void exact(keys.workers)
       void exact(keys.projects)
       void exact(keys.personas)
       void exact(keys.settings)

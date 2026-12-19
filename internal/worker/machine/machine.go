@@ -4,6 +4,7 @@
 package machine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -55,24 +56,37 @@ func (f Finder) Find(ctx context.Context) protocol.Machine {
 	}
 	var sandboxes struct {
 		Sandboxes []struct {
+			Name   string                     `json:"name"`
 			Env    string                     `json:"env"`
+			State  string                     `json:"state"`
 			Agents map[string]json.RawMessage `json:"agents"` // each agent's command
-
 		} `json:"sandboxes"`
 	}
 	if err := f.unibox(ctx, &sandboxes, "sandbox", "ls"); err != nil {
 		problem("unibox sandbox ls: %v", err)
 	}
 	for name, e := range envs.Envs {
-		env := protocol.Env{Name: name, Agents: []string{}}
+		env := protocol.Env{Name: name, Agents: []string{}, Secrets: []protocol.Secret{}, SignIns: []protocol.SignIn{}}
 		kit, err := Kit(e.Files)
 		if err != nil {
 			problem("env %s: %v", name, err)
 		}
 		env.Kit = kit
+		if kit != "" {
+			var secrets struct {
+				Secrets []protocol.Secret `json:"secrets"`
+			}
+			if err := f.unibox(ctx, &secrets, "secret", "ls", "-e", name); err != nil {
+				problem("unibox secret ls -e %s: %v", name, err)
+			}
+			env.Secrets = append(env.Secrets, secrets.Secrets...)
+		}
 		for _, s := range sandboxes.Sandboxes {
 			if s.Env != name {
 				continue
+			}
+			if env.Sandbox == "" {
+				env.Sandbox, env.Running = s.Name, s.State == "running"
 			}
 			for a := range s.Agents {
 				if !slices.Contains(env.Agents, a) {
@@ -88,6 +102,42 @@ func (f Finder) Find(ctx context.Context) protocol.Machine {
 		problem("no unibox env has uniflow's kit; add %s to an env's kits", KitImage)
 	}
 	return m
+}
+
+// KeepToken keeps a token in the machine's keychain through unibox, for
+// its env's sandboxes or, with no env, every env's; env is an env of the
+// machine to name to unibox then. The value goes on unibox's standard
+// input, never its arguments.
+func (f Finder) KeepToken(ctx context.Context, t protocol.Token, env, value string) error {
+	args := []string{"secret", "set", t.Service, "-e", cmp.Or(t.Env, env), "--stdin", "--scope", scope(t)}
+	cmd := exec.CommandContext(ctx, f.Unibox, args...)
+	cmd.Stdin = strings.NewReader(value)
+	return quiet(cmd)
+}
+
+// DropToken forgets a token KeepToken kept.
+func (f Finder) DropToken(ctx context.Context, t protocol.Token, env string) error {
+	return quiet(exec.CommandContext(ctx, f.Unibox, "secret", "rm", t.Service, "-e", cmp.Or(t.Env, env), "--scope", scope(t)))
+}
+
+func scope(t protocol.Token) string {
+	if t.Env == "" {
+		return "global"
+	}
+	return "env"
+}
+
+// quiet runs a command, its error saying what it wrote to stderr.
+func quiet(cmd *exec.Cmd) error {
+	var errout strings.Builder
+	cmd.Stderr = &errout
+	if err := cmd.Run(); err != nil {
+		if msg := strings.TrimSpace(errout.String()); msg != "" {
+			return fmt.Errorf("%s", msg)
+		}
+		return err
+	}
+	return nil
 }
 
 func (f Finder) unibox(ctx context.Context, v any, args ...string) error {

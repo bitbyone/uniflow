@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"time"
 )
 
 // Version of the protocol a binary speaks, sent in Hello.
@@ -27,6 +28,9 @@ const (
 	TypeRunUsage    = "run_usage"
 	TypeToolCall    = "tool_call"
 	TypeRunFinished = "run_finished"
+	TypeTokenKept   = "token_kept"
+	TypeSignInOut   = "sign_in_output"
+	TypeSignInEnded = "sign_in_ended"
 )
 
 // Message types, server → worker.
@@ -37,6 +41,12 @@ const (
 	TypeStopRun        = "stop_run"
 	TypeToolResult     = "tool_result"
 	TypeDeliverMessage = "deliver_message"
+	TypeKeepToken      = "keep_token"
+	TypeDropToken      = "drop_token"
+	TypeCheckSignIns   = "check_sign_ins"
+	TypeStartSignIn    = "start_sign_in"
+	TypeSignInInput    = "sign_in_input"
+	TypeStopSignIn     = "stop_sign_in"
 )
 
 // Encode wraps a payload in an envelope.
@@ -120,6 +130,9 @@ type Machine struct {
 	Unibox   string   `json:"unibox"`   // unibox's version, "" when missing
 	Envs     []Env    `json:"envs"`     // every unibox env, with or without the kit
 	Problems []string `json:"problems"` // what keeps runs from starting, for the person
+	// Tokens are the versions of the tokens the control plane gave the
+	// machine that it keeps, by Token.Key.
+	Tokens map[string]string `json:"tokens"`
 }
 
 // Env is a unibox env of a worker's machine.
@@ -130,6 +143,117 @@ type Env struct {
 	Kit string `json:"kit"`
 	// Agents its sandboxes have; empty until unibox has made one.
 	Agents []string `json:"agents"`
+	// Sandbox is the env's sandbox, "" until unibox has made one, and
+	// Running whether it runs now.
+	Sandbox string `json:"sandbox"`
+	Running bool   `json:"running"`
+	// Secrets are the tokens its sandboxes need, as unibox says.
+	Secrets []Secret `json:"secrets"`
+	// SignIns say whether each of its agents is signed in.
+	SignIns []SignIn `json:"sign_ins"`
+}
+
+// Secret is a token an env's sandboxes need, and whether the machine
+// keeps it: never its value.
+type Secret struct {
+	Service  string `json:"service"`
+	Stored   bool   `json:"stored"`
+	Optional bool   `json:"optional"`
+	// Scope is whose it is, as unibox says: "global", "env <name>".
+	Scope string `json:"scope"`
+	// Hint says what token it takes, Page where one is made.
+	Hint string `json:"hint"`
+	Page string `json:"page"`
+}
+
+// SignIn is whether an agent of an env's sandbox is signed in to its
+// provider.
+type SignIn struct {
+	Agent string `json:"agent"`
+	State string `json:"state"`
+	// Token is the service whose token signs the agent in, for an agent
+	// that takes a token rather than a sign-in.
+	Token     string    `json:"token,omitempty"`
+	CheckedAt time.Time `json:"checked_at,omitzero"`
+}
+
+// Sign-in states.
+const (
+	SignedIn  = "signed_in"
+	SignedOut = "signed_out"
+	// SignInUnknown until the sandbox is looked at: that starts it.
+	SignInUnknown = "unknown"
+)
+
+// Token is a token the control plane keeps for the machines: a service's,
+// for one env's sandboxes, or every env's when Env is "".
+type Token struct {
+	Service string `json:"service"`
+	Env     string `json:"env"`
+}
+
+// Key names a token among a machine's.
+func (t Token) Key() string {
+	if t.Env == "" {
+		return t.Service + "@*"
+	}
+	return t.Service + "@" + t.Env
+}
+
+// KeepToken has a worker keep a token in its machine's keychain, through
+// unibox. Version tells one value from the next.
+type KeepToken struct {
+	Token
+	Version string `json:"version"`
+	Value   string `json:"value"`
+}
+
+// DropToken has a worker forget a token the control plane gave it.
+type DropToken struct {
+	Token
+}
+
+// TokenKept says how keeping or dropping a token went: Version is the
+// one kept, "" for one dropped.
+type TokenKept struct {
+	Token
+	Version string `json:"version"`
+	Error   string `json:"error"`
+}
+
+// CheckSignIns has a worker look at whether an env's agents are signed
+// in, starting its sandbox.
+type CheckSignIns struct {
+	Env string `json:"env"`
+}
+
+// StartSignIn has a worker run an agent's sign-in in an env's sandbox,
+// passing what it prints on and what the person types in.
+type StartSignIn struct {
+	ID    string `json:"id"`
+	Env   string `json:"env"`
+	Agent string `json:"agent"`
+}
+
+type SignInInput struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+type StopSignIn struct {
+	ID string `json:"id"`
+}
+
+// SignInOutput is what a sign-in printed, as it came.
+type SignInOutput struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+type SignInEnded struct {
+	ID       string `json:"id"`
+	SignedIn bool   `json:"signed_in"`
+	Error    string `json:"error"`
 }
 
 // Ready reports whether a run can start in env with agent ("" for the

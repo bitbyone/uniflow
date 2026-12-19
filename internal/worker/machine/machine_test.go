@@ -11,7 +11,8 @@ import (
 )
 
 // A machine with three envs: one names the published kit, one a copy of
-// it in a directory, one neither; only the first has a sandbox yet.
+// it in a directory, one neither; only the first has a sandbox yet. Each
+// with the kit says the tokens it needs.
 func TestAMachineSaysWhichOfItsEnvsHaveUniflowsKit(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, body string) string {
@@ -34,16 +35,18 @@ func TestAMachineSaysWhichOfItsEnvsHaveUniflowsKit(t *testing.T) {
 case "$1" in
 version) echo '{"api_version":2,"version":"0.30.0"}' ;;
 env) echo '{"api_version":2,"envs":{"published":{"files":["`+published+`"]},"copied":{"files":["`+copied+`"]},"plain":{"files":["`+plain+`"]}}}' ;;
-sandbox) echo '{"api_version":2,"sandboxes":[{"name":"published","env":"published","agents":{"codex":["codex"],"claude":["claude","--dangerously-skip-permissions"]}}]}' ;;
+sandbox) echo '{"api_version":2,"sandboxes":[{"name":"pub","env":"published","state":"running","agents":{"codex":["codex"],"claude":["claude","--dangerously-skip-permissions"]}}]}' ;;
+secret) [ "$4" = published ] && echo '{"api_version":2,"secrets":[{"service":"github","stored":true,"scope":"env published","own":"keychain","hint":"a fine-grained token"}]}' || echo '{"api_version":2,"secrets":[]}' ;;
 esac`),
 	}
 
 	got := f.Find(context.Background())
 
 	want := protocol.Machine{Unibox: "0.30.0", Problems: []string{}, Envs: []protocol.Env{
-		{Name: "copied", Kit: "../kits/uniflow", Agents: []string{}},
-		{Name: "plain", Agents: []string{}},
-		{Name: "published", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0", Agents: []string{"claude", "codex"}},
+		{Name: "copied", Kit: "../kits/uniflow", Agents: []string{}, Secrets: []protocol.Secret{}, SignIns: []protocol.SignIn{}},
+		{Name: "plain", Agents: []string{}, Secrets: []protocol.Secret{}, SignIns: []protocol.SignIn{}},
+		{Name: "published", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0", Agents: []string{"claude", "codex"}, Sandbox: "pub", Running: true,
+			Secrets: []protocol.Secret{{Service: "github", Stored: true, Scope: "env published", Hint: "a fine-grained token"}}, SignIns: []protocol.SignIn{}},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
@@ -58,5 +61,34 @@ func TestAMachineWithoutUniboxSaysSo(t *testing.T) {
 
 	if got.Unibox != "" || len(got.Problems) != 1 || got.Ready("personal", "") {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// A token goes to unibox on its standard input, never its arguments.
+func TestATokenIsKeptThroughUniboxOnItsStandardInput(t *testing.T) {
+	dir := t.TempDir()
+	unibox := filepath.Join(dir, "unibox")
+	script := "#!/bin/sh\necho \"$*\" >> " + filepath.Join(dir, "args") + "\ncat >> " + filepath.Join(dir, "stdin") + "\n"
+	if err := os.WriteFile(unibox, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := Finder{Unibox: unibox}
+	ctx := context.Background()
+
+	if err := f.KeepToken(ctx, protocol.Token{Service: "github", Env: "dev"}, "", "ghp_secret"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.KeepToken(ctx, protocol.Token{Service: "copilot"}, "dev", "pat"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.DropToken(ctx, protocol.Token{Service: "copilot"}, "dev"); err != nil {
+		t.Fatal(err)
+	}
+
+	args, _ := os.ReadFile(filepath.Join(dir, "args"))
+	stdin, _ := os.ReadFile(filepath.Join(dir, "stdin"))
+	want := "secret set github -e dev --stdin --scope env\nsecret set copilot -e dev --stdin --scope global\nsecret rm copilot -e dev --scope global\n"
+	if string(args) != want || string(stdin) != "ghp_secretpat" {
+		t.Errorf("args %q\nstdin %q", args, stdin)
 	}
 }

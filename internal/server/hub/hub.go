@@ -34,9 +34,19 @@ type Handler interface {
 	ToolCall(ctx context.Context, workerID string, c protocol.ToolCall) (*protocol.ToolResult, error)
 }
 
+// Setup is the domain side of setting machines up: what workers report
+// of the tokens and sign-ins the person gives them. Implemented by
+// fleet.Service.
+type Setup interface {
+	TokenKept(ctx context.Context, workerID string, k protocol.TokenKept) error
+	SignInOutput(ctx context.Context, workerID string, o protocol.SignInOutput) error
+	SignInEnded(ctx context.Context, workerID string, e protocol.SignInEnded) error
+}
+
 type Hub struct {
 	log     *slog.Logger
 	handler Handler
+	setup   Setup
 
 	mu    sync.Mutex
 	conns map[string]*conn
@@ -47,7 +57,7 @@ func New(log *slog.Logger) *Hub {
 }
 
 // SetHandler connects the domain; wired once at start.
-func (h *Hub) SetHandler(hd Handler) { h.handler = hd }
+func (h *Hub) SetHandler(hd Handler, setup Setup) { h.handler, h.setup = hd, setup }
 
 type conn struct {
 	ws *websocket.Conn
@@ -167,6 +177,12 @@ func (h *Hub) handle(ctx context.Context, id string, c *conn, env protocol.Envel
 		return decodeThen(env, func(v protocol.RunUsage) error { return h.handler.RunUsage(ctx, id, v) })
 	case protocol.TypeRunFinished:
 		return decodeThen(env, func(v protocol.RunFinished) error { return h.handler.RunFinished(ctx, id, v) })
+	case protocol.TypeTokenKept:
+		return decodeThen(env, func(v protocol.TokenKept) error { return h.setup.TokenKept(ctx, id, v) })
+	case protocol.TypeSignInOut:
+		return decodeThen(env, func(v protocol.SignInOutput) error { return h.setup.SignInOutput(ctx, id, v) })
+	case protocol.TypeSignInEnded:
+		return decodeThen(env, func(v protocol.SignInEnded) error { return h.setup.SignInEnded(ctx, id, v) })
 	case protocol.TypeToolCall:
 		return decodeThen(env, func(v protocol.ToolCall) error {
 			// A tool call may take a while (rendering); the read loop goes on.
@@ -230,6 +246,30 @@ func (h *Hub) Deliver(ctx context.Context, workerID string, d protocol.DeliverMe
 
 func (h *Hub) Configure(ctx context.Context, workerID string, s protocol.WorkerSettings) error {
 	return h.send(ctx, workerID, protocol.TypeConfigure, protocol.Configure{Settings: s})
+}
+
+func (h *Hub) KeepToken(ctx context.Context, workerID string, t protocol.KeepToken) error {
+	return h.send(ctx, workerID, protocol.TypeKeepToken, t)
+}
+
+func (h *Hub) DropToken(ctx context.Context, workerID string, t protocol.DropToken) error {
+	return h.send(ctx, workerID, protocol.TypeDropToken, t)
+}
+
+func (h *Hub) CheckSignIns(ctx context.Context, workerID string, c protocol.CheckSignIns) error {
+	return h.send(ctx, workerID, protocol.TypeCheckSignIns, c)
+}
+
+func (h *Hub) StartSignIn(ctx context.Context, workerID string, s protocol.StartSignIn) error {
+	return h.send(ctx, workerID, protocol.TypeStartSignIn, s)
+}
+
+func (h *Hub) SignInInput(ctx context.Context, workerID string, in protocol.SignInInput) error {
+	return h.send(ctx, workerID, protocol.TypeSignInInput, in)
+}
+
+func (h *Hub) StopSignIn(ctx context.Context, workerID string, s protocol.StopSignIn) error {
+	return h.send(ctx, workerID, protocol.TypeStopSignIn, s)
 }
 
 // Disconnect drops a worker's connection, if it has one.

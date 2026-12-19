@@ -52,7 +52,7 @@ func Routes(mux *http.ServeMux, d Deps) {
 
 	a.configRoutes(mux)
 
-	mux.HandleFunc("GET /api/workers", handle(func(r *http.Request) (any, error) { return a.Fleet.List(r.Context()) }))
+	mux.HandleFunc("GET /api/workers", handle(func(r *http.Request) (any, error) { return a.Fleet.Survey(r.Context()) }))
 	mux.HandleFunc("POST "+protocol.RegisterPath, handle(func(r *http.Request) (any, error) {
 		var reg protocol.Register
 		if err := decode(r, &reg); err != nil {
@@ -73,6 +73,7 @@ func Routes(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("DELETE /api/workers/{id}", handle(func(r *http.Request) (any, error) {
 		return nil, a.Fleet.Remove(r.Context(), r.PathValue("id"))
 	}))
+	a.setupRoutes(mux)
 
 	mux.HandleFunc("GET /api/tasks", handle(func(r *http.Request) (any, error) {
 		project, _ := strconv.ParseInt(r.URL.Query().Get("project"), 10, 64)
@@ -187,6 +188,56 @@ func (a *API) configRoutes(mux *http.ServeMux) {
 		}
 		st, err := a.Config.ChangeSettings(r.Context(), c)
 		return st.View(), err
+	}))
+}
+
+// setupRoutes set the workers' machines up: the tokens handed out to them,
+// whose values are only ever written, and the agents' sign-ins.
+func (a *API) setupRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/tokens", handle(func(r *http.Request) (any, error) { return a.Fleet.Tokens(r.Context()) }))
+	mux.HandleFunc("PUT /api/tokens", handle(func(r *http.Request) (any, error) {
+		var in struct {
+			protocol.Token
+			Value string `json:"value"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.Fleet.SetToken(r.Context(), in.Token, in.Value)
+	}))
+	mux.HandleFunc("DELETE /api/tokens", handle(func(r *http.Request) (any, error) {
+		var t protocol.Token
+		if err := decode(r, &t); err != nil {
+			return nil, err
+		}
+		return nil, a.Fleet.RemoveToken(r.Context(), t)
+	}))
+	mux.HandleFunc("POST /api/workers/{id}/sign-ins/check", handle(func(r *http.Request) (any, error) {
+		var in struct{ Env string }
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.Fleet.CheckSignIns(r.Context(), r.PathValue("id"), in.Env)
+	}))
+	mux.HandleFunc("POST /api/workers/{id}/sign-ins", handle(func(r *http.Request) (any, error) {
+		var in struct{ Env, Agent string }
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return a.Fleet.StartSignIn(r.Context(), r.PathValue("id"), in.Env, in.Agent)
+	}))
+	mux.HandleFunc("GET /api/sign-ins/{id}", handle(func(r *http.Request) (any, error) {
+		return a.Fleet.GetSignIn(r.Context(), r.PathValue("id"))
+	}))
+	mux.HandleFunc("POST /api/sign-ins/{id}/input", handle(func(r *http.Request) (any, error) {
+		var in struct{ Text string }
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.Fleet.TypeIntoSignIn(r.Context(), r.PathValue("id"), in.Text)
+	}))
+	mux.HandleFunc("POST /api/sign-ins/{id}/stop", handle(func(r *http.Request) (any, error) {
+		return nil, a.Fleet.StopSignIn(r.Context(), r.PathValue("id"))
 	}))
 }
 

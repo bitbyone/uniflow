@@ -28,6 +28,7 @@ import user from '@fortawesome/fontawesome-free/svgs/solid/user.svg?raw'
 import cubes from '@fortawesome/fontawesome-free/svgs/solid/cubes.svg?raw'
 import arrowUpRightFromSquare from '@fortawesome/fontawesome-free/svgs/solid/arrow-up-right-from-square.svg?raw'
 import circleQuestion from '@fortawesome/fontawesome-free/svgs/solid/circle-question.svg?raw'
+import key from '@fortawesome/fontawesome-free/svgs/solid/key.svg?raw'
 
 const icons: Record<string, string> = {
   'list-check': listCheck,
@@ -56,6 +57,7 @@ const icons: Record<string, string> = {
   'cubes': cubes,
   'arrow-up-right-from-square': arrowUpRightFromSquare,
   'circle-question': circleQuestion,
+  'key': key,
 }
 
 export function registerIcons() {

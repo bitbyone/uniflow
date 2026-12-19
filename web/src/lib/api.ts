@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { LiveEvent, LogLine, Persona, Project, Settings, SettingsChange, Task, TaskDetail, Worker, WorkerSettings } from './types'
+import type { LiveEvent, LogLine, Persona, Project, Settings, SettingsChange, SignIn, Task, TaskDetail, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -28,6 +28,17 @@ export const api = {
   approveWorker: (id: string) => call<void>('POST', `/api/workers/${encodeURIComponent(id)}/approve`),
   configureWorker: (id: string, s: WorkerSettings) => call<void>('PUT', `/api/workers/${encodeURIComponent(id)}/settings`, s),
   removeWorker: (id: string) => call<void>('DELETE', `/api/workers/${encodeURIComponent(id)}`),
+
+  tokens: () => call<Token[] | null>('GET', '/api/tokens'),
+  setToken: (service: string, env: string, value: string) => call<void>('PUT', '/api/tokens', { service, env, value }),
+  removeToken: (service: string, env: string) => call<void>('DELETE', '/api/tokens', { service, env }),
+  checkSignIns: (worker: string, env: string) =>
+    call<void>('POST', `/api/workers/${encodeURIComponent(worker)}/sign-ins/check`, { env }),
+  startSignIn: (worker: string, env: string, agent: string) =>
+    call<SignIn>('POST', `/api/workers/${encodeURIComponent(worker)}/sign-ins`, { env, agent }),
+  signIn: (id: string) => call<SignIn>('GET', `/api/sign-ins/${id}`),
+  typeIntoSignIn: (id: string, text: string) => call<void>('POST', `/api/sign-ins/${id}/input`, { text }),
+  stopSignIn: (id: string) => call<void>('POST', `/api/sign-ins/${id}/stop`),
 
   settings: () => call<Settings>('GET', '/api/settings'),
   saveSettings: (c: SettingsChange) => call<Settings>('PUT', '/api/settings', c),
