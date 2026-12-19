@@ -111,9 +111,35 @@
     margin: 0 auto;
     padding: var(--wa-space-m);
   }
+  /* A phone: the pages in a tab bar at the bottom, in reach of a thumb. */
   @media (max-width: 700px) {
-    nav a span {
-      display: none;
+    header {
+      gap: var(--wa-space-s);
+      padding-top: env(safe-area-inset-top);
+      height: calc(3rem + env(safe-area-inset-top));
+    }
+    nav {
+      position: fixed;
+      inset: auto 0 0 0;
+      z-index: 10;
+      justify-content: space-around;
+      gap: 0;
+      padding: var(--wa-space-2xs) var(--wa-space-2xs) calc(var(--wa-space-2xs) + env(safe-area-inset-bottom));
+      background: var(--wa-color-surface-default);
+      border-top: 1px solid var(--wa-color-surface-border);
+    }
+    nav a {
+      flex: 1;
+      flex-direction: column;
+      gap: 2px;
+      padding: var(--wa-space-2xs) 0;
+      font-size: var(--wa-font-size-2xs);
+    }
+    nav a wa-icon {
+      font-size: var(--wa-font-size-l);
+    }
+    main {
+      padding: var(--wa-space-s) var(--wa-space-s) calc(4.5rem + env(safe-area-inset-bottom));
     }
   }
 </style>

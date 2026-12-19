@@ -101,11 +101,10 @@
         <h2>Runs</h2>
         {#each runs as r (r.id)}
           <div class="run" class:selected={r.id === logRun}>
-            <div class="row">
+            <div class="row run-head">
               <wa-badge variant={stateVariant[r.state]} appearance="outlined" pill>{r.state}</wa-badge>
               <b>#{r.id}</b>
-              <span class="quiet">{r.persona} · {r.agent}{r.model ? ` / ${r.model}` : ''} · {r.env}</span>
-              <span class="grow"></span>
+              <span class="quiet grow what">{r.persona} · {r.agent}{r.model ? ` / ${r.model}` : ''} · {r.env}</span>
               <wa-button size="s" appearance="plain" onclick={() => (picked = r.id)}>
                 <wa-icon name="terminal" label="Show log"></wa-icon>
               </wa-button>
@@ -165,6 +164,41 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
+  /* A phone: a long title in three lines at most, and the reply always at
+     hand, above the tab bar. */
+  @media (max-width: 700px) {
+    h1 {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .meta {
+      margin-top: 0;
+      gap: var(--wa-space-xs);
+    }
+    .reply {
+      position: sticky;
+      bottom: calc(3.75rem + env(safe-area-inset-bottom));
+      z-index: 5;
+      flex-wrap: nowrap;
+      margin: 0 calc(-1 * var(--wa-space-m)) calc(-1 * var(--wa-space-m));
+      padding: var(--wa-space-s) var(--wa-space-m);
+      background: var(--wa-color-surface-default);
+      border-top: 1px solid var(--wa-color-surface-border);
+      border-radius: 0 0 var(--wa-panel-border-radius) var(--wa-panel-border-radius);
+    }
+    .reply .grow {
+      min-width: 0;
+    }
+    .log {
+      max-height: 20rem;
+    }
+  }
   aside {
     display: flex;
     flex-direction: column;
@@ -210,6 +244,19 @@
   }
   .grow {
     flex: 1;
+  }
+  .run-head {
+    flex-wrap: nowrap;
+  }
+  .what {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .attach code {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .run {
     padding: var(--wa-space-xs) 0;
