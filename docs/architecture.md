@@ -108,7 +108,9 @@ flowchart LR
    `render_and_post_diagram`, `finish`.
 4. Messages in the task's thread go to the running agent. The server pushes
    them to the worker, the worker tells the agent in its next turn, and the
-   agent reads them with `read_messages`. A reply while a question is open answers it.
+   agent reads them with `read_messages`. Within a turn, every other
+   tool's result says that messages wait, and `finish` is refused until
+   they are read. A reply while a question is open answers it.
 5. The task ends when the agent calls `finish`, or when the person closes
    it. The worker then ends the session and removes the unibox task. A new
    message in the thread of a finished task starts a fresh run.

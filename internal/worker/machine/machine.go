@@ -55,8 +55,9 @@ func (f Finder) Find(ctx context.Context) protocol.Machine {
 	}
 	var sandboxes struct {
 		Sandboxes []struct {
-			Env    string            `json:"env"`
-			Agents map[string]string `json:"agents"`
+			Env    string                     `json:"env"`
+			Agents map[string]json.RawMessage `json:"agents"` // each agent's command
+
 		} `json:"sandboxes"`
 	}
 	if err := f.unibox(ctx, &sandboxes, "sandbox", "ls"); err != nil {

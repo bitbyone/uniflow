@@ -66,10 +66,15 @@ should answer one line of JSON with `"protocolVersion":1`:
 
 ```sh
 for agent in claude codex copilot; do
-  printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}' |
-    unibox run --bare --task "acp-probe-$agent" --rm --acp -e personal --agent "$agent" | head -n 1
+  (printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}'; sleep 15) |
+    unibox run --bare --task "acp-probe-$agent" --rm --acp -e personal --agent "$agent" 2>/dev/null | grep '"id":1'
 done
 ```
+
+- The `sleep` keeps the input open: codex-acp exits at its end without
+  answering.
+- Read the whole output, not with `head`: unibox stopped by a closed
+  pipe leaves the task behind, which `--rm` would have removed.
 
 **What can go wrong:**
 - `acp_missing`: the sandbox lacks the adapter, so the kit is not in

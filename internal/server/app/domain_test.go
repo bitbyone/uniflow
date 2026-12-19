@@ -173,6 +173,34 @@ func TestFinishEndsTheTaskAndStopsTheSession(t *testing.T) {
 	f.expectState(task.ID, tasks.StateDone)
 }
 
+func TestAnAgentLearnsOfAMessageWithinItsTurn(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Add hello.sh")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+	if _, err := f.d.Tasks.Post(f.ctx, task.ID, "Print the date too", "jan", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := f.call(run, protocol.ToolUpdateStatus, protocol.UpdateStatusArgs{Text: "writing it"}).Text; !strings.Contains(got, "call read_messages") {
+		t.Fatalf("update_status: %q", got)
+	}
+	res, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "early", RunID: run, Tool: protocol.ToolFinish, Args: json.RawMessage(`{"summary":"done"}`)})
+	f.must(err)
+	if !strings.Contains(res.Error, "read_messages") {
+		t.Fatalf("finish with a message unread: %+v", res)
+	}
+	f.expectState(task.ID, tasks.StateRunning)
+
+	f.call(run, protocol.ToolReadMessages, protocol.ReadMessagesArgs{})
+	if got := f.call(run, protocol.ToolUpdateStatus, protocol.UpdateStatusArgs{Text: "adding the date"}).Text; got != "Status updated." {
+		t.Fatalf("update_status once read: %q", got)
+	}
+	f.call(run, protocol.ToolFinish, protocol.FinishArgs{Summary: "done"})
+	f.expectState(task.ID, tasks.StateDone)
+}
+
 func TestAMessageReopensAFinishedTaskOnItsBranch(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
