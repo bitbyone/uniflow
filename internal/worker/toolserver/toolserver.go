@@ -32,7 +32,7 @@ func New(fwd Forwarder, version string) *Server {
 	s.mcp = mcp.NewServer(&mcp.Implementation{Name: "uniflow", Version: version}, nil)
 	add(s, protocol.ToolUpdateStatus, "Replace the one-line status the person sees for this task. Use it often for progress.",
 		func(a protocol.UpdateStatusArgs) string { return a.JobToken })
-	add(s, protocol.ToolAskHuman, "Ask the person a question and wait for the answer. Offer options when there are clear choices.",
+	add(s, protocol.ToolAskHuman, "Ask the person a question and wait for the answer. Offer options when there are clear choices, or choices with a detail each when the person has to weigh them.",
 		func(a protocol.AskHumanArgs) string { return a.JobToken })
 	add(s, protocol.ToolReadMessages, "Read the person's new messages in the task's thread. Call it whenever you are told there are new messages.",
 		func(a protocol.ReadMessagesArgs) string { return a.JobToken })

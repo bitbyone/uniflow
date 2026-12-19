@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -108,6 +109,22 @@ func TestAskHumanWaitsForTheAnswer(t *testing.T) {
 		t.Fatalf("tool result %+v", got)
 	}
 	f.expectState(task.ID, tasks.StateRunning)
+}
+
+func TestAQuestionKeepsItsOptionsAndChoicesInOrder(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Pick a database")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+
+	f.call(run, protocol.ToolAskHuman, protocol.AskHumanArgs{Question: "Which?", Options: []string{"Either", " "},
+		Choices: []protocol.Choice{{Label: "Postgres", Detail: " Durable \n"}, {Label: ""}}})
+
+	want := []tasks.Option{{Label: "Either"}, {Label: "Postgres", Detail: "Durable"}}
+	if q := f.openQuestion(task.ID); !reflect.DeepEqual(q.Options, want) {
+		t.Fatalf("options %+v", q.Options)
+	}
 }
 
 func TestAReplyInTheThreadAnswersTheOpenQuestion(t *testing.T) {

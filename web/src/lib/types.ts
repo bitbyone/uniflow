@@ -35,10 +35,17 @@ export interface Message {
 export interface Question {
   id: number
   text: string
-  options: string[] | null
+  options: QuestionOption[] | null
   answer: string
   answered_by: string
   answered_at: string | null
+}
+
+// A suggested answer, with what the person should know of it where the
+// agent says.
+export interface QuestionOption {
+  label: string
+  detail?: string
 }
 
 // What a run used, as its agent reports it; 0 where it does not.

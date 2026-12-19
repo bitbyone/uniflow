@@ -97,7 +97,7 @@ func scanQuestion(r pgx.CollectableRow) (q tasks.Question, err error) {
 func (s *Store) CreateQuestion(ctx context.Context, q *tasks.Question) error {
 	opts := q.Options
 	if opts == nil {
-		opts = []string{}
+		opts = []tasks.Option{}
 	}
 	return s.q(ctx).QueryRow(ctx, `
 		INSERT INTO questions (task_id, run_id, call_id, text, options) VALUES ($1, $2, $3, $4, $5)

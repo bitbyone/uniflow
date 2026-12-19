@@ -19,6 +19,13 @@ type AskHumanArgs struct {
 	JobToken string   `json:"job_token" jsonschema:"the job token from your instructions"`
 	Question string   `json:"question" jsonschema:"the question for the person, understandable on its own"`
 	Options  []string `json:"options,omitempty" jsonschema:"suggested answers shown as buttons; the person may also reply in their own words"`
+	Choices  []Choice `json:"choices,omitempty" jsonschema:"suggested answers that need explaining, each shown as a card with its detail and a button; use them instead of options when the person needs to weigh the answers"`
+}
+
+// Choice is a suggested answer with what the person should know of it.
+type Choice struct {
+	Label  string `json:"label" jsonschema:"the answer, a few words"`
+	Detail string `json:"detail" jsonschema:"what choosing it means: trade-offs, consequences, links; a few short lines"`
 }
 
 type ReadMessagesArgs struct {
