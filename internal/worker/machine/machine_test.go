@@ -34,7 +34,7 @@ func TestAMachineSaysWhichOfItsEnvsHaveUniflowsKit(t *testing.T) {
 case "$1" in
 version) echo '{"api_version":2,"version":"0.30.0"}' ;;
 env) echo '{"api_version":2,"envs":{"published":{"files":["`+published+`"]},"copied":{"files":["`+copied+`"]},"plain":{"files":["`+plain+`"]}}}' ;;
-sandbox) echo '{"api_version":2,"sandboxes":[{"name":"published","env":"published","agents":{"codex":"codex","claude":"claude"}}]}' ;;
+sandbox) echo '{"api_version":2,"sandboxes":[{"name":"published","env":"published","agents":{"codex":["codex"],"claude":["claude","--dangerously-skip-permissions"]}}]}' ;;
 esac`),
 	}
 

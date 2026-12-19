@@ -30,7 +30,21 @@ func (s *Service) ToolCall(ctx context.Context, workerID string, c protocol.Tool
 	case deferred:
 		return nil, nil
 	}
+	if c.Tool != protocol.ToolReadMessages && c.Tool != protocol.ToolFinish {
+		text += s.unreadNotice(ctx, r)
+	}
 	return &protocol.ToolResult{CallID: c.CallID, Text: text}, nil
+}
+
+// unreadNotice tells an agent within its turn that the person wrote: the
+// message delivered to the session waits for the turn to end, and an
+// agent may finish before that.
+func (s *Service) unreadNotice(ctx context.Context, r Run) string {
+	unread, err := s.unread(ctx, r)
+	if err != nil || len(unread) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("\n\nThe person wrote %d new message(s); call read_messages.", len(unread))
 }
 
 func (s *Service) tool(ctx context.Context, r Run, c protocol.ToolCall) (text string, deferred bool, err error) {
@@ -73,6 +87,14 @@ func (s *Service) tool(ctx context.Context, r Run, c protocol.ToolCall) (text st
 			return "", false, err
 		}
 		err := s.commit(ctx, func(ctx context.Context) error {
+			// The person may have changed the work while the agent did it.
+			unread, err := s.unread(ctx, r)
+			if err != nil {
+				return err
+			}
+			if len(unread) > 0 {
+				return fmt.Errorf("the person wrote %d message(s) you have not read: call read_messages, and finish only if the work is still done", len(unread))
+			}
 			if err := s.Tasks.Finish(ctx, r.TaskID, from, a.Summary); err != nil {
 				return err
 			}
