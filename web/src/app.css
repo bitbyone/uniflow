@@ -49,6 +49,15 @@ body {
   flex: 1;
 }
 
+@media (max-width: 700px) {
+  .page-title {
+    flex-wrap: wrap;
+  }
+  .page-title h1 {
+    font-size: var(--wa-font-size-l);
+  }
+}
+
 table.dense td,
 table.dense th {
   padding-block: var(--wa-space-2xs);
