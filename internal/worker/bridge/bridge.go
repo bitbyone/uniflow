@@ -24,6 +24,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/worker/machine"
 	"github.com/bitbyone/uniflow/internal/worker/metrics"
 	"github.com/bitbyone/uniflow/internal/worker/runner"
+	"github.com/bitbyone/uniflow/internal/worker/signin"
 	"github.com/bitbyone/uniflow/internal/worker/toolserver"
 )
 
@@ -54,6 +55,10 @@ type Bridge struct {
 	log   *slog.Logger
 	// Machine finds what the machine has for runs; unibox by default.
 	Machine func(ctx context.Context) protocol.Machine
+	// Tokens keeps the tokens the control plane hands out, SignIns signs
+	// the agents in; unibox and sbx by default.
+	Tokens  TokenKeeper
+	SignIns signin.Sandboxes
 
 	mu       sync.Mutex
 	conn     *websocket.Conn
@@ -67,6 +72,13 @@ type Bridge struct {
 	foundMu sync.Mutex
 	found   protocol.Machine
 	foundAt time.Time
+
+	tokenMu   sync.Mutex                            // one token kept at a time
+	setupMu   sync.Mutex                            // guards what follows
+	tokens    map[string]string                     // version of each token kept, by key
+	signIns   map[string]map[string]protocol.SignIn // by env and agent, as last looked at
+	checkedAt map[string]time.Time                  // when each env's were
+	sessions  map[string]*signin.Session            // sign-ins going on, by id
 }
 
 type mcpServer struct {
@@ -83,9 +95,12 @@ type run struct {
 // New makes a bridge for a registered worker; dir is where runs keep
 // their files.
 func New(id Identity, dir string, log *slog.Logger) *Bridge {
+	finder := machine.Finder{Unibox: "unibox"}
 	b := &Bridge{id: id, dir: dir, log: log, runs: map[int64]*run{}, calls: map[string]chan protocol.ToolResult{},
-		Machine: machine.Finder{Unibox: "unibox"}.Find}
+		Machine: finder.Find, Tokens: finder, SignIns: signin.Sandboxes{SBX: "sbx"},
+		signIns: map[string]map[string]protocol.SignIn{}, checkedAt: map[string]time.Time{}, sessions: map[string]*signin.Session{}}
 	b.tools = toolserver.New(b, id.Version)
+	b.loadTokens()
 	return b
 }
 
@@ -208,11 +223,16 @@ func (b *Bridge) heartbeats(ctx context.Context) {
 // says so or the last look is old.
 func (b *Bridge) machine(ctx context.Context, fresh bool) protocol.Machine {
 	b.foundMu.Lock()
-	defer b.foundMu.Unlock()
-	if fresh || time.Since(b.foundAt) > machineEvery {
+	looked := fresh || time.Since(b.foundAt) > machineEvery
+	if looked {
 		b.found, b.foundAt = b.Machine(ctx), time.Now()
 	}
-	return b.found
+	found := b.found
+	b.foundMu.Unlock()
+	if looked {
+		b.recheck(context.WithoutCancel(ctx), found)
+	}
+	return b.withSetup(found)
 }
 
 // configure takes the settings the person gave this worker: the MCP
@@ -304,6 +324,9 @@ func (b *Bridge) handle(ctx context.Context, env protocol.Envelope) error {
 		}
 		return r.session.Notify(ctx, notifyText)
 	default:
+		if ok, err := b.handleSetup(ctx, env); ok {
+			return err
+		}
 		return fmt.Errorf("unknown message type %q", env.Type)
 	}
 	return nil

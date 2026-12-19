@@ -414,6 +414,11 @@ type fakeGateway struct {
 	stops      []protocol.StopRun
 	results    []protocol.ToolResult
 	delivers   []protocol.DeliverMessage
+	keeps      []protocol.KeepToken
+	keptBy     []string
+	drops      []protocol.DropToken
+	signIns    []protocol.StartSignIn
+	inputs     []protocol.SignInInput
 }
 
 func (g *fakeGateway) StartRun(_ context.Context, _ string, s protocol.RunSpec) error {
@@ -455,6 +460,38 @@ func (g *fakeGateway) Configure(_ context.Context, id string, s protocol.WorkerS
 }
 
 func (g *fakeGateway) Disconnect(string) {}
+
+func (g *fakeGateway) KeepToken(_ context.Context, id string, t protocol.KeepToken) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.keeps, g.keptBy = append(g.keeps, t), append(g.keptBy, id)
+	return nil
+}
+
+func (g *fakeGateway) DropToken(_ context.Context, _ string, t protocol.DropToken) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.drops = append(g.drops, t)
+	return nil
+}
+
+func (g *fakeGateway) CheckSignIns(context.Context, string, protocol.CheckSignIns) error { return nil }
+
+func (g *fakeGateway) StartSignIn(_ context.Context, _ string, s protocol.StartSignIn) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.signIns = append(g.signIns, s)
+	return nil
+}
+
+func (g *fakeGateway) SignInInput(_ context.Context, _ string, in protocol.SignInInput) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.inputs = append(g.inputs, in)
+	return nil
+}
+
+func (g *fakeGateway) StopSignIn(context.Context, string, protocol.StopSignIn) error { return nil }
 
 func (g *fakeGateway) lastStart(t *testing.T) protocol.RunSpec {
 	t.Helper()

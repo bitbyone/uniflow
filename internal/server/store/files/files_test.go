@@ -99,3 +99,34 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+func TestTokensAreKeptEncryptedByAKeyOfTheirOwn(t *testing.T) {
+	dir, ctx := t.TempDir(), context.Background()
+	s := open(t, dir)
+	tok := fleet.Token{Token: protocol.Token{Service: "github", Env: "dev"}, Value: "ghp_secret", Version: "v1"}
+	must(t, s.PutToken(ctx, tok))
+	must(t, s.PutToken(ctx, fleet.Token{Token: protocol.Token{Service: "copilot"}, Value: "github_pat_x", Version: "v1"}))
+
+	b, err := os.ReadFile(filepath.Join(dir, "tokens.yaml"))
+	must(t, err)
+	if strings.Contains(string(b), "ghp_secret") || strings.Contains(string(b), "github_pat_x") {
+		t.Fatalf("a value in the clear:\n%s", b)
+	}
+	if fi, err := os.Stat(filepath.Join(dir, "token.key")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("%v %v", fi, err)
+	}
+	got, err := open(t, dir).ListTokens(ctx)
+	must(t, err)
+	if len(got) != 2 || got[1].Value != "ghp_secret" || got[0].Value != "github_pat_x" {
+		t.Fatalf("%+v", got)
+	}
+
+	must(t, s.DeleteToken(ctx, tok.Token))
+	if got, _ := s.ListTokens(ctx); len(got) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	must(t, os.WriteFile(filepath.Join(dir, "token.key"), []byte(strings.Repeat("ab", 32)), 0o600))
+	if _, err := s.ListTokens(ctx); err == nil {
+		t.Fatal("another key opened the tokens")
+	}
+}

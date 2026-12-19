@@ -39,7 +39,8 @@ flowchart LR
    declares a hook interface, and the higher one implements it.
 4. **State lives in PostgreSQL, configuration in the config store.**
    Tasks, messages and runs are in PostgreSQL. Settings, projects,
-   personas and the worker registry are in the config store (YAML files in
+   personas, the worker registry and the tokens handed to the workers
+   (encrypted) are in the config store (YAML files in
    `~/.config/uniflow` for now). Git and unibox own repositories and
    branches, and uniflow does not reach into either. A worker's machine
    owns its envs; the worker reports them ([ADR 0008](adr/0008-envs-are-the-workers-machine.md)).
@@ -49,8 +50,10 @@ flowchart LR
 6. **Everything is configured in the web UI** and takes effect without a
    restart: Slack, Kroki, projects, personas, and each worker's settings,
    which the control plane pushes to it. A worker keeps only its server
-   address and credential. No environment variables. What a machine needs
-   for runs (unibox, its envs, Rex) is set up on the machine.
+   address and credential. No environment variables. unibox, its envs and
+   Rex are set up on the machine; the tokens its envs need and its agents'
+   sign-ins are set from the web UI, and the machine keeps them
+   ([ADR 0013](adr/0013-the-web-ui-sets-the-workers-machines-up.md)).
 7. **It all runs locally.** `make install`, `uniflow start`, `uniworker
    register` and `uniworker start` run the whole system. With a worker set
    to the `demo` runner it needs no Slack, no unibox and no LLM.
@@ -71,7 +74,7 @@ flowchart LR
 | `internal/server/core` | shared kernel: errors, live events, `Publisher`, transactions |
 | `core/config` | control plane settings (Slack, Kroki), personas |
 | `core/projects` | projects: Slack channel, repositories, unibox env, persona |
-| `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine |
+| `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine; the tokens handed to the workers, the agents' sign-ins, what each machine lacks |
 | `core/tasks` | tasks, their thread (messages), open questions, closing |
 | `core/runs` | agent runs: queue, dispatch, prompt, tool calls, message delivery |
 | `internal/server/store` | `postgres` (state), `files` (configuration in `~/.config/uniflow`), `memstore` (both, in memory, for tests); `localdb` starts a PostgreSQL container when no database is configured |
@@ -86,7 +89,8 @@ flowchart LR
 | `internal/worker/toolserver` | MCP endpoint for agents, job token check |
 | `internal/worker/runner` | `unibox` (an ACP session, [ADR 0012](adr/0012-agents-speak-acp.md)) and `demo` runners |
 | `internal/worker/acp` | a client of the Agent Client Protocol, as much as a run needs |
-| `internal/worker/machine` | what the machine has for runs: unibox and its envs with uniflow's kit |
+| `internal/worker/machine` | what the machine has for runs: unibox and its envs with uniflow's kit, the tokens each needs; keeping a token through unibox |
+| `internal/worker/signin` | whether an env's agents are signed in, and an agent's sign-in run in a terminal for the web UI |
 | `internal/worker/metrics` | host CPU, memory, disk |
 | `internal/e2e` | the end-to-end test: server, worker, MCP and demo agent in one process |
 | `kit/` | uniflow's sbx kit: the ACP adapters for Claude Code and Codex, and the network policy that reaches the worker |
