@@ -68,7 +68,7 @@ func TestAnAgentsQuestionIsPostedInTheThreadAsThePersonaWithButtons(t *testing.T
 	}
 }
 
-func TestChoicesThatSayMoreArePostedAsCards(t *testing.T) {
+func TestChoicesThatSayMoreAreListedAboveTheirButtons(t *testing.T) {
 	f := newFixture(t)
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Pick a DB", TS: "100.1"}))
 	task, _ := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
@@ -82,8 +82,8 @@ func TestChoicesThatSayMoreArePostedAsCards(t *testing.T) {
 
 	b := f.api.find(t, "Which store?").Get("blocks")
 	for _, want := range []string{
-		`"text":"*Postgres*\n*Durable*, see \u003chttps://postgresql.org|docs\u003e"`,
-		`"text":"Choose","emoji":false},"action_id":"uniflow_answer_1"`,
+		"\"text\":\"• *Postgres* — *Durable*, see \\u003chttps://postgresql.org|docs\\u003e\\n• *SQLite* — One file, no server\"",
+		`"text":"SQLite","emoji":false},"action_id":"uniflow_answer_1"`,
 		`|SQLite"`,
 	} {
 		if !strings.Contains(b, want) {

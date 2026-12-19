@@ -300,27 +300,24 @@ func questionBlocks(q tasks.Question) []slack.Block {
 		text += "\n_Reply in the thread._"
 	}
 	blocks := []slack.Block{slack.NewSectionBlock(slack.NewTextBlockObject(slack.MarkdownType, text, false, false), nil, nil)}
-	button := func(i int, o tasks.Option, text string) *slack.ButtonBlockElement {
-		return slack.NewButtonBlockElement(fmt.Sprintf("%s_%d", actionAnswer, i), fmt.Sprintf("%d|%s", q.ID, o.Label),
-			slack.NewTextBlockObject(slack.PlainTextType, text, false, false))
-	}
-	// Options that say more each go on a card of their own, with their
-	// button beside it.
+	// Options that say more are listed with what each means, above their
+	// buttons.
 	if q.Detailed() {
-		for i, o := range q.Options {
-			card := "*" + o.Label + "*"
+		var list []string
+		for _, o := range q.Options {
+			line := "• *" + o.Label + "*"
 			if o.Detail != "" {
-				card += "\n" + mrkdwn(o.Detail)
+				line += " — " + mrkdwn(strings.Join(strings.Fields(o.Detail), " "))
 			}
-			blocks = append(blocks, slack.NewDividerBlock(), slack.NewSectionBlock(
-				slack.NewTextBlockObject(slack.MarkdownType, cut(card, 3000), false, false), nil,
-				slack.NewAccessory(button(i, o, "Choose"))))
+			list = append(list, line)
 		}
-		return blocks
+		blocks = append(blocks, slack.NewSectionBlock(
+			slack.NewTextBlockObject(slack.MarkdownType, cut(strings.Join(list, "\n"), 3000), false, false), nil, nil))
 	}
 	var buttons []slack.BlockElement
 	for i, o := range q.Options {
-		buttons = append(buttons, button(i, o, label(o.Label)))
+		buttons = append(buttons, slack.NewButtonBlockElement(fmt.Sprintf("%s_%d", actionAnswer, i), fmt.Sprintf("%d|%s", q.ID, o.Label),
+			slack.NewTextBlockObject(slack.PlainTextType, label(o.Label), false, false)))
 	}
 	if len(buttons) > 0 {
 		blocks = append(blocks, slack.NewActionBlock(fmt.Sprintf("q%d", q.ID), buttons...))
