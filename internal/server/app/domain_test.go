@@ -235,8 +235,8 @@ func TestAMessageReopensAFinishedTaskOnItsBranch(t *testing.T) {
 	if again.RunID == run || again.TaskID != task.ID {
 		t.Fatalf("restarted %+v", again)
 	}
-	if b := again.Repos[0].Branch; b.Create {
-		t.Errorf("a later run takes the existing branch, got %+v", b)
+	if b := again.Repos[0].Branch; b.Create || b.Base != "main" {
+		t.Errorf("a later run takes the existing branch, or makes it from main if none was pushed; got %+v", b)
 	}
 	if !strings.Contains(again.Prompt, "One more typo") || !strings.Contains(again.Prompt, "Fix the typo") {
 		t.Errorf("prompt lacks the thread:\n%s", again.Prompt)

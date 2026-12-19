@@ -2,6 +2,7 @@ package runner
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,6 +31,9 @@ type Unibox struct {
 	MCPURL string
 	// Version is the worker's, told to the agent.
 	Version string
+	// OnForge reports whether a repository's forge has a branch; git
+	// ls-remote when nil.
+	OnForge func(ctx context.Context, url, branch string) (bool, error)
 }
 
 func (u *Unibox) Name() string { return "unibox" }
@@ -67,10 +71,49 @@ func TaskName(spec protocol.RunSpec) string { return fmt.Sprintf("uf-%d-%d", spe
 // works.
 func TaskDir(spec protocol.RunSpec) string { return "/work/" + TaskName(spec) }
 
+// settle makes or takes each repository's branch as its forge has it: a
+// later run of a task whose earlier ones pushed nothing finds no branch
+// to take. Where the forge cannot be asked, the control plane's guess
+// stands.
+func (u *Unibox) settle(ctx context.Context, spec protocol.RunSpec) protocol.RunSpec {
+	onForge := u.OnForge
+	if onForge == nil {
+		onForge = lsRemote
+	}
+	spec.Repos = slices.Clone(spec.Repos)
+	for i, r := range spec.Repos {
+		b := r.Branch
+		base := cmp.Or(b.From, b.Base)
+		if base == "" {
+			continue
+		}
+		on, err := onForge(ctx, r.URL, b.Name)
+		if err != nil {
+			continue
+		}
+		b.Create, b.From = !on, ""
+		if b.Create {
+			b.From = base
+		}
+		spec.Repos[i].Branch = b
+	}
+	return spec
+}
+
+func lsRemote(ctx context.Context, url, branch string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "ls-remote", "--heads", "--", url, "refs/heads/"+branch)
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	out, err := cmd.Output()
+	return strings.TrimSpace(string(out)) != "", err
+}
+
 func (u *Unibox) Start(ctx context.Context, spec protocol.RunSpec) (Session, error) {
 	if err := os.MkdirAll(u.Dir, 0o700); err != nil {
 		return nil, err
 	}
+	spec = u.settle(ctx, spec)
 	b, err := json.MarshalIndent(UniboxSpec(spec), "", "  ")
 	if err != nil {
 		return nil, err
