@@ -355,6 +355,7 @@ func (b *Bridge) start(ctx context.Context, spec protocol.RunSpec) {
 		log.Error("start run", "err", err)
 		b.forget(spec)
 		b.sendLater(protocol.TypeRunFinished, protocol.RunFinished{RunID: spec.RunID, Outcome: protocol.OutcomeFailed, Error: err.Error()})
+		b.recheckAfter(ctx, spec)
 		return
 	}
 	b.mu.Lock()
@@ -372,6 +373,18 @@ func (b *Bridge) start(ctx context.Context, spec protocol.RunSpec) {
 	}
 	log.Info("run ended", "outcome", f.Outcome, "err", err)
 	b.sendLater(protocol.TypeRunFinished, f)
+	if err != nil {
+		b.recheckAfter(ctx, spec)
+	}
+}
+
+// recheckAfter looks again at whether the env's agents are signed in once
+// a run failed: a sign-in that ran out shows where it broke something,
+// without starting sandboxes to find out.
+func (b *Bridge) recheckAfter(ctx context.Context, spec protocol.RunSpec) {
+	if spec.Env != "" {
+		go b.checkSignIns(context.WithoutCancel(ctx), spec.Env, true)
+	}
 }
 
 func (b *Bridge) stop(runID int64, reason string) {

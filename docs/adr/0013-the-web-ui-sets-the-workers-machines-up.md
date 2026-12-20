@@ -53,8 +53,10 @@ What a machine needs falls in two parts:
   sandbox recreated keeps it.
 - **The worker says whether each agent is signed in**, which it learns
   in the sandbox and so starts it: for a running sandbox every 30
-  minutes, for any when the person asks (`check_sign_ins`), and after a
-  sign-in.
+  minutes, for any when the person asks (`check_sign_ins`), after a
+  sign-in, and after a run of the env fails, so that a sign-in that ran
+  out shows where it broke something. It keeps the answers in
+  `sign-ins.json`, each with when it was checked.
 - **The control plane says what each worker lacks** (`fleet.Gap`): a
   problem on the machine, an env without its sandbox, a token an env
   needs that is kept nowhere or failed to be kept, an agent not signed in
