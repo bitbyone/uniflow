@@ -105,7 +105,7 @@ func New(id Identity, dir string, log *slog.Logger) *Bridge {
 		signIns: map[string]map[string]protocol.SignIn{}, checkedAt: map[string]time.Time{}, sessions: map[string]*signin.Session{}}
 	b.tools = toolserver.New(b, id.Version)
 	b.loadTokens()
-	b.loadOffers()
+	b.loadKept()
 	return b
 }
 

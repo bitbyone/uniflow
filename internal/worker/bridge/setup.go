@@ -49,25 +49,39 @@ type OfferAsker interface {
 // once with a check.
 const askEvery = 6 * time.Hour
 
-// offersFile is where a worker remembers what its agents offer, so that a
+// offersFile is where a worker remembers what its agents offer, and
+// signInsFile whether they were signed in when last checked, so that a
 // stopped sandbox's are known after the worker starts again.
-const offersFile = "offers.json"
+const (
+	offersFile  = "offers.json"
+	signInsFile = "sign-ins.json"
+)
 
-func (b *Bridge) loadOffers() {
-	data, err := os.ReadFile(filepath.Join(b.dir, offersFile))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		b.log.Warn("offers kept", "err", err)
-	}
+// loadKept reads what the worker remembers of its agents.
+func (b *Bridge) loadKept() {
 	b.offers = map[string]map[string]protocol.AgentOffers{}
-	_ = json.Unmarshal(data, &b.offers)
+	b.load(offersFile, &b.offers)
+	b.signIns = map[string]map[string]protocol.SignIn{}
+	b.load(signInsFile, &b.signIns)
 }
 
-func (b *Bridge) saveOffers() error {
-	data, _ := json.MarshalIndent(b.offers, "", "  ")
+func (b *Bridge) saveOffers() error { return b.save(offersFile, b.offers) }
+
+// load reads what the worker remembers in a file of its own.
+func (b *Bridge) load(name string, v any) {
+	data, err := os.ReadFile(filepath.Join(b.dir, name))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		b.log.Warn("read "+name, "err", err)
+	}
+	_ = json.Unmarshal(data, v)
+}
+
+func (b *Bridge) save(name string, v any) error {
+	data, _ := json.MarshalIndent(v, "", "  ")
 	if err := os.MkdirAll(b.dir, 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(b.dir, offersFile), data, 0o600)
+	return os.WriteFile(filepath.Join(b.dir, name), data, 0o600)
 }
 
 func (b *Bridge) loadTokens() {
@@ -170,6 +184,9 @@ func (b *Bridge) checkSignIns(ctx context.Context, env string, report bool) {
 		b.signIns[env][a] = s
 	}
 	b.checkedAt[env] = now
+	if err := b.save(signInsFile, b.signIns); err != nil {
+		b.log.Warn("keep sign-ins", "err", err)
+	}
 	b.setupMu.Unlock()
 	b.askOffers(ctx, e, report)
 	if report {
