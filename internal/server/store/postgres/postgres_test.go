@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -78,6 +79,15 @@ func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	must(t, err)
 	if m, _ := d.Tasks.Message(ctx, note.ID); m.To != "reviewer" || m.Kind != tasks.KindHandoff {
 		t.Fatalf("note %+v", m)
+	}
+	es, err := d.Tasks.Events(ctx, task.ID, 0)
+	must(t, err)
+	kinds := map[tasks.EventKind]int{}
+	for _, e := range es {
+		kinds[e.Kind]++
+	}
+	if kinds[tasks.EventTool] != 3 || kinds[tasks.EventRunEnded] != 1 || kinds[tasks.EventMessage] != 6 || es[len(es)-1].Target != "reviewer" || !strings.Contains(string(es[len(es)-1].Data), `"kind": "handoff"`) {
+		t.Fatalf("events %v, last %s", kinds, es[len(es)-1].Data)
 	}
 	if ms, _ := d.Tasks.Messages(ctx, task.ID, 0); len(ms) != 6 {
 		t.Fatalf("%d messages, want 6: %+v", len(ms), ms)

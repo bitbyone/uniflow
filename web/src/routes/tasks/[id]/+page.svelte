@@ -6,8 +6,12 @@
   import { emoji, pct, stateLabel, stateVariant, tokens } from '#lib/format.ts'
   import { q } from '#lib/queries.ts'
   import type { Question } from '#lib/types.ts'
+  import Collaboration from './Collaboration.svelte'
 
   let { data } = $props()
+
+  // The thread, or how the task's personas worked together.
+  let view = $state<'thread' | 'collaboration'>('thread')
 
   const detail = createQuery(() => q.task(data.id))
   const task = $derived(detail.data?.task)
@@ -61,6 +65,14 @@
   </div>
   {#if error}<wa-callout variant="danger" size="s">{error.message}</wa-callout>{/if}
 
+  <nav class="views">
+    <button class:active={view === 'thread'} onclick={() => (view = 'thread')}><wa-icon name="list-check"></wa-icon> Thread</button>
+    <button class:active={view === 'collaboration'} onclick={() => (view = 'collaboration')}><wa-icon name="users"></wa-icon> Collaboration</button>
+  </nav>
+
+  {#if view === 'collaboration'}
+    <Collaboration taskId={task.id} lead={task.lead || detail.data.project.persona} team={[detail.data.project.persona, ...(detail.data.project.team ?? [])]} />
+  {:else}
   <div class="layout">
     <section class="panel thread">
       <h2>Thread</h2>
@@ -158,6 +170,7 @@
       </section>
     </aside>
   </div>
+  {/if}
 {:else if detail.error}
   <wa-callout variant="danger">{detail.error.message}</wa-callout>
 {:else}
@@ -165,6 +178,30 @@
 {/if}
 
 <style>
+  .views {
+    display: flex;
+    gap: var(--wa-space-2xs);
+    margin: var(--wa-space-s) 0 var(--wa-space-m);
+    border-bottom: 1px solid var(--wa-color-surface-border);
+  }
+  .views button {
+    display: flex;
+    align-items: center;
+    gap: var(--wa-space-xs);
+    padding: var(--wa-space-xs) var(--wa-space-s);
+    font: inherit;
+    color: var(--wa-color-text-quiet);
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    cursor: pointer;
+  }
+  .views button.active {
+    color: var(--wa-color-text-normal);
+    font-weight: var(--wa-font-weight-semibold);
+    border-bottom-color: var(--wa-color-brand-border-loud);
+  }
   .meta {
     display: flex;
     flex-wrap: wrap;

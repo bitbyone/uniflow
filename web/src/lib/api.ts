@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { LiveEvent, LogLine, Overview, Persona, Project, Settings, SettingsChange, SignIn, Task, TaskDetail, Token, Worker, WorkerSettings } from './types'
+import type { LiveEvent, LogLine, Overview, Persona, Project, Settings, SettingsChange, SignIn, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -17,6 +17,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   tasks: (project?: number) => call<Task[] | null>('GET', `/api/tasks${project ? `?project=${project}` : ''}`),
   task: (id: number) => call<TaskDetail>('GET', `/api/tasks/${id}`),
+  taskEvents: (id: number) => call<TaskEvent[] | null>('GET', `/api/tasks/${id}/events`),
   openTask: (project_id: number, text: string, lead = '') => call<Task>('POST', '/api/tasks', { project_id, text, lead }),
   post: (id: number, text: string) => call<unknown>('POST', `/api/tasks/${id}/messages`, { text }),
   close: (id: number) => call<void>('POST', `/api/tasks/${id}/close`, {}),

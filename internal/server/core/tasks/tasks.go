@@ -152,6 +152,10 @@ type Store interface {
 
 	CreateAttachment(ctx context.Context, a *Attachment) error
 	GetAttachment(ctx context.Context, id int64) (Attachment, error)
+
+	CreateEvent(ctx context.Context, e *Event) error
+	// ListEvents lists a task's events with an ID above afterID.
+	ListEvents(ctx context.Context, taskID, afterID int64) ([]Event, error)
 }
 
 type Filter struct {

@@ -3,9 +3,11 @@ package runs
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
 
 // DispatchOne assigns one queued run to a worker with a free slot and
@@ -62,6 +64,17 @@ func (s *Service) assign(ctx context.Context, r *Run, workerID string) (protocol
 	}
 	// The prompt holds the thread so far; only what comes after is unread.
 	r.ReadCursor = cursor
+	branches := []string{}
+	for _, repo := range spec.Repos {
+		branches = append(branches, repo.Branch.Name)
+	}
+	if err := s.Tasks.Record(ctx, tasks.Event{TaskID: r.TaskID, RunID: r.ID, Kind: tasks.EventRunAssigned, Actor: r.Persona, ActorKind: tasks.AuthorAgent,
+		// The job token is a credential: the prompt is kept without it.
+		Summary: r.Persona + " given to " + workerID, Data: tasks.EventData(map[string]any{"worker": workerID,
+			"prompt": strings.ReplaceAll(spec.Prompt, r.Token, "<job token>"), "branches": branches,
+			"agent": r.Agent, "model": r.Model, "effort": r.Effort})}); err != nil {
+		return spec, err
+	}
 	return spec, s.update(ctx, *r)
 }
 

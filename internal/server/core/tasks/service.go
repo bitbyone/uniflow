@@ -95,6 +95,10 @@ func (s *Service) Open(ctx context.Context, n NewTask) (Task, error) {
 		if err := s.store.CreateTask(ctx, &t); err != nil {
 			return err
 		}
+		if err := s.Record(ctx, Event{TaskID: t.ID, Kind: EventTaskState, Actor: n.By, ActorKind: AuthorHuman,
+			Summary: "opened: " + t.Title, Data: EventData(map[string]any{"to": t.State})}); err != nil {
+			return err
+		}
 		m := Message{TaskID: t.ID, Author: Human(n.By), Text: text, SlackTS: n.SlackThreadTS}
 		if err := s.addMessage(ctx, &m); err != nil {
 			return err
@@ -352,12 +356,17 @@ func (s *Service) withTask(ctx context.Context, id int64, f func(context.Context
 }
 
 func (s *Service) setState(ctx context.Context, t *Task, to State) error {
+	from := t.State
 	if err := t.moveTo(to); err != nil {
 		return err
 	}
 	t.UpdatedAt = s.now()
 	publish(ctx, core.LiveTaskUpdated, t.ID, t.ID)
-	return s.store.UpdateTask(ctx, *t)
+	if err := s.store.UpdateTask(ctx, *t); err != nil || from == to {
+		return err
+	}
+	return s.Record(ctx, Event{TaskID: t.ID, Kind: EventTaskState, Actor: system.Name, ActorKind: AuthorSystem,
+		Summary: fmt.Sprintf("%s → %s", from, to), Data: EventData(map[string]any{"from": from, "to": to})})
 }
 
 func (s *Service) addMessage(ctx context.Context, m *Message) error {
@@ -365,7 +374,7 @@ func (s *Service) addMessage(ctx context.Context, m *Message) error {
 		return err
 	}
 	publish(ctx, core.LiveMessageCreated, m.TaskID, m.ID)
-	return nil
+	return s.messageEvent(ctx, *m)
 }
 
 // openQuestion is the task's latest open question and the persona that

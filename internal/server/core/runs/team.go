@@ -81,6 +81,10 @@ func (s *Service) queue(ctx context.Context, taskID int64, env, persona string) 
 	if err := s.Store.CreateRun(ctx, &r); err != nil {
 		return r, err
 	}
+	if err := s.Tasks.Record(ctx, tasks.Event{TaskID: taskID, RunID: r.ID, Kind: tasks.EventRunQueued, Actor: "uniflow", ActorKind: tasks.AuthorSystem,
+		Target: r.Persona, Summary: r.Persona + " queued", Data: tasks.EventData(map[string]any{"agent": r.Agent, "model": r.Model, "effort": r.Effort})}); err != nil {
+		return r, err
+	}
 	out := core.OutboxFrom(ctx)
 	out.Publish(core.LiveEvent{Kind: core.LiveRunUpdated, TaskID: taskID, ID: r.ID})
 	out.After(s.Kick)

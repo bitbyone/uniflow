@@ -11,6 +11,7 @@ export const queryClient = new QueryClient({
 export const keys = {
   tasks: ['tasks'] as const,
   task: (id: number) => ['tasks', id] as const,
+  taskEvents: (id: number) => ['tasks', id, 'events'] as const,
   logs: (run: number) => ['runs', run, 'logs'] as const,
   workers: ['workers'] as const,
   tokens: ['tokens'] as const,
@@ -27,6 +28,7 @@ export const keys = {
 export const q = {
   tasks: () => queryOptions({ queryKey: keys.tasks, queryFn: async () => (await api.tasks()) ?? [] }),
   task: (id: number) => queryOptions({ queryKey: keys.task(id), queryFn: () => api.task(id) }),
+  taskEvents: (id: number) => queryOptions({ queryKey: keys.taskEvents(id), queryFn: async () => (await api.taskEvents(id)) ?? [] }),
   logs: (run: number) => queryOptions({ queryKey: keys.logs(run), queryFn: async () => (await api.logs(run)) ?? [] }),
   workers: () => queryOptions({ queryKey: keys.workers, queryFn: async () => (await api.workers()) ?? [] }),
   tokens: () => queryOptions({ queryKey: keys.tokens, queryFn: async () => (await api.tokens()) ?? [] }),

@@ -174,6 +174,10 @@ func (s *Service) end(ctx context.Context, r Run, state State, summary, why stri
 	if err := s.update(ctx, r); err != nil {
 		return err
 	}
+	if err := s.Tasks.Record(ctx, tasks.Event{TaskID: r.TaskID, RunID: r.ID, Kind: tasks.EventRunEnded, Actor: r.Persona, ActorKind: tasks.AuthorAgent,
+		Summary: fmt.Sprintf("%s %s", r.Persona, state), Data: tasks.EventData(map[string]any{"state": state, "error": r.Error, "summary": summary, "usage": r.Usage})}); err != nil {
+		return err
+	}
 	if onWorker {
 		stop := protocol.StopRun{RunID: r.ID, Reason: why}
 		s.after(ctx, "stop", r, func(ctx context.Context) error { return s.Gateway.StopRun(ctx, r.WorkerID, stop) })

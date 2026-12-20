@@ -19,8 +19,22 @@ type promptData struct {
 	JobToken string
 }
 
+// renderPrompt is the persona's template filled in, and what a run needs
+// that the template leaves out: the task, the conversation, and how to
+// work through uniflow's tools. A template may then say only who the
+// persona is.
 func renderPrompt(d promptData) (string, error) {
-	t, err := template.New(d.Persona.Name).Option("missingkey=error").Parse(d.Persona.PromptTemplate)
+	tpl := strings.TrimRight(d.Persona.PromptTemplate, "\n")
+	if !strings.Contains(tpl, ".Task") {
+		tpl += "\n\nYou work on task #{{.Task.ID}} of project {{.Project.Name}} in the uniflow software factory.\n\n# The task\n{{.Task.Title}}"
+	}
+	if !strings.Contains(tpl, ".Thread") {
+		tpl += "\n\n# The conversation so far\n{{.Thread}}"
+	}
+	if !strings.Contains(tpl, ".JobToken") {
+		tpl += "\n\n" + config.HowYouWork
+	}
+	t, err := template.New(d.Persona.Name).Option("missingkey=error").Parse(tpl)
 	if err != nil {
 		return "", fmt.Errorf("persona %s template: %w", d.Persona.Name, err)
 	}
