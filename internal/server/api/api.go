@@ -157,6 +157,16 @@ func (a *API) configRoutes(mux *http.ServeMux) {
 	})
 
 	mux.HandleFunc("GET /api/projects", handle(func(r *http.Request) (any, error) { return a.Projects.List(r.Context()) }))
+	mux.HandleFunc("GET /api/projects/{id}/overview", handle(func(r *http.Request) (any, error) {
+		id, err := pathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		if _, err := a.Projects.Get(r.Context(), id); err != nil {
+			return nil, err
+		}
+		return a.Runs.ProjectOverview(r.Context(), id)
+	}))
 	mux.HandleFunc("POST /api/projects", handle(func(r *http.Request) (any, error) {
 		var p projects.Project
 		if err := decode(r, &p); err != nil {

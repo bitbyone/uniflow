@@ -14,6 +14,9 @@ function invalidate(e: LiveEvent) {
     case 'run.updated':
       void exact(keys.tasks)
       if (e.task_id) void exact(keys.task(e.task_id))
+      // Each project's tasks and overview: an event names a task, not its
+      // project.
+      void queryClient.invalidateQueries({ queryKey: keys.projects, predicate: (q) => q.queryKey.length === 3 })
       break
     case 'run.log':
       if (e.id) void exact(keys.logs(e.id))

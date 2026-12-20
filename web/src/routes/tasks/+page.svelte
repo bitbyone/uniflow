@@ -70,7 +70,7 @@
           <tr>
             <td class="id quiet">{t.id}</td>
             <td class="title"><a href="/tasks/{t.id}">{t.title}</a> <span class="quiet">· {t.created_by}</span></td>
-            <td class="project">{projectName(t.project_id)}</td>
+            <td class="project"><a href="/projects/{t.project_id}">{projectName(t.project_id)}</a></td>
             <td class="state"><wa-badge variant={stateVariant[t.state]} appearance="outlined" pill>{stateLabel(t.state)}</wa-badge></td>
             <td class="status quiet">{t.status_text}</td>
             <td class="updated quiet"><wa-relative-time date={t.updated_at} sync></wa-relative-time></td>

@@ -53,7 +53,7 @@
   </div>
   <div class="meta">
     <wa-badge variant={stateVariant[task.state]} appearance="outlined" pill>{stateLabel(task.state)}</wa-badge>
-    <span>{detail.data.project.name}</span>
+    <a href="/projects/{detail.data.project.id}">{detail.data.project.name}</a>
     {#if task.lead}<span class="quiet">led by {task.lead}</span>{/if}
     <span class="quiet">by {task.created_by} · <wa-relative-time date={task.created_at} sync></wa-relative-time></span>
     {#if task.slack_thread_ts}<span class="quiet">· Slack {task.slack_channel}/{task.slack_thread_ts}</span>{/if}

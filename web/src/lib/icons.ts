@@ -30,6 +30,11 @@ import cubes from '@fortawesome/fontawesome-free/svgs/solid/cubes.svg?raw'
 import arrowUpRightFromSquare from '@fortawesome/fontawesome-free/svgs/solid/arrow-up-right-from-square.svg?raw'
 import circleQuestion from '@fortawesome/fontawesome-free/svgs/solid/circle-question.svg?raw'
 import key from '@fortawesome/fontawesome-free/svgs/solid/key.svg?raw'
+import gauge from '@fortawesome/fontawesome-free/svgs/solid/gauge.svg?raw'
+import users from '@fortawesome/fontawesome-free/svgs/solid/users.svg?raw'
+import codeBranch from '@fortawesome/fontawesome-free/svgs/solid/code-branch.svg?raw'
+import crown from '@fortawesome/fontawesome-free/svgs/solid/crown.svg?raw'
+import slack from '@fortawesome/fontawesome-free/svgs/brands/slack.svg?raw'
 
 const icons: Record<string, string> = {
   'list-check': listCheck,
@@ -60,6 +65,11 @@ const icons: Record<string, string> = {
   'arrow-up-right-from-square': arrowUpRightFromSquare,
   'circle-question': circleQuestion,
   'key': key,
+  'gauge': gauge,
+  'users': users,
+  'code-branch': codeBranch,
+  'crown': crown,
+  'slack': slack,
 }
 
 export function registerIcons() {

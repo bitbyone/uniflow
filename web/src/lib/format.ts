@@ -27,3 +27,10 @@ const shortcodes: Record<string, string> = {
 export function emoji(code: string): string {
   return shortcodes[code] ?? (code.startsWith(':') ? '🤖' : code)
 }
+
+// money says a cost shortly: $0.28, $12.40; nothing known, a dash.
+export function money(amount: number, currency = ''): string {
+  if (!amount) return '—'
+  const sign = currency === 'USD' || currency === '' ? '$' : ''
+  return `${sign}${amount.toFixed(2)}${sign ? '' : ` ${currency}`}`
+}

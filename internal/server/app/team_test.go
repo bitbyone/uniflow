@@ -198,3 +198,27 @@ func TestATaskWaitsWhileAnyPersonasQuestionIsOpen(t *testing.T) {
 	f.must(err)
 	f.expectState(task.ID, tasks.StateRunning)
 }
+
+func TestAProjectsOverviewSumsUpItsTasksAndWhatTheirRunsUsed(t *testing.T) {
+	f := teamFixture(t)
+	f.open("Build the login page")
+	lead := f.gw.lastStart(t)
+	f.started(lead.RunID)
+	f.must(f.d.Runs.RunUsage(f.ctx, "w1", protocol.RunUsage{RunID: lead.RunID, Usage: protocol.Usage{InputTokens: 10, OutputTokens: 5, Cost: 0.5, Currency: "USD"}}))
+	f.call(lead.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "reviewer", Brief: "Review it"})
+	f.dispatch()
+	rev := f.gw.lastStart(t)
+	f.must(f.d.Runs.RunStarted(f.ctx, "w1", protocol.RunStarted{RunID: rev.RunID}))
+	f.must(f.d.Runs.RunUsage(f.ctx, "w1", protocol.RunUsage{RunID: rev.RunID, Usage: protocol.Usage{InputTokens: 1, Cost: 0.25, Currency: "USD"}}))
+	f.open("Fix the footer")
+
+	o, err := f.d.Runs.ProjectOverview(f.ctx, f.project.ID)
+	f.must(err)
+
+	if o.Total.Tasks != 2 || o.Tasks[tasks.StateRunning] != 1 || o.Runs != 3 || o.ActiveRuns != 3 || o.Total.Cost != 0.75 || o.Week.InputTokens != 11 {
+		t.Fatalf("overview %+v", o)
+	}
+	if len(o.ByPersona) != 2 || o.ByPersona[0].Persona != "engineer" || o.ByPersona[0].Runs != 2 || o.ByPersona[1].Cost != 0.25 {
+		t.Fatalf("by persona %+v", o.ByPersona)
+	}
+}
