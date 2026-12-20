@@ -7,6 +7,10 @@ settings:
 importers:
 
   .:
+    dependencies:
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
     devDependencies:
       '@awesome.me/webawesome':
         specifier: 3.16.0
@@ -16,13 +20,13 @@ importers:
         version: 7.3.1
       '@sveltejs/adapter-static':
         specifier: 4.0.1
-        version: 4.0.1(@sveltejs/kit@3.5.3(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.1)(vite@8.4.4))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.4))
+        version: 4.0.1(@sveltejs/kit@3.5.3(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.1)(vite@8.4.4(yaml@2.9.1)))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.4(yaml@2.9.1)))
       '@sveltejs/kit':
         specifier: 3.5.3
-        version: 3.5.3(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.1)(vite@8.4.4))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.4)
+        version: 3.5.3(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.1)(vite@8.4.4(yaml@2.9.1)))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.4(yaml@2.9.1))
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.3.3
-        version: 7.3.3(svelte@5.61.1)(vite@8.4.4)
+        version: 7.3.3(svelte@5.61.1)(vite@8.4.4(yaml@2.9.1))
       '@tanstack/svelte-query':
         specifier: 6.4.11
         version: 6.4.11(svelte@5.61.1)
@@ -40,7 +44,7 @@ importers:
         version: 6.0.3
       vite:
         specifier: 8.4.4
-        version: 8.4.4
+        version: 8.4.4(yaml@2.9.1)
 
 packages:
 
@@ -791,6 +795,11 @@ packages:
     resolution: {integrity: sha512-d2JWLCivmZYTSIoge9MsgFCZrt571BikcWGYkjC1khllbTeDlGqZ2D8vD8E/lJa8WGWbb7Plm8/XJYV7IJHZZw==}
     engines: {node: '>= 8'}
 
+  yaml@2.9.1:
+    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
+    engines: {node: '>= 14.6'}
+    hasBin: true
+
   zimmerframe@1.1.5:
     resolution: {integrity: sha512-msJxIvYDYcoNL+PJsu+7qmpDWsYmAxTY+2TNYXXF0hzBzBk0BMecOqDOG/EckUoKCuKwObfbugIl8QpqHDXeFA==}
 
@@ -1057,16 +1066,16 @@ snapshots:
     dependencies:
       acorn: 8.19.2
 
-  '@sveltejs/adapter-static@4.0.1(@sveltejs/kit@3.5.3(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.1)(vite@8.4.4))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.4))':
+  '@sveltejs/adapter-static@4.0.1(@sveltejs/kit@3.5.3(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.1)(vite@8.4.4(yaml@2.9.1)))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.4(yaml@2.9.1)))':
     dependencies:
-      '@sveltejs/kit': 3.5.3(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.1)(vite@8.4.4))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.4)
+      '@sveltejs/kit': 3.5.3(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.1)(vite@8.4.4(yaml@2.9.1)))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.4(yaml@2.9.1))
 
-  '@sveltejs/kit@3.5.3(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.1)(vite@8.4.4))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.4)':
+  '@sveltejs/kit@3.5.3(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.1)(vite@8.4.4(yaml@2.9.1)))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.4(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@rolldown/pluginutils': 1.1.2
       '@standard-schema/spec': 1.1.0
-      '@sveltejs/vite-plugin-svelte': 7.3.3(svelte@5.61.1)(vite@8.4.4)
+      '@sveltejs/vite-plugin-svelte': 7.3.3(svelte@5.61.1)(vite@8.4.4(yaml@2.9.1))
       cookie: 2.0.2
       devalue: 6.0.4
       esm-env: 1.2.2
@@ -1074,18 +1083,18 @@ snapshots:
       mrmime: 2.0.1
       sirv: 3.0.2
       svelte: 5.61.1
-      vite: 8.4.4
+      vite: 8.4.4(yaml@2.9.1)
     optionalDependencies:
       typescript: 6.0.3
 
   '@sveltejs/load-config@0.2.4': {}
 
-  '@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.1)(vite@8.4.4)':
+  '@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.1)(vite@8.4.4(yaml@2.9.1))':
     dependencies:
       obug: 3.0.0
       svelte: 5.61.1
-      vite: 8.4.4
-      vitefu: 1.1.4(vite@8.4.4)
+      vite: 8.4.4(yaml@2.9.1)
+      vitefu: 1.1.4(vite@8.4.4(yaml@2.9.1))
 
   '@swc/helpers@0.5.24': {}
 
@@ -1428,7 +1437,7 @@ snapshots:
 
   typescript@6.0.3: {}
 
-  vite@8.4.4:
+  vite@8.4.4(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -1438,11 +1447,14 @@ snapshots:
     optionalDependencies:
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
+      yaml: 2.9.1
 
-  vitefu@1.1.4(vite@8.4.4):
+  vitefu@1.1.4(vite@8.4.4(yaml@2.9.1)):
     optionalDependencies:
-      vite: 8.4.4
+      vite: 8.4.4(yaml@2.9.1)
 
   web-streams-polyfill@3.3.3: {}
+
+  yaml@2.9.1: {}
 
   zimmerframe@1.1.5: {}

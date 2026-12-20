@@ -8,8 +8,10 @@ export interface Task {
   title: string
   state: TaskState
   status_text: string
-  // The persona that leads it.
+  // The persona that leads it, and the flow it runs: 'free' when its
+  // lead decides.
   lead: string
+  flow: string
   created_by: string
   slack_channel: string
   slack_thread_ts: string
@@ -106,6 +108,26 @@ export interface Project {
   // The lead, and the other personas that may take part in its tasks.
   persona: string
   team: string[] | null
+  // How its tasks may go, step by step; a task runs default_flow unless
+  // it names another, and none leaves it to the lead.
+  flows: ProjectFlow[] | null
+  default_flow: string
+}
+
+export interface ProjectFlow {
+  name: string
+  source: string
+}
+
+// Where a task's flow is: the step at work, how often each ran, what each
+// handed on.
+export interface FlowRun {
+  name: string
+  source: string
+  step: string
+  ended?: string
+  visits: Record<string, number>
+  outputs: Record<string, { summary: string; outcome: string; round: number; by: string }>
 }
 
 // One step of a task as it went: who did what, to whom, when.
@@ -114,7 +136,7 @@ export interface TaskEvent {
   task_id: number
   run_id?: number
   at: string
-  kind: 'task.state' | 'message' | 'run.queued' | 'run.assigned' | 'run.started' | 'run.ended' | 'tool' | 'turn'
+  kind: 'task.state' | 'message' | 'run.queued' | 'run.assigned' | 'run.started' | 'run.ended' | 'tool' | 'turn' | 'flow.step' | 'flow.ended'
   actor: string
   actor_kind: 'agent' | 'human' | 'system'
   // Whom it was for: a persona, or '' for the thread.
@@ -291,6 +313,7 @@ export interface TaskDetail {
   messages: Message[] | null
   questions: Question[] | null
   runs: Run[] | null
+  flow: FlowRun | null
 }
 
 export interface LiveEvent {

@@ -279,6 +279,13 @@
   .scroller {
     overflow: auto;
     max-height: 70vh;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* At its own size, to be scrolled: the app fits other pictures to
+     their box. */
+  .scroller svg {
+    max-width: none;
+    max-height: none;
   }
   svg text {
     font-size: 12px;

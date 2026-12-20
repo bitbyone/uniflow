@@ -38,6 +38,8 @@ const (
 	EventRunEnded    EventKind = "run.ended"    // data: state, error, summary, usage
 	EventTool        EventKind = "tool"         // data: tool, args, result, error, ms
 	EventTurn        EventKind = "turn"         // data: turn, input_tokens, output_tokens, cost: the turn's own
+	EventFlowStep    EventKind = "flow.step"    // data: flow, step, kind, round, persona
+	EventFlowEnded   EventKind = "flow.ended"   // data: flow, how (done, fail), step
 )
 
 // maxEventText is how much of a text an event keeps.

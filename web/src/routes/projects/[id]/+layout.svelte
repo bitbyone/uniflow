@@ -17,6 +17,7 @@
     [base, 'Overview', 'gauge'],
     [`${base}/tasks`, 'Tasks', 'list-check'],
     [`${base}/team`, 'Team', 'users'],
+    [`${base}/flows`, 'Flows', 'code-branch'],
     [`${base}/settings`, 'Settings', 'gear'],
   ])
   const current = (href: string) => (href === base ? page.url.pathname === base : page.url.pathname.startsWith(href))
@@ -90,6 +91,15 @@
   }
   .tabs a:hover {
     color: var(--wa-color-text-normal);
+  }
+  /* A phone: the words alone, so that every tab fits. */
+  @media (max-width: 700px) {
+    .tabs a {
+      padding-inline: var(--wa-space-xs);
+    }
+    .tabs wa-icon {
+      display: none;
+    }
   }
   .tabs a.active {
     color: var(--wa-color-text-normal);

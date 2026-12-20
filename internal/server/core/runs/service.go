@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
@@ -102,6 +103,12 @@ func (s *Service) TaskOpened(ctx context.Context, t tasks.Task) error {
 	if err != nil {
 		return fmt.Errorf("project of task %d: %w", t.ID, err)
 	}
+	if t.Flow, err = s.pickFlow(ctx, t, p); err != nil {
+		return err
+	}
+	if t.Flow != Free {
+		return s.startFlow(ctx, t, p)
+	}
 	if t.Lead == "" {
 		t.Lead = p.Persona
 		if err := s.Tasks.SetLead(ctx, t.ID, t.Lead); err != nil {
@@ -114,7 +121,7 @@ func (s *Service) TaskOpened(ctx context.Context, t tasks.Task) error {
 	if _, err := s.Config.Persona(ctx, t.Lead); err != nil {
 		return fmt.Errorf("persona %s of project %s: %w", t.Lead, p.Name, err)
 	}
-	_, err = s.queue(ctx, t.ID, p.Env, t.Lead)
+	_, err = s.queue(ctx, t.ID, p.Env, t.Lead, "", "")
 	return err
 }
 
@@ -124,6 +131,12 @@ func (s *Service) HumanMessage(ctx context.Context, t tasks.Task, m tasks.Messag
 	tm, err := s.team(ctx, t.ID)
 	if err != nil {
 		return err
+	}
+	if tm.flow != nil && tm.flow.step.Kind() == "ask" {
+		return nil // the flow waits for the person's answer, which Post took
+	}
+	if tm.flow != nil {
+		return s.reach(ctx, tm, cmp.Or(m.To, tm.lead), m.Author.DisplayName)
 	}
 	if _, ok, err := s.activeRunOf(ctx, t.ID, tm.lead); err != nil {
 		return err
@@ -137,6 +150,9 @@ func (s *Service) HumanMessage(ctx context.Context, t tasks.Task, m tasks.Messag
 }
 
 func (s *Service) QuestionAnswered(ctx context.Context, q tasks.Question) error {
+	if q.RunID == 0 && strings.HasPrefix(q.CallID, "flow") {
+		return s.flowAnswered(ctx, q)
+	}
 	r, err := s.Store.GetRun(ctx, q.RunID)
 	if err != nil || !r.State.OnWorker() || q.CallID == "" {
 		return err
@@ -147,6 +163,14 @@ func (s *Service) QuestionAnswered(ctx context.Context, q tasks.Question) error 
 }
 
 func (s *Service) TaskClosed(ctx context.Context, t tasks.Task) error {
+	if fr, ok, err := s.Tasks.FlowRun(ctx, t.ID); err != nil {
+		return err
+	} else if ok && fr.Active() {
+		fr.Step, fr.Ended = "", "closed"
+		if err := s.Tasks.SaveFlowRun(ctx, fr); err != nil {
+			return err
+		}
+	}
 	active, err := s.activeRuns(ctx, t.ID)
 	if err != nil {
 		return err

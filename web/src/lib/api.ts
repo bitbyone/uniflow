@@ -18,7 +18,7 @@ export const api = {
   tasks: (project?: number) => call<Task[] | null>('GET', `/api/tasks${project ? `?project=${project}` : ''}`),
   task: (id: number) => call<TaskDetail>('GET', `/api/tasks/${id}`),
   taskEvents: (id: number) => call<TaskEvent[] | null>('GET', `/api/tasks/${id}/events`),
-  openTask: (project_id: number, text: string, lead = '') => call<Task>('POST', '/api/tasks', { project_id, text, lead }),
+  openTask: (project_id: number, text: string, lead = '', flow = '') => call<Task>('POST', '/api/tasks', { project_id, text, lead, flow }),
   post: (id: number, text: string) => call<unknown>('POST', `/api/tasks/${id}/messages`, { text }),
   close: (id: number) => call<void>('POST', `/api/tasks/${id}/close`, {}),
   answer: (questionID: number, answer: string) => call<void>('POST', `/api/questions/${questionID}/answer`, { answer }),
@@ -46,6 +46,8 @@ export const api = {
 
   projects: () => call<Project[] | null>('GET', '/api/projects'),
   projectOverview: (id: number) => call<Overview>('GET', `/api/projects/${id}/overview`),
+  checkFlow: (id: number, source: string) => call<{ flow: unknown; errors: string[] }>('POST', `/api/projects/${id}/flows/check`, { source }),
+  flowExample: () => call<{ source: string }>('GET', '/api/flows/example'),
   saveProject: (p: Project) =>
     p.id ? call<Project>('PUT', `/api/projects/${p.id}`, p) : call<Project>('POST', '/api/projects', p),
 

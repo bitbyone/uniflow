@@ -32,7 +32,7 @@
 
   function startNew() {
     create.reset()
-    creating = { id: 0, name: '', slack_channel: '', repos: [], env: envs[0] ?? '', persona: personas.data?.[0]?.name ?? '', team: [] }
+    creating = { id: 0, name: '', slack_channel: '', repos: [], env: envs[0] ?? '', persona: personas.data?.[0]?.name ?? '', team: [], flows: [], default_flow: '' }
   }
 
   function submit(e: SubmitEvent) {

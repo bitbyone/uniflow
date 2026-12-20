@@ -58,7 +58,11 @@
   <div class="meta">
     <wa-badge variant={stateVariant[task.state]} appearance="outlined" pill>{stateLabel(task.state)}</wa-badge>
     <a href="/projects/{detail.data.project.id}">{detail.data.project.name}</a>
-    {#if task.lead}<span class="quiet">led by {task.lead}</span>{/if}
+    {#if detail.data.flow}
+      {@const fr = detail.data.flow}
+      <span class="quiet">flow <a href="/projects/{detail.data.project.id}/flows/{encodeURIComponent(fr.name)}">{fr.name}</a>
+        {#if fr.step}· step <b>{fr.step}</b>{#if (fr.visits[fr.step] ?? 0) > 1}, round {fr.visits[fr.step]}{/if}{:else if fr.ended}· {fr.ended}{/if}</span>
+    {:else if task.lead}<span class="quiet">led by {task.lead}</span>{/if}
     <span class="quiet">by {task.created_by} · <wa-relative-time date={task.created_at} sync></wa-relative-time></span>
     {#if task.slack_thread_ts}<span class="quiet">· Slack {task.slack_channel}/{task.slack_thread_ts}</span>{/if}
     {#if task.status_text && active}<span><wa-icon name="hourglass-half"></wa-icon> {task.status_text}</span>{/if}
@@ -88,7 +92,7 @@
           </header>
           <div class="text">{m.text}</div>
           {#if m.attachment_id}<img src={api.attachmentURL(m.attachment_id)} alt={m.text} />{/if}
-          {#if question && m.author.kind === 'agent'}
+          {#if question && m.author.kind !== 'human'}
             {#if question.answered_at}
               <div class="quiet"><wa-icon name="circle-check"></wa-icon> answered by {question.answered_by}</div>
             {:else}

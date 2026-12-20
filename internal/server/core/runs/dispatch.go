@@ -124,6 +124,13 @@ func (s *Service) spec(ctx context.Context, r Run) (protocol.RunSpec, int64, err
 		return none, 0, err
 	}
 	prompt += more
+	if tm.flow != nil && r.Persona == tm.lead {
+		brief, err := stepBrief(tm)
+		if err != nil {
+			return none, 0, fmt.Errorf("%w: %w", err, core.ErrInvalid)
+		}
+		prompt += brief
+	}
 	branchExists, err := s.branchStarted(ctx, t.ID, r)
 	if err != nil {
 		return none, 0, err

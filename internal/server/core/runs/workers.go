@@ -7,6 +7,7 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
 
@@ -155,6 +156,13 @@ func (s *Service) lose(ctx context.Context, r Run, why string) error {
 		}
 		for _, o := range active {
 			if err := s.end(ctx, o, StateStopped, "", "the lead's session ended"); err != nil {
+				return err
+			}
+		}
+		if tm.flow != nil {
+			fr := tm.flow.run
+			fr.Step, fr.Ended = "", projects.FlowFail
+			if err := s.Tasks.SaveFlowRun(ctx, fr); err != nil {
 				return err
 			}
 		}

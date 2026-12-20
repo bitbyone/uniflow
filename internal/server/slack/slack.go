@@ -145,7 +145,7 @@ func (a *Adapter) postMessage(ctx context.Context, id int64) error {
 		if err != nil {
 			return err
 		}
-		if q.Open() && m.Author.Kind == tasks.AuthorAgent {
+		if q.Open() && m.Author.Kind != tasks.AuthorHuman {
 			opts = append(opts, slack.MsgOptionBlocks(questionBlocks(q)...))
 		}
 	}
@@ -213,7 +213,7 @@ func (a *Adapter) syncQuestion(ctx context.Context, taskID, questionID int64) er
 		return err
 	}
 	for _, m := range ms {
-		if m.QuestionID == nil || *m.QuestionID != q.ID || m.Author.Kind != tasks.AuthorAgent || m.SlackTS == "" {
+		if m.QuestionID == nil || *m.QuestionID != q.ID || m.Author.Kind == tasks.AuthorHuman || m.SlackTS == "" {
 			continue
 		}
 		t, err := a.tasks.Get(ctx, taskID)

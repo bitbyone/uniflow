@@ -23,8 +23,13 @@ type Project struct {
 	// Persona leads its tasks unless one names another of its team.
 	Persona string `json:"persona" yaml:"persona"`
 	// Team are the other personas that may take part in its tasks.
-	Team      []string  `json:"team" yaml:"team,omitempty"`
-	CreatedAt time.Time `json:"created_at" yaml:"created_at"`
+	Team []string `json:"team" yaml:"team,omitempty"`
+	// Flows are how its tasks may go, step by step; a task runs
+	// DefaultFlow unless it names another, and none, "", leaves it to the
+	// lead.
+	Flows       []Flow    `json:"flows" yaml:"flows,omitempty"`
+	DefaultFlow string    `json:"default_flow" yaml:"default_flow,omitempty"`
+	CreatedAt   time.Time `json:"created_at" yaml:"created_at"`
 }
 
 // Members are the lead and the team.
@@ -129,6 +134,21 @@ func normalize(p *Project) error {
 		}
 	}
 	p.Team = team
+	names := map[string]bool{}
+	for i := range p.Flows {
+		f, errs := ParseFlow(p.Flows[i].Source, *p)
+		if len(errs) > 0 {
+			return fmt.Errorf("project %s, flow %d: %s: %w", p.Name, i+1, strings.Join(errs, "; "), core.ErrInvalid)
+		}
+		if names[f.Name] {
+			return fmt.Errorf("project %s has two flows named %s: %w", p.Name, f.Name, core.ErrInvalid)
+		}
+		names[f.Name] = true
+		p.Flows[i].Name = f.Name
+	}
+	if p.DefaultFlow != "" && !names[p.DefaultFlow] {
+		return fmt.Errorf("project %s has no flow %s to run by default: %w", p.Name, p.DefaultFlow, core.ErrInvalid)
+	}
 	for i := range p.Repos {
 		r := &p.Repos[i]
 		r.URL = strings.TrimSpace(r.URL)

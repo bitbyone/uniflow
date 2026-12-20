@@ -15,7 +15,7 @@ const (
 // transitions is a task's state machine; every state change is checked
 // against it.
 var transitions = map[State][]State{
-	StateQueued:       {StateRunning, StateDone, StateFailed},
+	StateQueued:       {StateRunning, StateWaitingHuman, StateDone, StateFailed},
 	StateRunning:      {StateWaitingHuman, StateDone, StateFailed, StateQueued},
 	StateWaitingHuman: {StateRunning, StateDone, StateFailed, StateQueued},
 	StateDone:         {StateQueued},
