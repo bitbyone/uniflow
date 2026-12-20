@@ -7,6 +7,7 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
 
 // What workers report, as the hub adapter passes it on.
@@ -120,11 +121,28 @@ func (s *Service) RunFinished(ctx context.Context, workerID string, f protocol.R
 	})
 }
 
-// lose fails a run that ended unexpectedly, and its task with it.
+// lose fails a run that ended unexpectedly. The lead's fails its task and
+// stops the others; another persona's tells the lead.
 func (s *Service) lose(ctx context.Context, r Run, why string) error {
 	return s.commit(ctx, func(ctx context.Context) error {
+		tm, err := s.team(ctx, r.TaskID)
+		if err != nil {
+			return err
+		}
 		if err := s.end(ctx, r, StateFailed, "", why); err != nil {
 			return err
+		}
+		if r.Persona != tm.lead {
+			return s.handBack(ctx, tm, r, tasks.System(), tasks.KindResult, fmt.Sprintf("%s's session ended before it finished: %s.", r.Persona, why))
+		}
+		active, err := s.activeRuns(ctx, r.TaskID)
+		if err != nil {
+			return err
+		}
+		for _, o := range active {
+			if err := s.end(ctx, o, StateStopped, "", "the lead's session ended"); err != nil {
+				return err
+			}
 		}
 		return s.Tasks.Fail(ctx, r.TaskID, why+".")
 	})

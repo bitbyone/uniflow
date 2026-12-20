@@ -26,7 +26,7 @@ uniflow start                      # control plane and web UI → http://localho
 On each machine that is to run agents:
 
 1. Install [unibox](https://github.com/bitbyone/unibox) and set up an env
-   whose kits include uniflow's, `docker.io/bitbyone/uniflow-kit:0.2.0`
+   whose kits include uniflow's, `docker.io/bitbyone/uniflow-kit:0.3.0`
    ([kit/](kit): the agents' ACP adapters and the way to the worker), such
    as
    [agent-sandboxes' `personal`](https://github.com/jantobola/agent-sandboxes):

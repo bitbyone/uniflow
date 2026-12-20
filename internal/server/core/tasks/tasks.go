@@ -14,11 +14,14 @@ import (
 var errConflict = core.ErrConflict
 
 type Task struct {
-	ID            int64     `json:"id"`
-	ProjectID     int64     `json:"project_id"`
-	Title         string    `json:"title"`
-	State         State     `json:"state"`
-	StatusText    string    `json:"status_text"`
+	ID         int64  `json:"id"`
+	ProjectID  int64  `json:"project_id"`
+	Title      string `json:"title"`
+	State      State  `json:"state"`
+	StatusText string `json:"status_text"`
+	// Lead is the persona that leads the task; the others of the
+	// project's team take part as it brings them in.
+	Lead          string    `json:"lead"`
 	CreatedBy     string    `json:"created_by"`
 	SlackChannel  string    `json:"slack_channel"`
 	SlackThreadTS string    `json:"slack_thread_ts"`
@@ -45,21 +48,40 @@ type Author struct {
 
 var system = Author{Kind: AuthorSystem, Name: "uniflow", DisplayName: "uniflow", Icon: ":factory:"}
 
+// System is uniflow itself, saying what happened.
+func System() Author { return system }
+
 // Human is a person, by the name Slack or the web UI knows them by.
 func Human(name string) Author {
 	return Author{Kind: AuthorHuman, Name: name, DisplayName: name}
 }
 
 type Message struct {
-	ID           int64     `json:"id"`
-	TaskID       int64     `json:"task_id"`
-	Author       Author    `json:"author"`
-	Text         string    `json:"text"`
-	AttachmentID *int64    `json:"attachment_id"`
-	QuestionID   *int64    `json:"question_id"`
-	SlackTS      string    `json:"slack_ts"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID           int64  `json:"id"`
+	TaskID       int64  `json:"task_id"`
+	Author       Author `json:"author"`
+	Text         string `json:"text"`
+	AttachmentID *int64 `json:"attachment_id"`
+	QuestionID   *int64 `json:"question_id"`
+	// To is the persona the message is for, "" for the thread: the person
+	// and the lead.
+	To        string      `json:"to"`
+	Kind      MessageKind `json:"kind"`
+	SlackTS   string      `json:"slack_ts"`
+	CreatedAt time.Time   `json:"created_at"`
 }
+
+// MessageKind is what a message between personas is: a persona brought
+// in, what one did, or a note from one to another. Slack shows the first
+// two; notes only the web UI does.
+type MessageKind string
+
+const (
+	KindPlain   MessageKind = ""
+	KindHandoff MessageKind = "handoff"
+	KindResult  MessageKind = "result"
+	KindNote    MessageKind = "note"
+)
 
 // Question is an agent's ask_human, open until the person answers.
 type Question struct {
@@ -142,8 +164,12 @@ type Filter struct {
 type Hooks interface {
 	// TaskOpened: a task is new or reopened and needs an agent.
 	TaskOpened(ctx context.Context, t Task) error
-	// HumanMessage: the person wrote to a task whose agent may be at work.
+	// HumanMessage: the person wrote to a task whose agents may be at
+	// work.
 	HumanMessage(ctx context.Context, t Task, m Message) error
+	// Addressee is the persona of the task's project a message starts by
+	// naming, "" if none.
+	Addressee(ctx context.Context, t Task, text string) (string, error)
 	// QuestionAnswered: the agent waiting on q can go on.
 	QuestionAnswered(ctx context.Context, q Question) error
 	// TaskClosed: the person ended the task; its agent stops.

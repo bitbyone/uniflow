@@ -8,16 +8,23 @@
 
   const tasks = createQuery(() => q.tasks())
   const projects = createQuery(() => q.projects())
+  const personas = createQuery(() => q.personas())
 
   let project = $state('')
   let text = $state('')
+  let lead = $state('')
   const chosen = $derived(project || String(projects.data?.[0]?.id ?? ''))
+  const chosenProject = $derived(projects.data?.find((p) => String(p.id) === chosen))
+  // Who may lead it: the project's lead, its default, or one of its team.
+  const team = $derived(chosenProject?.team ?? [])
+  const displayName = (name: string) => personas.data?.find((p) => p.name === name)?.display_name ?? name
   const projectName = (id: number) => projects.data?.find((p) => p.id === id)?.name ?? `#${id}`
 
   const open = createMutation(() => ({
-    mutationFn: () => api.openTask(Number(chosen), text),
+    mutationFn: () => api.openTask(Number(chosen), text, team.includes(lead) ? lead : ''),
     onSuccess: (t) => {
       text = ''
+      lead = ''
       void goto(`/tasks/${t.id}`)
     },
   }))
@@ -37,6 +44,12 @@
     <wa-select size="s" class="project" value={chosen} onchange={(e: Event) => (project = value(e))}>
       {#each projects.data ?? [] as p}<wa-option value={String(p.id)}>{p.name}</wa-option>{/each}
     </wa-select>
+    {#if team.length}
+      <wa-select size="s" class="project" value={team.includes(lead) ? lead : '-'} onchange={(e: Event) => (lead = value(e) === '-' ? '' : value(e))}>
+        <wa-option value="-">Led by {displayName(chosenProject?.persona ?? '')}</wa-option>
+        {#each team as m (m)}<wa-option value={m}>Led by {displayName(m)}</wa-option>{/each}
+      </wa-select>
+    {/if}
     <wa-input size="s" class="grow" placeholder="What should the agent do? (normally a message in the project's Slack channel)"
       value={text} oninput={(e: Event) => (text = value(e))}></wa-input>
     <wa-button size="s" variant="brand" type="submit" loading={open.isPending} disabled={!text.trim()}>

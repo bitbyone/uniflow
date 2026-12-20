@@ -64,9 +64,12 @@ func (s *Service) Attachment(ctx context.Context, id int64) (Attachment, error) 
 // The person's side.
 
 type NewTask struct {
-	ProjectID     int64
-	Text          string
-	By            string
+	ProjectID int64
+	Text      string
+	By        string
+	// Lead is the persona chosen to lead it; else the one the message
+	// names, else the project's lead.
+	Lead          string
 	SlackChannel  string
 	SlackThreadTS string
 }
@@ -82,6 +85,13 @@ func (s *Service) Open(ctx context.Context, n NewTask) (Task, error) {
 		SlackChannel: n.SlackChannel, SlackThreadTS: n.SlackThreadTS,
 	}
 	err := s.commit(ctx, func(ctx context.Context) error {
+		if t.Lead = n.Lead; t.Lead == "" {
+			named, err := s.hooks.Addressee(ctx, t, text)
+			if err != nil {
+				return err
+			}
+			t.Lead = named
+		}
 		if err := s.store.CreateTask(ctx, &t); err != nil {
 			return err
 		}
@@ -105,13 +115,21 @@ func (s *Service) Post(ctx context.Context, taskID int64, text, by, slackTS stri
 		if err != nil {
 			return err
 		}
-		if q, ok, err := s.openQuestion(ctx, taskID); err != nil {
+		to, err := s.hooks.Addressee(ctx, t, text)
+		if err != nil {
 			return err
-		} else if ok {
+		}
+		if to == t.Lead {
+			to = ""
+		}
+		// A message to a persona answers its question only.
+		if q, asker, ok, err := s.openQuestion(ctx, taskID); err != nil {
+			return err
+		} else if ok && (to == "" || to == asker) {
 			m, err = s.answer(ctx, t, q, text, by, slackTS)
 			return err
 		}
-		m = Message{TaskID: taskID, Author: Human(by), Text: text, SlackTS: slackTS}
+		m = Message{TaskID: taskID, Author: Human(by), Text: text, To: to, SlackTS: slackTS}
 		if err := s.addMessage(ctx, &m); err != nil {
 			return err
 		}
@@ -157,7 +175,10 @@ func (s *Service) answer(ctx context.Context, t Task, q Question, answer, by, sl
 	if err := s.addMessage(ctx, &m); err != nil {
 		return m, err
 	}
-	if t.State == StateWaitingHuman {
+	// Another persona may still wait for the person.
+	if _, _, open, err := s.openQuestion(ctx, t.ID); err != nil {
+		return m, err
+	} else if t.State == StateWaitingHuman && !open {
 		if err := s.setState(ctx, &t, StateRunning); err != nil {
 			return m, err
 		}
@@ -208,6 +229,14 @@ func (s *Service) Requeued(ctx context.Context, taskID int64, why string) error 
 	})
 }
 
+// SetLead names the persona that leads the task.
+func (s *Service) SetLead(ctx context.Context, taskID int64, persona string) error {
+	return s.withTask(ctx, taskID, func(ctx context.Context, t *Task) error {
+		t.Lead = persona
+		return nil
+	})
+}
+
 func (s *Service) SetStatus(ctx context.Context, taskID int64, text string) error {
 	return s.withTask(ctx, taskID, func(ctx context.Context, t *Task) error {
 		t.StatusText = strings.TrimSpace(text)
@@ -225,6 +254,13 @@ func (s *Service) Say(ctx context.Context, taskID int64, from Author, text strin
 		}
 		m.AttachmentID = &att.ID
 	}
+	return m, s.addMessage(ctx, &m)
+}
+
+// Note posts a message from one persona to another: a handoff, a result
+// or a note between them.
+func (s *Service) Note(ctx context.Context, taskID int64, from Author, to string, kind MessageKind, text string) (Message, error) {
+	m := Message{TaskID: taskID, Author: from, To: to, Kind: kind, Text: text}
 	return m, s.addMessage(ctx, &m)
 }
 
@@ -332,17 +368,31 @@ func (s *Service) addMessage(ctx context.Context, m *Message) error {
 	return nil
 }
 
-func (s *Service) openQuestion(ctx context.Context, taskID int64) (Question, bool, error) {
+// openQuestion is the task's latest open question and the persona that
+// asked it.
+func (s *Service) openQuestion(ctx context.Context, taskID int64) (Question, string, bool, error) {
 	qs, err := s.store.ListQuestions(ctx, taskID)
 	if err != nil {
-		return Question{}, false, err
+		return Question{}, "", false, err
 	}
 	for _, q := range slices.Backward(qs) {
-		if q.Open() {
-			return q, true, nil
+		if !q.Open() {
+			continue
 		}
+		ms, err := s.store.ListMessages(ctx, taskID, 0)
+		if err != nil {
+			return Question{}, "", false, err
+		}
+		i := slices.IndexFunc(ms, func(m Message) bool {
+			return m.QuestionID != nil && *m.QuestionID == q.ID && m.Author.Kind == AuthorAgent
+		})
+		asker := ""
+		if i >= 0 {
+			asker = ms[i].Author.Name
+		}
+		return q, asker, true, nil
 	}
-	return Question{}, false, nil
+	return Question{}, "", false, nil
 }
 
 // title is the first line of the person's message, shortened.

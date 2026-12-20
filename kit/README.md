@@ -15,7 +15,7 @@ A worker runs tasks in any unibox env whose kits include it:
 
 ```yaml
 kits:
-  - docker.io/bitbyone/uniflow-kit:0.2.0
+  - docker.io/bitbyone/uniflow-kit:0.3.0
 ```
 
 A copy of this directory works too: the worker knows the kit by its

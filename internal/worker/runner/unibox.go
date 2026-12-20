@@ -94,6 +94,13 @@ func (u *Unibox) settle(ctx context.Context, spec protocol.RunSpec) protocol.Run
 		b.Create, b.From = !on, ""
 		if b.Create {
 			b.From = base
+			// A branch made from another, a lead's, starts from the base
+			// while the forge lacks that one.
+			if b.Base != "" && base != b.Base {
+				if there, err := onForge(ctx, r.URL, base); err == nil && !there {
+					b.From = b.Base
+				}
+			}
 		}
 		spec.Repos[i].Branch = b
 	}

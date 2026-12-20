@@ -132,11 +132,14 @@ func (a *Adapter) postMessage(ctx context.Context, id int64) error {
 	if m.QuestionID != nil && m.Author.Kind == tasks.AuthorHuman {
 		return nil // the answer shows on the question itself
 	}
+	if m.Kind == tasks.KindNote {
+		return nil // between agents: the web UI shows it
+	}
 	t, ok, err := a.thread(ctx, m.TaskID)
 	if err != nil || !ok {
 		return err
 	}
-	opts := append(author(m.Author), slack.MsgOptionTS(t.SlackThreadTS), slack.MsgOptionText(m.Text, false))
+	opts := append(author(m.Author), slack.MsgOptionTS(t.SlackThreadTS), slack.MsgOptionText(threadText(m), false))
 	if m.QuestionID != nil {
 		q, err := a.question(ctx, m.TaskID, *m.QuestionID)
 		if err != nil {
@@ -278,6 +281,26 @@ func (a *Adapter) name(ctx context.Context, user string) string {
 	a.names[user] = n
 	a.mu.Unlock()
 	return n
+}
+
+// threadText is a message as the thread shows it: a handoff and a result
+// say whom they are for.
+func threadText(m tasks.Message) string {
+	switch m.Kind {
+	case tasks.KindHandoff:
+		return fmt.Sprintf(":arrow_right: *%s*, over to you:\n%s", named(m.To), m.Text)
+	case tasks.KindResult:
+		return fmt.Sprintf(":leftwards_arrow_with_hook: *for %s*:\n%s", named(m.To), m.Text)
+	}
+	return m.Text
+}
+
+// named is a persona's name as a person would write it.
+func named(persona string) string {
+	if persona == "" {
+		return persona
+	}
+	return strings.ToUpper(persona[:1]) + persona[1:]
 }
 
 func author(au tasks.Author) []slack.MsgOption {

@@ -1,0 +1,200 @@
+package app_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/bitbyone/uniflow/internal/protocol"
+	"github.com/bitbyone/uniflow/internal/server/core/config"
+	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+)
+
+// teamFixture is a project led by the engineer, with an architect and a
+// reviewer on its team, and a worker with room for all.
+func teamFixture(t *testing.T) *fixture {
+	f := newFixture(t)
+	for _, name := range []string{"architect", "reviewer"} {
+		p := config.DefaultPersona()
+		p.Name, p.DisplayName, p.Description = name, strings.ToUpper(name[:1])+name[1:], "the "+name
+		_, err := f.d.Config.SavePersona(f.ctx, p)
+		f.must(err)
+	}
+	f.project.Team = []string{"architect", "reviewer"}
+	p, err := f.d.Projects.Save(f.ctx, f.project)
+	f.must(err)
+	f.project = p
+	f.worker("w1", 4)
+	return f
+}
+
+// callErr is a tool call the server refuses, and why.
+func (f *fixture) callErr(runID int64, tool string, args any) string {
+	f.t.Helper()
+	raw, _ := json.Marshal(args)
+	f.calls++
+	res, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "call-x", RunID: runID, Tool: tool, Args: raw})
+	f.must(err)
+	if res == nil || res.Error == "" {
+		f.t.Fatalf("%s was not refused: %+v", tool, res)
+	}
+	return res.Error
+}
+
+func TestALeadHandsWorkToItsTeamAndGetsWhatCameOfIt(t *testing.T) {
+	f := teamFixture(t)
+	task := f.open("Build the login page")
+	lead := f.gw.lastStart(t)
+	branch := fmt.Sprintf("uniflow/task-%d", task.ID)
+	if lead.Persona != "engineer" || lead.Repos[0].Branch.Name != branch ||
+		!strings.Contains(lead.Prompt, "You lead this task") || !strings.Contains(lead.Prompt, "- reviewer (Reviewer): the reviewer") {
+		t.Fatalf("lead's run: %s %+v\n%s", lead.Persona, lead.Repos[0].Branch, lead.Prompt)
+	}
+	f.started(lead.RunID)
+
+	f.call(lead.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "reviewer", Brief: "Review the login form"})
+	f.dispatch()
+
+	rev := f.gw.lastStart(t)
+	if b := rev.Repos[0].Branch; rev.Persona != "reviewer" || b.Name != branch+"-reviewer" || b.From != branch || b.Base != "main" {
+		t.Fatalf("reviewer's run: %s %+v", rev.Persona, b)
+	}
+	if !strings.Contains(rev.Prompt, "engineer leads this task and brought you in") || !strings.Contains(rev.Prompt, "→ reviewer (handing work over): Review the login form") {
+		t.Fatalf("reviewer's prompt:\n%s", rev.Prompt)
+	}
+	f.must(f.d.Runs.RunStarted(f.ctx, "w1", protocol.RunStarted{RunID: rev.RunID}))
+
+	if why := f.callErr(lead.RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "done"}); !strings.Contains(why, "reviewer still at work") {
+		t.Fatalf("lead finished with the reviewer at work: %s", why)
+	}
+
+	f.call(rev.RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "Looks good"})
+
+	if d := f.gw.delivers[len(f.gw.delivers)-1]; d.RunID != lead.RunID || d.Unread != 1 || d.From != "Reviewer" {
+		t.Fatalf("delivered %+v", d)
+	}
+	f.expectState(task.ID, tasks.StateRunning)
+	if res := f.call(lead.RunID, protocol.ToolReadMessages, protocol.ReadMessagesArgs{}); !strings.Contains(res.Text, "Reviewer (agent) → engineer (what came of it): Looks good") {
+		t.Fatalf("lead read %q", res.Text)
+	}
+	f.call(lead.RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "Login page, reviewed"})
+	f.expectState(task.ID, tasks.StateDone)
+}
+
+func TestTheFirstMessageNamesTheLead(t *testing.T) {
+	f := teamFixture(t)
+
+	task := f.open("architect: sketch the API")
+
+	if s := f.gw.lastStart(t); s.Persona != "architect" || s.Repos[0].Branch.Name != fmt.Sprintf("uniflow/task-%d", task.ID) {
+		t.Fatalf("started %s on %+v", s.Persona, s.Repos[0].Branch)
+	}
+	got, _ := f.d.Tasks.Get(f.ctx, task.ID)
+	if got.Lead != "architect" {
+		t.Fatalf("lead %q", got.Lead)
+	}
+}
+
+func TestATaskLedByWhomThePersonChose(t *testing.T) {
+	f := teamFixture(t)
+
+	_, err := f.d.Tasks.Open(f.ctx, tasks.NewTask{ProjectID: f.project.ID, Text: "Review #12", By: "jan", Lead: "reviewer"})
+	f.must(err)
+	f.dispatch()
+
+	if s := f.gw.lastStart(t); s.Persona != "reviewer" {
+		t.Fatalf("started %s", s.Persona)
+	}
+}
+
+func TestAMessageNamingAPersonaGoesToItAlone(t *testing.T) {
+	f := teamFixture(t)
+	task := f.open("Build the login page")
+	lead := f.gw.lastStart(t)
+	f.started(lead.RunID)
+	f.call(lead.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "reviewer", Brief: "Review it"})
+	f.dispatch()
+	rev := f.gw.lastStart(t)
+	f.must(f.d.Runs.RunStarted(f.ctx, "w1", protocol.RunStarted{RunID: rev.RunID}))
+
+	_, err := f.d.Tasks.Post(f.ctx, task.ID, "reviewer: check the tests too", "jan", "")
+	f.must(err)
+
+	if d := f.gw.delivers[len(f.gw.delivers)-1]; d.RunID != rev.RunID {
+		t.Fatalf("delivered to run %d, want the reviewer's %d", d.RunID, rev.RunID)
+	}
+	if res := f.call(lead.RunID, protocol.ToolReadMessages, protocol.ReadMessagesArgs{}); res.Text != "No new messages." {
+		t.Fatalf("the lead read %q", res.Text)
+	}
+	if res := f.call(rev.RunID, protocol.ToolReadMessages, protocol.ReadMessagesArgs{}); !strings.Contains(res.Text, "check the tests too") {
+		t.Fatalf("the reviewer read %q", res.Text)
+	}
+}
+
+func TestOnlyTheLeadHandsWorkOut(t *testing.T) {
+	f := teamFixture(t)
+	f.open("Build the login page")
+	lead := f.gw.lastStart(t)
+	f.started(lead.RunID)
+	f.call(lead.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "reviewer", Brief: "Review it"})
+	f.dispatch()
+	rev := f.gw.lastStart(t)
+	f.must(f.d.Runs.RunStarted(f.ctx, "w1", protocol.RunStarted{RunID: rev.RunID}))
+
+	if why := f.callErr(rev.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "architect", Brief: "Design it"}); !strings.Contains(why, "only the lead") {
+		t.Fatalf("refused with %q", why)
+	}
+	if why := f.callErr(lead.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "tester", Brief: "Test it"}); !strings.Contains(why, "not on the team") {
+		t.Fatalf("refused with %q", why)
+	}
+	if why := f.callErr(rev.RunID, protocol.ToolSendMessage, protocol.SendMessageArgs{To: "architect", Text: "hi"}); !strings.Contains(why, "not at work") {
+		t.Fatalf("refused with %q", why)
+	}
+	f.call(rev.RunID, protocol.ToolSendMessage, protocol.SendMessageArgs{To: "lead", Text: "Which branch?"})
+	if d := f.gw.delivers[len(f.gw.delivers)-1]; d.RunID != lead.RunID {
+		t.Fatalf("delivered to %d", d.RunID)
+	}
+}
+
+func TestAPersonaWhoseSessionEndsTellsTheLeadNotTheTask(t *testing.T) {
+	f := teamFixture(t)
+	task := f.open("Build the login page")
+	lead := f.gw.lastStart(t)
+	f.started(lead.RunID)
+	f.call(lead.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "reviewer", Brief: "Review it"})
+	f.dispatch()
+	rev := f.gw.lastStart(t)
+	f.must(f.d.Runs.RunStarted(f.ctx, "w1", protocol.RunStarted{RunID: rev.RunID}))
+
+	f.must(f.d.Runs.RunFinished(f.ctx, "w1", protocol.RunFinished{RunID: rev.RunID, Error: "exit status 4"}))
+
+	f.expectState(task.ID, tasks.StateRunning)
+	if res := f.call(lead.RunID, protocol.ToolReadMessages, protocol.ReadMessagesArgs{}); !strings.Contains(res.Text, "reviewer's session ended before it finished") {
+		t.Fatalf("the lead read %q", res.Text)
+	}
+}
+
+func TestATaskWaitsWhileAnyPersonasQuestionIsOpen(t *testing.T) {
+	f := teamFixture(t)
+	task := f.open("Build the login page")
+	lead := f.gw.lastStart(t)
+	f.started(lead.RunID)
+	f.call(lead.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "reviewer", Brief: "Review it"})
+	f.dispatch()
+	rev := f.gw.lastStart(t)
+	f.must(f.d.Runs.RunStarted(f.ctx, "w1", protocol.RunStarted{RunID: rev.RunID}))
+	f.call(lead.RunID, protocol.ToolAskHuman, protocol.AskHumanArgs{Question: "Dark mode?"})
+	f.call(rev.RunID, protocol.ToolAskHuman, protocol.AskHumanArgs{Question: "Strict lint?"})
+
+	_, err := f.d.Tasks.Post(f.ctx, task.ID, "reviewer: yes, strict", "jan", "")
+	f.must(err)
+
+	f.expectState(task.ID, tasks.StateWaitingHuman)
+	if q := f.openQuestion(task.ID); q.Text != "Dark mode?" {
+		t.Fatalf("open question %q", q.Text)
+	}
+	_, err = f.d.Tasks.Post(f.ctx, task.ID, "No", "jan", "")
+	f.must(err)
+	f.expectState(task.ID, tasks.StateRunning)
+}

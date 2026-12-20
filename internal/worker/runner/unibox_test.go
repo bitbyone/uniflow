@@ -68,6 +68,25 @@ func TestARunMakesTheTaskBranchWhenTheForgeHasNoneAfterAll(t *testing.T) {
 	}
 }
 
+func TestAPersonasBranchStartsFromTheLeadsOnlyOnceTheForgeHasIt(t *testing.T) {
+	forge := map[string]bool{"https://github.com/x/pushed.git uniflow/task-3": true}
+	u := &Unibox{OnForge: func(_ context.Context, url, branch string) (bool, error) { return forge[url+" "+branch], nil }}
+	from := protocol.Branch{Name: "uniflow/task-3-reviewer", Create: true, From: "uniflow/task-3", Base: "main"}
+	spec := protocol.RunSpec{Repos: []protocol.Repo{
+		{URL: "https://github.com/x/pushed.git", Branch: from},
+		{URL: "https://github.com/x/nothing.git", Branch: from},
+	}}
+
+	got := u.settle(context.Background(), spec)
+
+	if b := got.Repos[0].Branch; !b.Create || b.From != "uniflow/task-3" {
+		t.Errorf("from the lead's branch: %+v", b)
+	}
+	if b := got.Repos[1].Branch; !b.Create || b.From != "main" {
+		t.Errorf("from the base: %+v", b)
+	}
+}
+
 // The fake agent: the test binary run as unibox is, answering ACP as an
 // agent would, and writing down what it was asked.
 func TestMain(m *testing.M) {

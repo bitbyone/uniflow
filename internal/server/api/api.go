@@ -84,11 +84,12 @@ func Routes(mux *http.ServeMux, d Deps) {
 			ProjectID int64  `json:"project_id"`
 			Text      string `json:"text"`
 			By        string `json:"by"`
+			Lead      string `json:"lead"`
 		}
 		if err := decode(r, &in); err != nil {
 			return nil, err
 		}
-		return a.Tasks.Open(r.Context(), tasks.NewTask{ProjectID: in.ProjectID, Text: in.Text, By: by(in.By)})
+		return a.Tasks.Open(r.Context(), tasks.NewTask{ProjectID: in.ProjectID, Text: in.Text, By: by(in.By), Lead: in.Lead})
 	}))
 	mux.HandleFunc("GET /api/tasks/{id}", handle(a.task))
 	mux.HandleFunc("POST /api/tasks/{id}/messages", handle(func(r *http.Request) (any, error) {

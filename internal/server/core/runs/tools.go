@@ -74,7 +74,13 @@ func (s *Service) tool(ctx context.Context, r Run, c protocol.ToolCall) (text st
 		if err := decode(c.Args, &a); err != nil {
 			return "", false, err
 		}
-		return "Status updated.", false, s.Tasks.SetStatus(ctx, r.TaskID, a.Text)
+		text := strings.TrimSpace(a.Text)
+		if tm, err := s.team(ctx, r.TaskID); err != nil {
+			return "", false, err
+		} else if r.Persona != tm.lead && text != "" {
+			text = from.DisplayName + ": " + text
+		}
+		return "Status updated.", false, s.Tasks.SetStatus(ctx, r.TaskID, text)
 
 	case protocol.ToolAskHuman:
 		var a protocol.AskHumanArgs
@@ -97,28 +103,70 @@ func (s *Service) tool(ctx context.Context, r Run, c protocol.ToolCall) (text st
 		}
 		return s.diagram(ctx, r, from, a)
 
+	case protocol.ToolDelegate:
+		var a protocol.DelegateArgs
+		if err := decode(c.Args, &a); err != nil {
+			return "", false, err
+		}
+		text, err := s.delegate(ctx, r, from, a)
+		return text, false, err
+
+	case protocol.ToolSendMessage:
+		var a protocol.SendMessageArgs
+		if err := decode(c.Args, &a); err != nil {
+			return "", false, err
+		}
+		text, err := s.sendMessage(ctx, r, from, a)
+		return text, false, err
+
 	case protocol.ToolFinish:
 		var a protocol.FinishArgs
 		if err := decode(c.Args, &a); err != nil {
 			return "", false, err
 		}
-		err := s.commit(ctx, func(ctx context.Context) error {
-			// The person may have changed the work while the agent did it.
-			unread, err := s.unread(ctx, r)
-			if err != nil {
-				return err
-			}
-			if len(unread) > 0 {
-				return fmt.Errorf("the person wrote %d message(s) you have not read: call read_messages, and finish only if the work is still done", len(unread))
-			}
-			if err := s.Tasks.Finish(ctx, r.TaskID, from, a.Summary); err != nil {
+		return s.finish(ctx, r, from, a)
+	}
+	return "", false, fmt.Errorf("unknown tool %q", c.Tool)
+}
+
+// finish ends a persona's part: the lead's ends the task once no one else
+// is at work, another's hands its summary to the lead.
+func (s *Service) finish(ctx context.Context, r Run, from tasks.Author, a protocol.FinishArgs) (string, bool, error) {
+	tm, err := s.team(ctx, r.TaskID)
+	if err != nil {
+		return "", false, err
+	}
+	lead := r.Persona == tm.lead
+	err = s.commit(ctx, func(ctx context.Context) error {
+		// The person, or another persona, may have changed the work while
+		// the agent did it.
+		unread, err := s.unread(ctx, r)
+		if err != nil {
+			return err
+		}
+		if len(unread) > 0 {
+			return fmt.Errorf("%d message(s) for you are unread: call read_messages, and finish only if the work is still done", len(unread))
+		}
+		if !lead {
+			if err := s.handBack(ctx, tm, r, from, tasks.KindResult, a.Summary); err != nil {
 				return err
 			}
 			return s.end(ctx, r, StateFinished, a.Summary, "finished")
-		})
-		return "Done. Your session ends now.", false, err
+		}
+		if others, err := s.othersAtWork(ctx, r); err != nil {
+			return err
+		} else if len(others) > 0 {
+			return fmt.Errorf("%s still at work: wait for what they hand back, or send_message them to stop and finish", strings.Join(others, ", "))
+		}
+		if err := s.Tasks.Finish(ctx, r.TaskID, from, a.Summary); err != nil {
+			return err
+		}
+		return s.end(ctx, r, StateFinished, a.Summary, "finished")
+	})
+	if !lead {
+		return "Done: your summary went to " + tm.lead + ". Your session ends now.", false, err
 	}
-	return "", false, fmt.Errorf("unknown tool %q", c.Tool)
+	return "Done. Your session ends now.", false, err
 }
 
 func (s *Service) readMessages(ctx context.Context, r Run) (string, bool, error) {

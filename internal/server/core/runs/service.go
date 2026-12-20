@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -94,47 +95,45 @@ func (s *Service) Run(ctx context.Context) {
 
 // tasks.Hooks.
 
+// TaskOpened puts the task's lead to work: the persona it names, or the
+// project's lead, which it then names.
 func (s *Service) TaskOpened(ctx context.Context, t tasks.Task) error {
-	if _, ok, err := s.activeRun(ctx, t.ID); err != nil || ok {
-		return err
-	}
 	p, err := s.Projects.Get(ctx, t.ProjectID)
 	if err != nil {
 		return fmt.Errorf("project of task %d: %w", t.ID, err)
 	}
-	persona, err := s.Config.Persona(ctx, p.Persona)
-	if err != nil {
-		return fmt.Errorf("persona %s of project %s: %w", p.Persona, p.Name, err)
+	if t.Lead == "" {
+		t.Lead = p.Persona
+		if err := s.Tasks.SetLead(ctx, t.ID, t.Lead); err != nil {
+			return err
+		}
 	}
-	r := Run{TaskID: t.ID, Persona: persona.Name, State: StateQueued, Agent: persona.Agent,
-		Model: persona.Model, Effort: persona.Effort, Env: p.Env}
-	if err := s.Store.CreateRun(ctx, &r); err != nil {
+	if _, ok, err := s.activeRunOf(ctx, t.ID, t.Lead); err != nil || ok {
 		return err
 	}
-	out := core.OutboxFrom(ctx)
-	out.Publish(core.LiveEvent{Kind: core.LiveRunUpdated, TaskID: t.ID, ID: r.ID})
-	out.After(s.Kick)
-	return nil
+	if _, err := s.Config.Persona(ctx, t.Lead); err != nil {
+		return fmt.Errorf("persona %s of project %s: %w", t.Lead, p.Name, err)
+	}
+	_, err = s.queue(ctx, t.ID, p.Env, t.Lead)
+	return err
 }
 
+// HumanMessage gets the person's message to the persona it names, else
+// to the lead.
 func (s *Service) HumanMessage(ctx context.Context, t tasks.Task, m tasks.Message) error {
-	r, ok, err := s.activeRun(ctx, t.ID)
+	tm, err := s.team(ctx, t.ID)
 	if err != nil {
 		return err
 	}
-	if !ok {
-		return s.TaskOpened(ctx, t)
-	}
-	if r.State != StateRunning {
-		return nil // the prompt of a run yet to start holds the whole thread
-	}
-	unread, err := s.unread(ctx, r)
-	if err != nil {
+	if _, ok, err := s.activeRunOf(ctx, t.ID, tm.lead); err != nil {
 		return err
+	} else if !ok {
+		// The lead is at work while anyone is: it ends the task.
+		if err := s.TaskOpened(ctx, tm.task); err != nil {
+			return err
+		}
 	}
-	d := protocol.DeliverMessage{RunID: r.ID, Unread: len(unread), From: m.Author.DisplayName}
-	s.after(ctx, "deliver", r, func(ctx context.Context) error { return s.Gateway.Deliver(ctx, r.WorkerID, d) })
-	return nil
+	return s.reach(ctx, tm, cmp.Or(m.To, tm.lead), m.Author.DisplayName)
 }
 
 func (s *Service) QuestionAnswered(ctx context.Context, q tasks.Question) error {
@@ -148,11 +147,16 @@ func (s *Service) QuestionAnswered(ctx context.Context, q tasks.Question) error 
 }
 
 func (s *Service) TaskClosed(ctx context.Context, t tasks.Task) error {
-	r, ok, err := s.activeRun(ctx, t.ID)
-	if err != nil || !ok {
+	active, err := s.activeRuns(ctx, t.ID)
+	if err != nil {
 		return err
 	}
-	return s.end(ctx, r, StateStopped, "", "closed by the person")
+	for _, r := range active {
+		if err := s.end(ctx, r, StateStopped, "", "closed by the person"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // end finishes a run in a final state and has its worker stop it.
@@ -180,19 +184,6 @@ func (s *Service) end(ctx context.Context, r Run, state State, summary, why stri
 
 // Helpers.
 
-func (s *Service) activeRun(ctx context.Context, taskID int64) (Run, bool, error) {
-	rs, err := s.Store.ListRuns(ctx, taskID)
-	if err != nil {
-		return Run{}, false, err
-	}
-	for _, r := range rs {
-		if r.State.Active() {
-			return r, true, nil
-		}
-	}
-	return Run{}, false, nil
-}
-
 func (s *Service) update(ctx context.Context, r Run) error {
 	if err := s.Store.UpdateRun(ctx, r); err != nil {
 		return err
@@ -214,16 +205,23 @@ func (s *Service) after(txCtx context.Context, what string, r Run, f func(ctx co
 	})
 }
 
-// unread lists the person's messages the run has not read, answers to its
-// questions aside: those reached it as tool results.
+// unread lists the messages for the run's persona it has not read: those
+// addressed to it, and for the lead the person's to the thread. Answers to
+// its questions reached it as tool results.
 func (s *Service) unread(ctx context.Context, r Run) ([]tasks.Message, error) {
+	tm, err := s.team(ctx, r.TaskID)
+	if err != nil {
+		return nil, err
+	}
 	ms, err := s.Tasks.Messages(ctx, r.TaskID, r.ReadCursor)
 	if err != nil {
 		return nil, err
 	}
 	var out []tasks.Message
 	for _, m := range ms {
-		if m.Author.Kind == tasks.AuthorHuman && m.QuestionID == nil {
+		mine := m.Author.Kind == tasks.AuthorAgent && m.Author.Name == r.Persona
+		forMe := m.To == r.Persona || (m.To == "" && m.Author.Kind == tasks.AuthorHuman && r.Persona == tm.lead)
+		if m.QuestionID == nil && !mine && forMe {
 			out = append(out, m)
 		}
 	}

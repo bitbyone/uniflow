@@ -39,7 +39,16 @@ func transcript(ms []tasks.Message) string {
 		if m.AttachmentID != nil {
 			text += " [image]"
 		}
-		fmt.Fprintf(&b, "%s (%s): %s\n", m.Author.DisplayName, m.Author.Kind, text)
+		to := ""
+		switch {
+		case m.Kind == tasks.KindHandoff:
+			to = " → " + m.To + " (handing work over)"
+		case m.Kind == tasks.KindResult:
+			to = " → " + m.To + " (what came of it)"
+		case m.To != "":
+			to = " → " + m.To
+		}
+		fmt.Fprintf(&b, "%s (%s)%s: %s\n", m.Author.DisplayName, m.Author.Kind, to, text)
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

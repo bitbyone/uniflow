@@ -1,10 +1,13 @@
 // Package projects holds projects: a Slack channel, the repositories it is
-// about, the unibox env its runs use and the persona that works on it.
+// about, the unibox env its runs use and the personas that work on it, a
+// lead and its team.
 package projects
 
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,13 +15,42 @@ import (
 )
 
 type Project struct {
-	ID           int64     `json:"id" yaml:"id"`
-	Name         string    `json:"name" yaml:"name"`
-	SlackChannel string    `json:"slack_channel" yaml:"slack_channel"`
-	Repos        []Repo    `json:"repos" yaml:"repos"`
-	Env          string    `json:"env" yaml:"env"`
-	Persona      string    `json:"persona" yaml:"persona"`
-	CreatedAt    time.Time `json:"created_at" yaml:"created_at"`
+	ID           int64  `json:"id" yaml:"id"`
+	Name         string `json:"name" yaml:"name"`
+	SlackChannel string `json:"slack_channel" yaml:"slack_channel"`
+	Repos        []Repo `json:"repos" yaml:"repos"`
+	Env          string `json:"env" yaml:"env"`
+	// Persona leads its tasks unless one names another of its team.
+	Persona string `json:"persona" yaml:"persona"`
+	// Team are the other personas that may take part in its tasks.
+	Team      []string  `json:"team" yaml:"team,omitempty"`
+	CreatedAt time.Time `json:"created_at" yaml:"created_at"`
+}
+
+// Members are the lead and the team.
+func (p Project) Members() []string { return append([]string{p.Persona}, p.Team...) }
+
+// Member reports whether a persona is the project's lead or on its team.
+func (p Project) Member(persona string) bool { return slices.Contains(p.Members(), persona) }
+
+// addressed is a message that starts by naming someone: "architect: …",
+// "@architect …" or "Architect, …".
+var addressed = regexp.MustCompile(`^\s*(@)?([A-Za-z][\w-]*)(\s*[:,]|\s)`)
+
+// Addressee is the member of the project a message starts by naming, if
+// it names one.
+func (p Project) Addressee(text string) (string, bool) {
+	m := addressed.FindStringSubmatch(text)
+	if m == nil {
+		return "", false
+	}
+	// Without an @, only a name followed by a colon or comma counts: a
+	// sentence may start with a word that is a persona's name.
+	if m[1] == "" && strings.TrimSpace(m[3]) == "" {
+		return "", false
+	}
+	name := strings.ToLower(m[2])
+	return name, p.Member(name)
 }
 
 type Repo struct {
@@ -87,8 +119,16 @@ func normalize(p *Project) error {
 		return fmt.Errorf("project %s needs a unibox env: %w", p.Name, core.ErrInvalid)
 	}
 	if p.Persona == "" {
-		return fmt.Errorf("project %s needs a persona: %w", p.Name, core.ErrInvalid)
+		return fmt.Errorf("project %s needs a lead persona: %w", p.Name, core.ErrInvalid)
 	}
+	team := []string{}
+	for _, t := range p.Team {
+		t = strings.TrimSpace(t)
+		if t != "" && t != p.Persona && !slices.Contains(team, t) {
+			team = append(team, t)
+		}
+	}
+	p.Team = team
 	for i := range p.Repos {
 		r := &p.Repos[i]
 		r.URL = strings.TrimSpace(r.URL)

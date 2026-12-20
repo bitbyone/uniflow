@@ -1,6 +1,6 @@
 # 0010. Agents collaborate in a thread, led by one of them
 
-- Status: proposed
+- Status: accepted in part by 0017
 - Date: 2026-12-18
 
 ## Context

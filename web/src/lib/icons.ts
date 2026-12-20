@@ -16,6 +16,7 @@ import check from '@fortawesome/fontawesome-free/svgs/solid/check.svg?raw'
 import xmark from '@fortawesome/fontawesome-free/svgs/solid/xmark.svg?raw'
 import paperPlane from '@fortawesome/fontawesome-free/svgs/solid/paper-plane.svg?raw'
 import arrowLeft from '@fortawesome/fontawesome-free/svgs/solid/arrow-left.svg?raw'
+import arrowRight from '@fortawesome/fontawesome-free/svgs/solid/arrow-right.svg?raw'
 import terminal from '@fortawesome/fontawesome-free/svgs/solid/terminal.svg?raw'
 import pen from '@fortawesome/fontawesome-free/svgs/solid/pen.svg?raw'
 import trash from '@fortawesome/fontawesome-free/svgs/solid/trash.svg?raw'
@@ -45,6 +46,7 @@ const icons: Record<string, string> = {
   'xmark': xmark,
   'paper-plane': paperPlane,
   'arrow-left': arrowLeft,
+  'arrow-right': arrowRight,
   'terminal': terminal,
   'pen': pen,
   'trash': trash,

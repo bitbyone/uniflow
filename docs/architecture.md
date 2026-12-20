@@ -75,7 +75,7 @@ flowchart LR
 | `internal/protocol` | server ↔ worker messages, job spec, agent tool names and arguments |
 | `internal/server/core` | shared kernel: errors, live events, `Publisher`, transactions |
 | `core/config` | control plane settings (Slack, Kroki), personas |
-| `core/projects` | projects: Slack channel, repositories, unibox env, persona |
+| `core/projects` | projects: Slack channel, repositories, unibox env, lead and team |
 | `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine; the tokens handed to the workers, the agents' sign-ins, what each machine lacks |
 | `core/tasks` | tasks, their thread (messages), open questions, closing |
 | `core/runs` | agent runs: queue, dispatch, prompt, tool calls, message delivery |
@@ -104,20 +104,26 @@ flowchart LR
 1. A top-level message in a project's channel (or *New task* in the web UI)
    creates a task. Later an orchestrator agent will decide what such a
    message is.
-2. `runs` queues a run of the project's persona and dispatches it to a
+2. `runs` queues a run of the task's lead (the project's, or the persona
+   of its team the first message names) and dispatches it to a
    worker with free capacity whose machine has the project's env with
    uniflow's kit. The worker runs `unibox run --spec … --acp`: a fresh
    unibox task, with the project's repositories cloned, in the project's
    env, whose agent the worker drives over ACP, the run's prompt its first
-   turn. Every run of a task works on its branch, `uniflow/task-<id>`;
-   the worker makes it from the project's base branch when the forge has
-   none yet (ADR 0015).
+   turn. The lead's runs work on the task's branch, `uniflow/task-<id>`,
+   another persona's on `uniflow/task-<id>-<persona>`; the worker makes
+   one from the base branch when the forge has none yet (ADR 0015).
+   The lead hands work to the project's team with `delegate`, each
+   persona in runs of its own, and they write with `send_message`; a
+   persona's `finish` goes back to the lead, the lead's ends the task
+   ([ADR 0017](adr/0017-a-team-works-a-task-led-by-one-persona.md)).
 3. The agent works and reports through tools: `update_status`,
    `ask_human` (which blocks until answered, and offers answers as
    buttons, with what each means where the agent says; ADR 0014),
    `read_messages`,
-   `render_and_post_diagram`, `finish`.
-4. Messages in the task's thread go to the running agent. The server pushes
+   `render_and_post_diagram`, `delegate`, `send_message`, `finish`.
+4. Messages in the task's thread go to the running agent they are for:
+   the persona one names, else the lead. The server pushes
    them to the worker, the worker tells the agent in its next turn, and the
    agent reads them with `read_messages`. Within a turn, every other
    tool's result says that messages wait, and `finish` is refused until
