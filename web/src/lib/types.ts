@@ -8,6 +8,8 @@ export interface Task {
   title: string
   state: TaskState
   status_text: string
+  // The persona that leads it.
+  lead: string
   created_by: string
   slack_channel: string
   slack_thread_ts: string
@@ -29,6 +31,10 @@ export interface Message {
   text: string
   attachment_id: number | null
   question_id: number | null
+  // The persona it is for, '' for the thread; and what it is between
+  // personas: a handoff, a result, or a note only the web UI shows.
+  to: string
+  kind: '' | 'handoff' | 'result' | 'note'
   created_at: string
 }
 
@@ -97,7 +103,9 @@ export interface Project {
   slack_channel: string
   repos: Repo[] | null
   env: string
+  // The lead, and the other personas that may take part in its tasks.
   persona: string
+  team: string[] | null
 }
 
 export interface Persona {

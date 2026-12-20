@@ -38,8 +38,12 @@ func New(fwd Forwarder, version string) *Server {
 		func(a protocol.ReadMessagesArgs) string { return a.JobToken })
 	add(s, protocol.ToolRenderDiagram, "Render a Mermaid diagram and post it to the task's thread.",
 		func(a protocol.RenderDiagramArgs) string { return a.JobToken })
-	add(s, protocol.ToolFinish, "Say the task is done, with a short summary and links. Ends your session.",
+	add(s, protocol.ToolFinish, "Say your work is done, with a short summary and links. Ends your session. The lead's ends the task; another persona's summary goes to the lead.",
 		func(a protocol.FinishArgs) string { return a.JobToken })
+	add(s, protocol.ToolDelegate, "Lead only: hand work to a persona of your team, who starts on it in this task, or give one at work more to do. Their result comes back to you as a message.",
+		func(a protocol.DelegateArgs) string { return a.JobToken })
+	add(s, protocol.ToolSendMessage, "Write to another persona working on this task, or to the lead. They read it with read_messages.",
+		func(a protocol.SendMessageArgs) string { return a.JobToken })
 	return s
 }
 

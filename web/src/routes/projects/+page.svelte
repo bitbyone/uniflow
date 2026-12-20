@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
-  import { onClosed, value } from '#lib/dom.ts'
+  import { checked, onClosed, value } from '#lib/dom.ts'
   import { q } from '#lib/queries.ts'
   import type { Project } from '#lib/types.ts'
 
@@ -26,7 +26,7 @@
     save.reset()
     editing = p
       ? ($state.snapshot(p) as Project)
-      : { id: 0, name: '', slack_channel: '', repos: [], env: envs[0] ?? '', persona: personas.data?.[0]?.name ?? '' }
+      : { id: 0, name: '', slack_channel: '', repos: [], env: envs[0] ?? '', persona: personas.data?.[0]?.name ?? '', team: [] }
     repos = (editing.repos ?? []).map((r) => (r.base_branch ? `${r.url} ${r.base_branch}` : r.url)).join('\n')
   }
 
@@ -37,7 +37,15 @@
       const [url, base_branch = ''] = l.split(/\s+/)
       return { url, base_branch }
     })
-    save.mutate({ ...editing, repos: parsed })
+    save.mutate({ ...editing, repos: parsed, team: (editing.team ?? []).filter((t) => t !== editing!.persona) })
+  }
+
+  const displayName = (name: string) => personas.data?.find((p) => p.name === name)?.display_name ?? name
+
+  function onTeam(name: string, on: boolean) {
+    if (!editing) return
+    const team = (editing.team ?? []).filter((t) => t !== name)
+    editing.team = on ? [...team, name] : team
   }
 </script>
 
@@ -51,7 +59,7 @@
     <p class="quiet">No projects. A project is a Slack channel and the repositories its tasks work on.</p>
   {:else}
     <table class="dense">
-      <thead><tr><th>Name</th><th>Slack channel</th><th>Repositories</th><th>Env</th><th>Persona</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>Slack channel</th><th>Repositories</th><th>Env</th><th>Team</th><th></th></tr></thead>
       <tbody>
         {#each projects.data ?? [] as p (p.id)}
           <tr>
@@ -59,7 +67,7 @@
             <td data-label="Slack"><code>{p.slack_channel || '—'}</code></td>
             <td class="repos">{#each p.repos ?? [] as r}<div><code>{r.url}</code> <span class="quiet">{r.base_branch}</span></div>{/each}</td>
             <td data-label="Env">{p.env}{#if !envs.includes(p.env)} <span class="quiet">(on no worker)</span>{/if}</td>
-            <td data-label="Persona">{p.persona}</td>
+            <td data-label="Team"><b>{displayName(p.persona)}</b>{#each p.team ?? [] as m (m)}, {displayName(m)}{/each}</td>
             <td class="edit"><wa-button size="s" appearance="plain" onclick={() => edit(p)}><wa-icon name="pen" label="Edit"></wa-icon></wa-button></td>
           </tr>
         {/each}
@@ -81,10 +89,22 @@
             <wa-option value={editing.env}>{editing.env} (on no worker)</wa-option>
           {/if}
         </wa-select>
-        <wa-select label="Persona" value={editing.persona} onchange={(e: Event) => editing && (editing.persona = value(e))}>
+        <wa-select label="Lead" hint="leads its tasks, and hands work to the team" value={editing.persona}
+          onchange={(e: Event) => editing && (editing.persona = value(e))}>
           {#each personas.data ?? [] as p}<wa-option value={p.name}>{p.display_name}</wa-option>{/each}
         </wa-select>
       </div>
+      <fieldset class="team">
+        <legend>Team</legend>
+        <p class="quiet">The personas the lead may bring in. A message that starts with one's name (<code>reviewer: …</code>) goes to it, or makes it lead a new task.</p>
+        {#each (personas.data ?? []).filter((p) => p.name !== editing?.persona) as p (p.name)}
+          <wa-checkbox checked={(editing.team ?? []).includes(p.name)} onchange={(e: Event) => onTeam(p.name, checked(e))}>
+            {p.display_name} <span class="quiet">{p.name} · {p.agent}{p.model ? ` · ${p.model}` : ''}</span>
+          </wa-checkbox>
+        {:else}
+          <span class="quiet">No other persona yet.</span>
+        {/each}
+      </fieldset>
       <wa-textarea label="Repositories" hint="One per line: the URL and, optionally, its base branch" rows="3" class="code"
         placeholder="https://github.com/org/repo.git main" value={repos} oninput={(e: Event) => (repos = value(e))}></wa-textarea>
       {#if save.error}<wa-callout variant="danger" size="s">{save.error.message}</wa-callout>{/if}
@@ -100,6 +120,21 @@
 <style>
   table {
     width: 100%;
+  }
+  .team {
+    display: flex;
+    flex-direction: column;
+    gap: var(--wa-space-xs);
+    border: none;
+    padding: 0;
+    margin: 0;
+  }
+  .team legend {
+    font-weight: var(--wa-font-weight-semibold);
+    padding: 0;
+  }
+  .team p {
+    margin: 0;
   }
   .repos code {
     overflow-wrap: anywhere;

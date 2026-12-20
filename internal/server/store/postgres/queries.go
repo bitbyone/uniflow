@@ -12,18 +12,18 @@ import (
 
 // tasks.Store
 
-const taskCols = `id, project_id, title, state, status_text, created_by, slack_channel, slack_thread_ts, slack_status_ts, created_at, updated_at`
+const taskCols = `id, project_id, title, state, status_text, lead, created_by, slack_channel, slack_thread_ts, slack_status_ts, created_at, updated_at`
 
 func scanTask(r pgx.CollectableRow) (t tasks.Task, err error) {
-	err = r.Scan(&t.ID, &t.ProjectID, &t.Title, &t.State, &t.StatusText, &t.CreatedBy, &t.SlackChannel, &t.SlackThreadTS, &t.SlackStatusTS, &t.CreatedAt, &t.UpdatedAt)
+	err = r.Scan(&t.ID, &t.ProjectID, &t.Title, &t.State, &t.StatusText, &t.Lead, &t.CreatedBy, &t.SlackChannel, &t.SlackThreadTS, &t.SlackStatusTS, &t.CreatedAt, &t.UpdatedAt)
 	return t, err
 }
 
 func (s *Store) CreateTask(ctx context.Context, t *tasks.Task) error {
 	return s.q(ctx).QueryRow(ctx, `
-		INSERT INTO tasks (project_id, title, state, status_text, created_by, slack_channel, slack_thread_ts, slack_status_ts)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, created_at, updated_at`,
-		t.ProjectID, t.Title, t.State, t.StatusText, t.CreatedBy, t.SlackChannel, t.SlackThreadTS, t.SlackStatusTS,
+		INSERT INTO tasks (project_id, title, state, status_text, lead, created_by, slack_channel, slack_thread_ts, slack_status_ts)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, created_at, updated_at`,
+		t.ProjectID, t.Title, t.State, t.StatusText, t.Lead, t.CreatedBy, t.SlackChannel, t.SlackThreadTS, t.SlackStatusTS,
 	).Scan(&t.ID, &t.CreatedAt, &t.UpdatedAt)
 }
 
@@ -40,8 +40,8 @@ func (s *Store) LockTask(ctx context.Context, id int64) (tasks.Task, error) {
 func (s *Store) UpdateTask(ctx context.Context, t tasks.Task) error {
 	tag, err := s.q(ctx).Exec(ctx, `
 		UPDATE tasks SET title = $2, state = $3, status_text = $4, slack_channel = $5, slack_thread_ts = $6,
-			slack_status_ts = $7, updated_at = now() WHERE id = $1`,
-		t.ID, t.Title, t.State, t.StatusText, t.SlackChannel, t.SlackThreadTS, t.SlackStatusTS)
+			slack_status_ts = $7, lead = $8, updated_at = now() WHERE id = $1`,
+		t.ID, t.Title, t.State, t.StatusText, t.SlackChannel, t.SlackThreadTS, t.SlackStatusTS, t.Lead)
 	return affected(tag, err, "task", t.ID)
 }
 
@@ -59,17 +59,18 @@ func (s *Store) TaskBySlackThread(ctx context.Context, channel, threadTS string)
 	return one(rows, err, scanTask, "task of thread", channel+"/"+threadTS)
 }
 
-const messageCols = `id, task_id, author, text, attachment_id, question_id, slack_ts, created_at`
+const messageCols = `id, task_id, author, text, attachment_id, question_id, to_persona, kind, slack_ts, created_at`
 
 func scanMessage(r pgx.CollectableRow) (m tasks.Message, err error) {
-	err = r.Scan(&m.ID, &m.TaskID, &m.Author, &m.Text, &m.AttachmentID, &m.QuestionID, &m.SlackTS, &m.CreatedAt)
+	err = r.Scan(&m.ID, &m.TaskID, &m.Author, &m.Text, &m.AttachmentID, &m.QuestionID, &m.To, &m.Kind, &m.SlackTS, &m.CreatedAt)
 	return m, err
 }
 
 func (s *Store) CreateMessage(ctx context.Context, m *tasks.Message) error {
 	return s.q(ctx).QueryRow(ctx, `
-		INSERT INTO messages (task_id, author, text, attachment_id, question_id, slack_ts) VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING id, created_at`, m.TaskID, m.Author, m.Text, m.AttachmentID, m.QuestionID, m.SlackTS).Scan(&m.ID, &m.CreatedAt)
+		INSERT INTO messages (task_id, author, text, attachment_id, question_id, to_persona, kind, slack_ts)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING id, created_at`, m.TaskID, m.Author, m.Text, m.AttachmentID, m.QuestionID, m.To, m.Kind, m.SlackTS).Scan(&m.ID, &m.CreatedAt)
 }
 
 func (s *Store) GetMessage(ctx context.Context, id int64) (tasks.Message, error) {

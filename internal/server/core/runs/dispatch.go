@@ -89,14 +89,11 @@ func (s *Service) start(ctx context.Context, r Run, spec protocol.RunSpec) {
 // thread its prompt holds.
 func (s *Service) spec(ctx context.Context, r Run) (protocol.RunSpec, int64, error) {
 	none := protocol.RunSpec{}
-	t, err := s.Tasks.Get(ctx, r.TaskID)
+	tm, err := s.team(ctx, r.TaskID)
 	if err != nil {
 		return none, 0, err
 	}
-	p, err := s.Projects.Get(ctx, t.ProjectID)
-	if err != nil {
-		return none, 0, err
-	}
+	t, p := tm.task, tm.project
 	persona, err := s.Config.Persona(ctx, r.Persona)
 	if err != nil {
 		return none, 0, err
@@ -109,7 +106,12 @@ func (s *Service) spec(ctx context.Context, r Run) (protocol.RunSpec, int64, err
 	if err != nil {
 		return none, 0, fmt.Errorf("%w: %w", err, core.ErrInvalid)
 	}
-	branchExists, err := s.branchStarted(ctx, t.ID, r.ID)
+	more, err := s.teamwork(ctx, tm, r.Persona)
+	if err != nil {
+		return none, 0, err
+	}
+	prompt += more
+	branchExists, err := s.branchStarted(ctx, t.ID, r)
 	if err != nil {
 		return none, 0, err
 	}
@@ -118,7 +120,13 @@ func (s *Service) spec(ctx context.Context, r Run) (protocol.RunSpec, int64, err
 		Effort: r.Effort, Env: r.Env, Prompt: prompt, JobToken: r.Token,
 	}
 	for _, repo := range p.Repos {
-		b := protocol.Branch{Name: fmt.Sprintf("uniflow/task-%d", t.ID), Create: !branchExists, From: repo.BaseBranch, Base: repo.BaseBranch}
+		// Another persona's branch starts from the lead's, which the
+		// worker falls back from to the base when the forge lacks it.
+		from := repo.BaseBranch
+		if r.Persona != tm.lead {
+			from = branch(tm, tm.lead)
+		}
+		b := protocol.Branch{Name: branch(tm, r.Persona), Create: !branchExists, From: from, Base: repo.BaseBranch}
 		if branchExists {
 			b.From = ""
 		}
@@ -127,12 +135,12 @@ func (s *Service) spec(ctx context.Context, r Run) (protocol.RunSpec, int64, err
 	return spec, thread[len(thread)-1].ID, nil
 }
 
-// branchStarted reports whether an earlier run of the task started, so
-// that unibox made the task's branch already.
-func (s *Service) branchStarted(ctx context.Context, taskID, runID int64) (bool, error) {
+// branchStarted reports whether an earlier run of the persona on the
+// task started, so that its branch may be there already.
+func (s *Service) branchStarted(ctx context.Context, taskID int64, run Run) (bool, error) {
 	rs, err := s.Store.ListRuns(ctx, taskID)
 	for _, r := range rs {
-		if r.ID != runID && r.StartedAt != nil {
+		if r.ID != run.ID && r.Persona == run.Persona && r.StartedAt != nil {
 			return true, err
 		}
 	}

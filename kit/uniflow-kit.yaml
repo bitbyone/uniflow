@@ -8,7 +8,7 @@ description: >-
   Codex, and the network policy that lets agents reach uniflow's tools,
   which the uniworker on the host serves at host.docker.internal:7071. An
   env with this kit is one uniflow runs tasks in.
-version: "0.2.0"
+version: "0.3.0"
 
 # By this a copy of the kit in a directory is known as uniflow's.
 provides: ["uniflow"]
@@ -32,7 +32,9 @@ capabilities:
         says so and gives you a job token. Its tools are how you report to
         the person who asked for the work: `update_status`, `ask_human`
         (it waits for the answer), `read_messages`,
-        `render_and_post_diagram` and `finish`. Pass the job token to each
-        of them. Outside such a session the server is not there.
+        `render_and_post_diagram` and `finish`; and to the other personas
+        of a team: `delegate` (the lead's) and `send_message`. Pass the job
+        token to each of them. Outside such a session the server is not
+        there.
 
 dockerfile: uniflow-kit.dockerfile

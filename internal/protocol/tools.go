@@ -8,6 +8,8 @@ const (
 	ToolReadMessages  = "read_messages"
 	ToolRenderDiagram = "render_and_post_diagram"
 	ToolFinish        = "finish"
+	ToolDelegate      = "delegate"
+	ToolSendMessage   = "send_message"
 )
 
 type UpdateStatusArgs struct {
@@ -36,6 +38,18 @@ type RenderDiagramArgs struct {
 	JobToken string `json:"job_token" jsonschema:"the job token from your instructions"`
 	Mermaid  string `json:"mermaid" jsonschema:"Mermaid source of the diagram"`
 	Title    string `json:"title" jsonschema:"short caption of the diagram"`
+}
+
+type DelegateArgs struct {
+	JobToken string `json:"job_token" jsonschema:"the job token from your instructions"`
+	To       string `json:"to" jsonschema:"the persona of your team to hand the work to, by its name"`
+	Brief    string `json:"brief" jsonschema:"what they are to do, understandable on its own: the goal, what you know, where to work, what to hand back"`
+}
+
+type SendMessageArgs struct {
+	JobToken string `json:"job_token" jsonschema:"the job token from your instructions"`
+	To       string `json:"to" jsonschema:"the persona working on the task to write to, by its name, or lead"`
+	Text     string `json:"text" jsonschema:"the message"`
 }
 
 type FinishArgs struct {

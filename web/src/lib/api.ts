@@ -17,7 +17,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   tasks: (project?: number) => call<Task[] | null>('GET', `/api/tasks${project ? `?project=${project}` : ''}`),
   task: (id: number) => call<TaskDetail>('GET', `/api/tasks/${id}`),
-  openTask: (project_id: number, text: string) => call<Task>('POST', '/api/tasks', { project_id, text }),
+  openTask: (project_id: number, text: string, lead = '') => call<Task>('POST', '/api/tasks', { project_id, text, lead }),
   post: (id: number, text: string) => call<unknown>('POST', `/api/tasks/${id}/messages`, { text }),
   close: (id: number) => call<void>('POST', `/api/tasks/${id}/close`, {}),
   answer: (questionID: number, answer: string) => call<void>('POST', `/api/questions/${questionID}/answer`, { answer }),

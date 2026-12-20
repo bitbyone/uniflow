@@ -54,6 +54,7 @@
   <div class="meta">
     <wa-badge variant={stateVariant[task.state]} appearance="outlined" pill>{stateLabel(task.state)}</wa-badge>
     <span>{detail.data.project.name}</span>
+    {#if task.lead}<span class="quiet">led by {task.lead}</span>{/if}
     <span class="quiet">by {task.created_by} · <wa-relative-time date={task.created_at} sync></wa-relative-time></span>
     {#if task.slack_thread_ts}<span class="quiet">· Slack {task.slack_channel}/{task.slack_thread_ts}</span>{/if}
     {#if task.status_text && active}<span><wa-icon name="hourglass-half"></wa-icon> {task.status_text}</span>{/if}
@@ -65,10 +66,12 @@
       <h2>Thread</h2>
       {#each detail.data.messages ?? [] as m (m.id)}
         {@const question = m.question_id ? questions.get(m.question_id) : undefined}
-        <article class="msg {m.author.kind}">
+        <article class="msg {m.author.kind} {m.kind}">
           <header>
             <span class="avatar">{m.author.kind === 'human' ? '👤' : emoji(m.author.icon)}</span>
             <b>{m.author.display_name}</b>
+            {#if m.to}<span class="to"><wa-icon name="arrow-right"></wa-icon> {m.to}</span>{/if}
+            {#if m.kind}<wa-tag size="s" appearance="outlined">{({ handoff: 'hands over', result: 'hands back', note: 'between agents' } as Record<string, string>)[m.kind]}</wa-tag>{/if}
             <span class="quiet"><wa-relative-time date={m.created_at} sync></wa-relative-time></span>
           </header>
           <div class="text">{m.text}</div>
@@ -234,6 +237,13 @@
   }
   .msg.human {
     border-color: var(--wa-color-success-border-loud);
+  }
+  .msg.note {
+    border-style: dashed;
+    opacity: 0.85;
+  }
+  .to {
+    font-weight: var(--wa-font-weight-semibold);
   }
   .msg header {
     display: flex;
