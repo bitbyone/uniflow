@@ -5,6 +5,7 @@ import "testing"
 func TestStateMachine(t *testing.T) {
 	allowed := map[[2]State]bool{
 		{StateQueued, StateRunning}:       true,
+		{StateQueued, StateWaitingHuman}:  true,
 		{StateQueued, StateDone}:          true,
 		{StateQueued, StateFailed}:        true,
 		{StateRunning, StateWaitingHuman}: true,

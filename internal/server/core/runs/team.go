@@ -30,11 +30,13 @@ func (s *Service) Addressee(ctx context.Context, t tasks.Task, text string) (str
 	return name, nil
 }
 
-// team is a task with its project and the persona that leads it.
+// team is a task with its project and the persona that leads it: the
+// persona of the flow's step at work, if the task runs a flow.
 type team struct {
 	task    tasks.Task
 	project projects.Project
 	lead    string
+	flow    *flowState
 }
 
 func (s *Service) team(ctx context.Context, taskID int64) (team, error) {
@@ -46,7 +48,14 @@ func (s *Service) team(ctx context.Context, taskID int64) (team, error) {
 	if err != nil {
 		return team{}, fmt.Errorf("project of task %d: %w", t.ID, err)
 	}
-	return team{task: t, project: p, lead: cmp.Or(t.Lead, p.Persona)}, nil
+	tm := team{task: t, project: p, lead: cmp.Or(t.Lead, p.Persona)}
+	if tm.flow, err = s.flowOf(ctx, taskID); err != nil {
+		return tm, err
+	}
+	if tm.flow != nil && tm.flow.step.Persona != "" {
+		tm.lead = tm.flow.step.Persona
+	}
+	return tm, nil
 }
 
 // activeRunOf is the persona's run on the task that is still to do
@@ -71,13 +80,14 @@ func (s *Service) activeRuns(ctx context.Context, taskID int64) ([]Run, error) {
 }
 
 // queue puts a persona to work on the task in a run of its own, with the
-// project's env.
-func (s *Service) queue(ctx context.Context, taskID int64, env, persona string) (Run, error) {
+// project's env, and the model and effort given over the persona's.
+func (s *Service) queue(ctx context.Context, taskID int64, env, persona, model, effort string) (Run, error) {
 	ps, err := s.Config.Persona(ctx, persona)
 	if err != nil {
 		return Run{}, fmt.Errorf("persona %s: %w", persona, err)
 	}
-	r := Run{TaskID: taskID, Persona: ps.Name, State: StateQueued, Agent: ps.Agent, Model: ps.Model, Effort: ps.Effort, Env: env}
+	r := Run{TaskID: taskID, Persona: ps.Name, State: StateQueued, Agent: ps.Agent, Model: cmp.Or(model, ps.Model),
+		Effort: cmp.Or(effort, ps.Effort), Env: env}
 	if err := s.Store.CreateRun(ctx, &r); err != nil {
 		return r, err
 	}
@@ -100,7 +110,7 @@ func (s *Service) reach(ctx context.Context, tm team, persona, from string) erro
 		return err
 	}
 	if !ok {
-		_, err := s.queue(ctx, tm.task.ID, tm.project.Env, persona)
+		_, err := s.queue(ctx, tm.task.ID, tm.project.Env, persona, "", "")
 		return err
 	}
 	if r.State != StateRunning {
@@ -123,6 +133,8 @@ func (s *Service) delegate(ctx context.Context, r Run, from tasks.Author, a prot
 	}
 	to := strings.ToLower(strings.TrimSpace(a.To))
 	switch {
+	case tm.flow != nil && !tm.flow.step.Free:
+		return "", fmt.Errorf("step %s of flow %s is not free: do it yourself", tm.flow.run.Step, tm.flow.run.Name)
 	case r.Persona != tm.lead:
 		return "", fmt.Errorf("only the lead, %s, hands work out; send_message them instead", tm.lead)
 	case to == r.Persona:
@@ -206,7 +218,8 @@ func branch(tm team, persona string) string {
 // teamwork tells a persona of a team who is on it and how to reach them,
 // whatever its prompt template says.
 func (s *Service) teamwork(ctx context.Context, tm team, persona string) (string, error) {
-	if len(tm.project.Team) == 0 {
+	// A flow's step that is not free hands nothing to the team.
+	if len(tm.project.Team) == 0 || (tm.flow != nil && !tm.flow.step.Free && persona == tm.lead) {
 		return "", nil
 	}
 	var b strings.Builder

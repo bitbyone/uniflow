@@ -19,6 +19,9 @@
 
   let text = $state('')
   let lead = $state('')
+  // The flow it runs: '' for the project's default, 'free' for none.
+  let flow = $state('')
+  const flows = $derived(project?.flows ?? [])
   let filter = $state<'all' | 'active' | TaskState>('all')
   const shown = $derived(
     (tasks.data ?? []).filter((t) =>
@@ -27,7 +30,7 @@
   )
 
   const open = createMutation(() => ({
-    mutationFn: () => api.openTask(data.id, text, lead),
+    mutationFn: () => api.openTask(data.id, text, lead, flow),
     onSuccess: (t) => {
       text = ''
       lead = ''
@@ -45,7 +48,14 @@
   <wa-textarea class="grow" rows="2" resize="auto" placeholder="What should the team do? A message that starts with a persona's name goes to it."
     value={text} oninput={(e: Event) => (text = value(e))}></wa-textarea>
   <div class="row">
-    {#if team.length > 1}
+    {#if flows.length}
+      <wa-select size="s" class="lead" value={flow || '-'} onchange={(e: Event) => (flow = value(e) === '-' ? '' : value(e))}>
+        <wa-option value="-">Flow: {project?.default_flow || 'free'} (default)</wa-option>
+        {#if project?.default_flow}<wa-option value="free">Flow: free, the lead decides</wa-option>{/if}
+        {#each flows.filter((f) => f.name !== project?.default_flow) as f (f.name)}<wa-option value={f.name}>Flow: {f.name}</wa-option>{/each}
+      </wa-select>
+    {/if}
+    {#if team.length > 1 && (flow === 'free' || (!flow && !project?.default_flow))}
       <wa-select size="s" class="lead" value={lead || '-'} onchange={(e: Event) => (lead = value(e) === '-' ? '' : value(e))}>
         {#each team as m (m.name)}<wa-option value={m.lead ? '-' : m.name}>Led by {m.persona?.display_name ?? m.name}</wa-option>{/each}
       </wa-select>

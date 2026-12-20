@@ -1,6 +1,6 @@
 # 0019. Projects run flows of steps, and personas remember
 
-- Status: proposed
+- Status: accepted for flows; memory proposed
 - Date: 2026-12-20
 
 ## Context
@@ -12,32 +12,49 @@ when it stops, with what model and budget, and who may read and update
 which memory. ADR 0018 keeps each step of a task; this proposes what
 runs those steps and what they remember.
 
-## Proposal
+## Decision
 
 ### Flows
 
 - A project has **flows**, edited in its space as a graph, versioned,
   one of them its default. "Free" (the lead decides, as now) stays a
   flow of one step.
-- A flow is **steps** joined by **transitions**:
-  - an *agent step*: a persona, an instruction template that can use the
-    task and the outputs of earlier steps, and what it hands back (a
-    summary, and optionally an outcome from a fixed set such as
-    `approved` / `changes`);
-  - a *human gate*: a question to the person with fixed answers;
-  - a *parallel step*: the same instruction to several personas, joined
-    when all hand back.
-  - A transition goes on an outcome, or by default. A transition back is
-    a **loop**: it has a maximum number of rounds and what happens when
-    they run out (ask the person, or fail).
+- A flow is **steps** joined by **transitions**, written as YAML
+  (`projects.FlowDef`):
+  - an *agent step*: a persona, what it is to do (`do`, a template of
+    the outputs of earlier steps and the round), and what it may end
+    with (`outcomes`, such as `approved` / `changes`);
+  - a *free step* (`free: true`): its persona leads as a task's lead
+    does without a flow, and hands work to the team;
+  - a *human step* (`ask`, `options`): a question to the person, whose
+    answer is the outcome.
+  - `on` says where each outcome goes, `next` where the step goes
+    otherwise, `done` if neither; `done` and `fail` end the task.
+  - A step runs at most `max_visits` times in a task, which bounds a
+    loop; `on_max` says where it goes then: another step, `fail`, or
+    `ask`, which asks the person for one more round, to finish, or to
+    fail.
 - Each step can set **parameters**: model and effort over the persona's,
   how many turns, how long, and a budget in tokens or cost.
-- A task runs its project's default flow, or the one its first message
-  names (`/flow review …`) or the web UI picks. The control plane runs
-  the flow as a state machine kept in PostgreSQL; each step is a run of
-  its persona, and `finish` takes the step's outcome.
+- A task runs its project's default flow, the one its first message
+  names (`flow:review …`) or the web UI picks; a first message that
+  names a persona (`architect: …`) runs none, led by that persona, as
+  does a project with no default. The task keeps the flow's text as it
+  started (`task_flows`), so that editing a flow changes no task at
+  work. The control plane runs it as a state machine: each step is a
+  run of its persona on the task's branch, `finish` takes the step's
+  outcome, and the step's persona is the task's lead while it runs. A
+  task reopened runs its flow again from the start, with what its steps
+  handed on before. Every step entered and the flow's end are events of
+  the task (ADR 0018).
+- **The text is the flow.** The project's space edits it as text beside
+  its graph; the graph's forms (a step's kind, persona, model, effort,
+  what to do, outcomes and where they go, its loop) change the text,
+  keeping what else it says. The control plane checks it against the
+  project's team as it is written, and refuses to save a flow with
+  errors.
 
-### Memory
+### Memory (proposed, not decided)
 
 - **Scopes**: the project's knowledge, each persona's memory on the
   project, and the task's notes.
@@ -50,8 +67,12 @@ runs those steps and what they remember.
 - Entries are kept in PostgreSQL with where they came from (task, run,
   event); every read and write is an event of the task.
 
+## Consequences
+
+- The lead's way stays, as a project's default or a free step of a flow.
+- A step's budget (turns, time, tokens) and parallel steps are not there
+  yet; the step's model and effort are.
+
 ## Open
 
-- Whether a flow replaces the lead or can contain a free step.
-- A graph editor, or a text definition shown as a graph.
-- Which memory scopes are written without the person.
+- Memory: which scopes are written without the person.

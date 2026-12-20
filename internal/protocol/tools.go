@@ -55,4 +55,5 @@ type SendMessageArgs struct {
 type FinishArgs struct {
 	JobToken string `json:"job_token" jsonschema:"the job token from your instructions"`
 	Summary  string `json:"summary" jsonschema:"what you did and what the person should know, a few lines with links (PR) where there are some"`
+	Outcome  string `json:"outcome,omitempty" jsonschema:"how your step ended, one of the outcomes your instructions name, when they name some"`
 }

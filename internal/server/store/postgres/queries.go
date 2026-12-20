@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 
@@ -12,18 +14,18 @@ import (
 
 // tasks.Store
 
-const taskCols = `id, project_id, title, state, status_text, lead, created_by, slack_channel, slack_thread_ts, slack_status_ts, created_at, updated_at`
+const taskCols = `id, project_id, title, state, status_text, lead, flow, created_by, slack_channel, slack_thread_ts, slack_status_ts, created_at, updated_at`
 
 func scanTask(r pgx.CollectableRow) (t tasks.Task, err error) {
-	err = r.Scan(&t.ID, &t.ProjectID, &t.Title, &t.State, &t.StatusText, &t.Lead, &t.CreatedBy, &t.SlackChannel, &t.SlackThreadTS, &t.SlackStatusTS, &t.CreatedAt, &t.UpdatedAt)
+	err = r.Scan(&t.ID, &t.ProjectID, &t.Title, &t.State, &t.StatusText, &t.Lead, &t.Flow, &t.CreatedBy, &t.SlackChannel, &t.SlackThreadTS, &t.SlackStatusTS, &t.CreatedAt, &t.UpdatedAt)
 	return t, err
 }
 
 func (s *Store) CreateTask(ctx context.Context, t *tasks.Task) error {
 	return s.q(ctx).QueryRow(ctx, `
-		INSERT INTO tasks (project_id, title, state, status_text, lead, created_by, slack_channel, slack_thread_ts, slack_status_ts)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, created_at, updated_at`,
-		t.ProjectID, t.Title, t.State, t.StatusText, t.Lead, t.CreatedBy, t.SlackChannel, t.SlackThreadTS, t.SlackStatusTS,
+		INSERT INTO tasks (project_id, title, state, status_text, lead, flow, created_by, slack_channel, slack_thread_ts, slack_status_ts)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id, created_at, updated_at`,
+		t.ProjectID, t.Title, t.State, t.StatusText, t.Lead, t.Flow, t.CreatedBy, t.SlackChannel, t.SlackThreadTS, t.SlackStatusTS,
 	).Scan(&t.ID, &t.CreatedAt, &t.UpdatedAt)
 }
 
@@ -40,8 +42,8 @@ func (s *Store) LockTask(ctx context.Context, id int64) (tasks.Task, error) {
 func (s *Store) UpdateTask(ctx context.Context, t tasks.Task) error {
 	tag, err := s.q(ctx).Exec(ctx, `
 		UPDATE tasks SET title = $2, state = $3, status_text = $4, slack_channel = $5, slack_thread_ts = $6,
-			slack_status_ts = $7, lead = $8, updated_at = now() WHERE id = $1`,
-		t.ID, t.Title, t.State, t.StatusText, t.SlackChannel, t.SlackThreadTS, t.SlackStatusTS, t.Lead)
+			slack_status_ts = $7, lead = $8, flow = $9, updated_at = now() WHERE id = $1`,
+		t.ID, t.Title, t.State, t.StatusText, t.SlackChannel, t.SlackThreadTS, t.SlackStatusTS, t.Lead, t.Flow)
 	return affected(tag, err, "task", t.ID)
 }
 
@@ -86,6 +88,37 @@ func (s *Store) UpdateMessage(ctx context.Context, m tasks.Message) error {
 func (s *Store) ListMessages(ctx context.Context, taskID, afterID int64) ([]tasks.Message, error) {
 	rows, err := s.q(ctx).Query(ctx, `SELECT `+messageCols+` FROM messages WHERE task_id = $1 AND id > $2 ORDER BY id`, taskID, afterID)
 	return all(rows, err, scanMessage)
+}
+
+func (s *Store) GetFlowRun(ctx context.Context, taskID int64) (tasks.FlowRun, bool, error) {
+	var f tasks.FlowRun
+	var state []byte
+	err := s.q(ctx).QueryRow(ctx, `SELECT name, source, state, updated_at FROM task_flows WHERE task_id = $1`, taskID).
+		Scan(&f.Name, &f.Source, &state, &f.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return f, false, nil
+	}
+	if err != nil {
+		return f, false, err
+	}
+	if err := json.Unmarshal(state, &f); err != nil {
+		return f, false, err
+	}
+	f.TaskID = taskID
+	return f, true, nil
+}
+
+// PutFlowRun keeps a flow run's state as JSON beside its name and source.
+func (s *Store) PutFlowRun(ctx context.Context, f tasks.FlowRun) error {
+	state, err := json.Marshal(f)
+	if err != nil {
+		return err
+	}
+	_, err = s.q(ctx).Exec(ctx, `
+		INSERT INTO task_flows (task_id, name, source, state, updated_at) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (task_id) DO UPDATE SET name = $2, source = $3, state = $4, updated_at = $5`,
+		f.TaskID, f.Name, f.Source, state, f.UpdatedAt)
+	return err
 }
 
 const eventCols = `id, task_id, run_id, at, kind, actor, actor_kind, target, summary, data`

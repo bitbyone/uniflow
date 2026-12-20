@@ -23,5 +23,8 @@
   "imports": {
     "#lib": "./src/lib",
     "#lib/*": "./src/lib/*"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
   }
 }

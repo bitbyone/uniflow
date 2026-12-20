@@ -69,7 +69,10 @@ type NewTask struct {
 	By        string
 	// Lead is the persona chosen to lead it; else the one the message
 	// names, else the project's lead.
-	Lead          string
+	Lead string
+	// Flow is the project's flow chosen for it, "free" for none; else the
+	// one the message names, else the project's default.
+	Flow          string
 	SlackChannel  string
 	SlackThreadTS string
 }
@@ -85,6 +88,7 @@ func (s *Service) Open(ctx context.Context, n NewTask) (Task, error) {
 		SlackChannel: n.SlackChannel, SlackThreadTS: n.SlackThreadTS,
 	}
 	err := s.commit(ctx, func(ctx context.Context) error {
+		t.Flow = n.Flow
 		if t.Lead = n.Lead; t.Lead == "" {
 			named, err := s.hooks.Addressee(ctx, t, text)
 			if err != nil {

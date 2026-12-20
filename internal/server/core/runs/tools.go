@@ -162,6 +162,10 @@ func (s *Service) finish(ctx context.Context, r Run, from tasks.Author, a protoc
 	if err != nil {
 		return "", false, err
 	}
+	if tm.flow != nil && r.Persona == tm.lead {
+		text, err := s.finishStep(ctx, r, tm, from, a)
+		return text, false, err
+	}
 	lead := r.Persona == tm.lead
 	err = s.commit(ctx, func(ctx context.Context) error {
 		// The person, or another persona, may have changed the work while

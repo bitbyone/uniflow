@@ -85,11 +85,12 @@ func Routes(mux *http.ServeMux, d Deps) {
 			Text      string `json:"text"`
 			By        string `json:"by"`
 			Lead      string `json:"lead"`
+			Flow      string `json:"flow"`
 		}
 		if err := decode(r, &in); err != nil {
 			return nil, err
 		}
-		return a.Tasks.Open(r.Context(), tasks.NewTask{ProjectID: in.ProjectID, Text: in.Text, By: by(in.By), Lead: in.Lead})
+		return a.Tasks.Open(r.Context(), tasks.NewTask{ProjectID: in.ProjectID, Text: in.Text, By: by(in.By), Lead: in.Lead, Flow: in.Flow})
 	}))
 	mux.HandleFunc("GET /api/tasks/{id}", handle(a.task))
 	mux.HandleFunc("GET /api/tasks/{id}/events", handle(func(r *http.Request) (any, error) {
@@ -165,6 +166,29 @@ func (a *API) configRoutes(mux *http.ServeMux) {
 	})
 
 	mux.HandleFunc("GET /api/projects", handle(func(r *http.Request) (any, error) { return a.Projects.List(r.Context()) }))
+	// A flow as the editor has it: read and checked against the project's
+	// team, every error found.
+	mux.HandleFunc("POST /api/projects/{id}/flows/check", handle(func(r *http.Request) (any, error) {
+		var in struct {
+			Source string `json:"source"`
+		}
+		id, err := pathID(r, "id")
+		if err == nil {
+			err = decode(r, &in)
+		}
+		if err != nil {
+			return nil, err
+		}
+		p, err := a.Projects.Get(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		def, errs := projects.ParseFlow(in.Source, p)
+		return map[string]any{"flow": def, "errors": append([]string{}, errs...)}, nil
+	}))
+	mux.HandleFunc("GET /api/flows/example", handle(func(*http.Request) (any, error) {
+		return map[string]string{"source": projects.ExampleFlow}, nil
+	}))
 	mux.HandleFunc("GET /api/projects/{id}/overview", handle(func(r *http.Request) (any, error) {
 		id, err := pathID(r, "id")
 		if err != nil {
@@ -266,7 +290,9 @@ type TaskDetail struct {
 	Project   projects.Project `json:"project"`
 	Messages  []tasks.Message  `json:"messages"`
 	Questions []tasks.Question `json:"questions"`
-	Runs      []runs.Run       `json:"runs"`
+	// Flow is where the task's flow is, if it runs one.
+	Flow *tasks.FlowRun `json:"flow"`
+	Runs []runs.Run     `json:"runs"`
 }
 
 func (a *API) task(r *http.Request) (any, error) {
@@ -287,6 +313,11 @@ func (a *API) task(r *http.Request) (any, error) {
 	}
 	if d.Questions, err = a.Tasks.Questions(ctx, id); err != nil {
 		return nil, err
+	}
+	if fr, ok, err := a.Tasks.FlowRun(ctx, id); err != nil {
+		return nil, err
+	} else if ok {
+		d.Flow = &fr
 	}
 	d.Runs, err = a.Runs.List(ctx, id)
 	return d, err

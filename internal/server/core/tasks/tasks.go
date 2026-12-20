@@ -21,7 +21,10 @@ type Task struct {
 	StatusText string `json:"status_text"`
 	// Lead is the persona that leads the task; the others of the
 	// project's team take part as it brings them in.
-	Lead          string    `json:"lead"`
+	Lead string `json:"lead"`
+	// Flow is the project's flow the task runs, "free" when its lead
+	// decides, "" until it starts.
+	Flow          string    `json:"flow"`
 	CreatedBy     string    `json:"created_by"`
 	SlackChannel  string    `json:"slack_channel"`
 	SlackThreadTS string    `json:"slack_thread_ts"`
@@ -152,6 +155,9 @@ type Store interface {
 
 	CreateAttachment(ctx context.Context, a *Attachment) error
 	GetAttachment(ctx context.Context, id int64) (Attachment, error)
+
+	GetFlowRun(ctx context.Context, taskID int64) (FlowRun, bool, error)
+	PutFlowRun(ctx context.Context, f FlowRun) error
 
 	CreateEvent(ctx context.Context, e *Event) error
 	// ListEvents lists a task's events with an ID above afterID.

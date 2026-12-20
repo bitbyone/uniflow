@@ -112,6 +112,15 @@ export function trace(events: TaskEvent[], lead: string, team: string[], shown: 
         push({ event: e, shape: 'dot', from, verb: failed ? 'tool failed' : 'tool', label: `${tool}${failed ? `: ${d.error}` : ''}` })
         break
       }
+      case 'flow.step': {
+        const round = Number(d.round ?? 1)
+        const who = d.kind === 'ask' ? 'asks you' : d.kind === 'free' ? `${d.persona} leads` : String(d.persona ?? '')
+        push({ event: e, shape: 'divider', from: PERSON, verb: 'step', label: `step ${d.step}${round > 1 ? `, round ${round}` : ''} · ${who}` })
+        break
+      }
+      case 'flow.ended':
+        push({ event: e, shape: 'divider', from: PERSON, verb: 'flow', label: `flow ${d.flow} ${d.how}` })
+        break
       case 'turn':
         if (shown.turns) push({ event: e, shape: 'dot', from, verb: 'turn', label: e.summary })
         break
