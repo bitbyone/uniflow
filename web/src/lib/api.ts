@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { LiveEvent, LogLine, Overview, Persona, Project, Settings, SettingsChange, SignIn, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
+import type { LiveEvent, LogLine, Overview, Persona, Plan, PlanCheck, PlanSpec, Project, Settings, SettingsChange, SignIn, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -48,6 +48,13 @@ export const api = {
   projectOverview: (id: number) => call<Overview>('GET', `/api/projects/${id}/overview`),
   checkFlow: (id: number, source: string) => call<{ flow: unknown; errors: string[] }>('POST', `/api/projects/${id}/flows/check`, { source }),
   flowExample: () => call<{ source: string }>('GET', '/api/flows/example'),
+  plans: () => call<Plan[] | null>('GET', '/api/plans'),
+  plan: (id: number) => call<{ plan: Plan; check?: PlanCheck }>('GET', `/api/plans/${id}`),
+  uniflowState: () => call<PlanSpec>('GET', '/api/state'),
+  checkPlan: (spec: unknown) => call<PlanCheck>('POST', '/api/plans/check', spec),
+  proposePlan: (spec: unknown) => call<{ plan: Plan; check: PlanCheck }>('POST', '/api/plans', { spec }),
+  applyPlan: (id: number) => call<Plan>('POST', `/api/plans/${id}/apply`, {}),
+  rejectPlan: (id: number) => call<Plan>('POST', `/api/plans/${id}/reject`, {}),
   saveProject: (p: Project) =>
     p.id ? call<Project>('PUT', `/api/projects/${p.id}`, p) : call<Project>('POST', '/api/projects', p),
 

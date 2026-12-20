@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"time"
@@ -125,6 +126,24 @@ func loadBootstrap(dir string) (Bootstrap, error) {
 		return b, fmt.Errorf("uniflow.yaml: %w", err)
 	}
 	return b, nil
+}
+
+// ServerURL is where the control plane of a configuration directory
+// serves, for a command at the same machine: its listen address, its host
+// the loopback where it listens on every address.
+func ServerURL(dir string) string {
+	b := Bootstrap{Listen: ":8080"}
+	if data, err := os.ReadFile(filepath.Join(dir, "uniflow.yaml")); err == nil {
+		_ = yaml.Unmarshal(data, &b)
+	}
+	host, port, err := net.SplitHostPort(b.Listen)
+	if err != nil {
+		return "http://127.0.0.1:8080"
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port)
 }
 
 func saveBootstrap(dir string, b Bootstrap) error {

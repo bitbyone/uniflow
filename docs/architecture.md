@@ -35,7 +35,7 @@ flowchart LR
    needs. Slices never import adapters, and adapters never import each other.
    Only `internal/server/app` wires things together.
 3. **Slices form a DAG, lower to higher:** `config`, `projects`, `fleet` →
-   `tasks` → `runs`. A lower slice that has to trigger a higher one
+   `tasks` → `plans` → `runs`. A lower slice that has to trigger a higher one
    declares a hook interface, and the higher one implements it.
 4. **State lives in PostgreSQL, configuration in the config store.**
    Tasks, messages and runs are in PostgreSQL. Settings, projects,
@@ -46,7 +46,9 @@ flowchart LR
    owns its envs; the worker reports them ([ADR 0008](adr/0008-envs-are-the-workers-machine.md)).
 5. **Nothing in a sandbox holds a real credential.** An agent gets only
    its job token, which is valid for its own run and for the uniflow tools
-   alone.
+   alone. No agent changes uniflow's configuration: the agents of a
+   control project propose plans, which the person applies
+   ([ADR 0020](adr/0020-agents-plan-uniflows-configuration-the-person-applies.md)).
 6. **Everything is configured in the web UI** and takes effect without a
    restart: Slack, Kroki, projects, personas, and each worker's settings,
    which the control plane pushes to it. A worker keeps only its server
@@ -75,7 +77,8 @@ flowchart LR
 | `internal/protocol` | server ↔ worker messages, job spec, agent tool names and arguments |
 | `internal/server/core` | shared kernel: errors, live events, `Publisher`, transactions |
 | `core/config` | control plane settings (Slack, Kroki), personas |
-| `core/projects` | projects: Slack channel, repositories, unibox env, lead and team |
+| `core/projects` | projects: Slack channel, repositories, unibox env, lead and team, flows |
+| `core/plans` | uniflow's configuration as plans: checked, proposed, applied (ADR 0020) |
 | `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine; the tokens handed to the workers, the agents' sign-ins, what each machine lacks |
 | `core/tasks` | tasks, their thread (messages), open questions, closing |
 | `core/runs` | agent runs: queue, dispatch, prompt, tool calls, message delivery |

@@ -27,6 +27,11 @@ type API interface {
 	UpdateMessageContext(ctx context.Context, channel, ts string, opts ...slack.MsgOption) (string, string, string, error)
 	UploadFileContext(ctx context.Context, p slack.UploadFileParameters) (*slack.FileSummary, error)
 	GetUserInfoContext(ctx context.Context, user string, opts ...slack.GetUserInfoOption) (*slack.User, error)
+	// A plan's channels.
+	GetConversationsContext(ctx context.Context, p *slack.GetConversationsParameters) ([]slack.Channel, string, error)
+	CreateConversationContext(ctx context.Context, p slack.CreateConversationParams) (*slack.Channel, error)
+	InviteUsersToConversationContext(ctx context.Context, channelID string, users ...string) (*slack.Channel, error)
+	GetUsersContext(ctx context.Context, opts ...slack.GetUsersOption) ([]slack.User, error)
 }
 
 // Action IDs of the buttons uniflow posts. Slack wants each button of a

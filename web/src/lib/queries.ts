@@ -23,6 +23,8 @@ export const keys = {
   personas: ['personas'] as const,
   slackManifest: ['slack-manifest'] as const,
   settings: ['settings'] as const,
+  plans: ['plans'] as const,
+  plan: (id: number) => ['plans', id] as const,
 }
 
 export const q = {
@@ -38,4 +40,6 @@ export const q = {
   personas: () => queryOptions({ queryKey: keys.personas, queryFn: async () => (await api.personas()) ?? [] }),
   slackManifest: () => queryOptions({ queryKey: keys.slackManifest, queryFn: () => api.slackManifest(), staleTime: Infinity }),
   settings: () => queryOptions({ queryKey: keys.settings, queryFn: () => api.settings() }),
+  plans: () => queryOptions({ queryKey: keys.plans, queryFn: async () => (await api.plans()) ?? [] }),
+  plan: (id: number) => queryOptions({ queryKey: keys.plan(id), queryFn: () => api.plan(id) }),
 }

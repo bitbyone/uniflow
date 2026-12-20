@@ -40,6 +40,7 @@ const (
 	EventTurn        EventKind = "turn"         // data: turn, input_tokens, output_tokens, cost: the turn's own
 	EventFlowStep    EventKind = "flow.step"    // data: flow, step, kind, round, persona
 	EventFlowEnded   EventKind = "flow.ended"   // data: flow, how (done, fail), step
+	EventPlan        EventKind = "plan"         // data: plan_id, state, results, decided_by
 )
 
 // maxEventText is how much of a text an event keeps.

@@ -29,7 +29,9 @@ the thread answers it as well.
 | `chat:write` | task threads, status messages, questions |
 | `chat:write.customize` | posts under a persona's name and icon |
 | `files:write` | diagrams |
-| `users:read` | the names of who wrote |
+| `users:read` | the names of who wrote, and the people a plan invites |
+| `channels:read`, `groups:read` | a plan's channel found by its name |
+| `channels:manage`, `groups:write` | a plan's channel made, and people invited to it |
 
 When the adapter calls a new Slack method, add its scope here and to the
 manifest. An installed app then needs reinstalling.

@@ -14,6 +14,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
+	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
@@ -32,6 +33,7 @@ type Deps struct {
 	Projects *projects.Service
 	Config   *config.Service
 	Fleet    *fleet.Service
+	Plans    *plans.Service
 	Log      *slog.Logger
 }
 
@@ -154,8 +156,15 @@ func (s *Service) QuestionAnswered(ctx context.Context, q tasks.Question) error 
 		return s.flowAnswered(ctx, q)
 	}
 	r, err := s.Store.GetRun(ctx, q.RunID)
-	if err != nil || !r.State.OnWorker() || q.CallID == "" {
+	if err != nil || q.CallID == "" {
 		return err
+	}
+	if p, err := s.Plans.ByQuestion(ctx, q.ID); err == nil {
+		s.planAnswered(ctx, q, p, r)
+		return nil
+	}
+	if !r.State.OnWorker() {
+		return nil
 	}
 	res := protocol.ToolResult{CallID: q.CallID, Text: "The person answered: " + q.Answer}
 	s.after(ctx, "tool result", r, func(ctx context.Context) error { return s.Gateway.ToolResult(ctx, r.WorkerID, res) })
