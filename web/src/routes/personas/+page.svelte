@@ -110,7 +110,7 @@
         {/if}
       </div>
       <wa-input label="Description" value={editing.description} oninput={set('description')}></wa-input>
-      <wa-textarea label="Prompt template" hint="Go text/template with .Task, .Project, .Persona, .Thread and .JobToken" rows="18"
+      <wa-textarea label="Prompt template" hint="Who the persona is and how it works; Go text/template with .Task, .Project, .Persona, .Thread and .JobToken. What it leaves out of the task, the conversation and the job token's rules, uniflow adds, and the team it is on." rows="18"
         class="code" value={editing.prompt_template} oninput={set('prompt_template')}></wa-textarea>
       {#each problems as problem (problem)}
         <wa-callout size="s" variant="warning"><wa-icon slot="icon" name="triangle-exclamation"></wa-icon>{problem}: runs take the agent's default</wa-callout>

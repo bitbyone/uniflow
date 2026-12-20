@@ -18,6 +18,9 @@ function invalidate(e: LiveEvent) {
       // project.
       void queryClient.invalidateQueries({ queryKey: keys.projects, predicate: (q) => q.queryKey.length === 3 })
       break
+    case 'task.event':
+      if (e.task_id) void exact(keys.taskEvents(e.task_id))
+      break
     case 'run.log':
       if (e.id) void exact(keys.logs(e.id))
       break

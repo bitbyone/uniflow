@@ -88,6 +88,33 @@ func (s *Store) ListMessages(ctx context.Context, taskID, afterID int64) ([]task
 	return all(rows, err, scanMessage)
 }
 
+const eventCols = `id, task_id, run_id, at, kind, actor, actor_kind, target, summary, data`
+
+func scanEvent(r pgx.CollectableRow) (e tasks.Event, err error) {
+	var data []byte
+	err = r.Scan(&e.ID, &e.TaskID, &e.RunID, &e.At, &e.Kind, &e.Actor, &e.ActorKind, &e.Target, &e.Summary, &data)
+	if len(data) > 0 {
+		e.Data = data
+	}
+	return e, err
+}
+
+func (s *Store) CreateEvent(ctx context.Context, e *tasks.Event) error {
+	var data any
+	if len(e.Data) > 0 {
+		data = string(e.Data)
+	}
+	return s.q(ctx).QueryRow(ctx, `
+		INSERT INTO task_events (task_id, run_id, at, kind, actor, actor_kind, target, summary, data)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb) RETURNING id`,
+		e.TaskID, e.RunID, e.At, e.Kind, e.Actor, e.ActorKind, e.Target, e.Summary, data).Scan(&e.ID)
+}
+
+func (s *Store) ListEvents(ctx context.Context, taskID, afterID int64) ([]tasks.Event, error) {
+	rows, err := s.q(ctx).Query(ctx, `SELECT `+eventCols+` FROM task_events WHERE task_id = $1 AND id > $2 ORDER BY id`, taskID, afterID)
+	return all(rows, err, scanEvent)
+}
+
 const questionCols = `id, task_id, run_id, call_id, text, options, answer, answered_by, answered_at, created_at`
 
 func scanQuestion(r pgx.CollectableRow) (q tasks.Question, err error) {

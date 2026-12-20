@@ -222,3 +222,56 @@ func TestAProjectsOverviewSumsUpItsTasksAndWhatTheirRunsUsed(t *testing.T) {
 		t.Fatalf("by persona %+v", o.ByPersona)
 	}
 }
+
+func TestATasksEventsSayWhoDidWhatToWhom(t *testing.T) {
+	f := teamFixture(t)
+	task := f.open("Build the login page")
+	lead := f.gw.lastStart(t)
+	f.started(lead.RunID)
+	f.call(lead.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "reviewer", Brief: "Review it"})
+	f.dispatch()
+	rev := f.gw.lastStart(t)
+	f.must(f.d.Runs.RunStarted(f.ctx, "w1", protocol.RunStarted{RunID: rev.RunID}))
+	f.must(f.d.Runs.RunUsage(f.ctx, "w1", protocol.RunUsage{RunID: rev.RunID, Usage: protocol.Usage{Turns: 1, InputTokens: 7, Cost: 0.1}}))
+	f.call(rev.RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "Looks good"})
+
+	es, err := f.d.Tasks.Events(f.ctx, task.ID, 0)
+	f.must(err)
+
+	var got []string
+	for _, e := range es {
+		got = append(got, fmt.Sprintf("%s %s>%s", e.Kind, e.Actor, e.Target))
+		if strings.Contains(string(e.Data), lead.JobToken) || strings.Contains(string(e.Data), rev.JobToken) {
+			t.Fatalf("an event keeps a job token: %s", e.Data)
+		}
+	}
+	want := []string{
+		"task.state jan>", "message jan>", "run.queued uniflow>engineer", "run.assigned engineer>", "run.started engineer>",
+		"task.state uniflow>", "message engineer>reviewer", "run.queued uniflow>reviewer", "tool engineer>reviewer",
+		"run.assigned reviewer>", "run.started reviewer>", "turn reviewer>", "message reviewer>engineer", "run.ended reviewer>", "tool reviewer>",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("events:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if !strings.Contains(string(es[3].Data), "You lead this task") {
+		t.Fatalf("the assigned run keeps no prompt: %s", es[3].Data)
+	}
+}
+
+func TestAPersonaWhoseTemplateSaysOnlyWhoItIsStillGetsTheTask(t *testing.T) {
+	f := teamFixture(t)
+	p := config.DefaultPersona()
+	p.Name, p.DisplayName, p.PromptTemplate = "architect", "Architect", "You are an architect, you only consult."
+	_, err := f.d.Config.SavePersona(f.ctx, p)
+	f.must(err)
+
+	f.open("architect: sketch the API")
+
+	s := f.gw.lastStart(t)
+	for _, want := range []string{"You are an architect, you only consult.", "# The task\narchitect: sketch the API",
+		"# The conversation so far\njan (human): architect: sketch the API", "job_token: " + s.JobToken, "# Your team"} {
+		if !strings.Contains(s.Prompt, want) {
+			t.Fatalf("the prompt lacks %q:\n%s", want, s.Prompt)
+		}
+	}
+}

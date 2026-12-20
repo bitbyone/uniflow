@@ -92,6 +92,14 @@ func Routes(mux *http.ServeMux, d Deps) {
 		return a.Tasks.Open(r.Context(), tasks.NewTask{ProjectID: in.ProjectID, Text: in.Text, By: by(in.By), Lead: in.Lead})
 	}))
 	mux.HandleFunc("GET /api/tasks/{id}", handle(a.task))
+	mux.HandleFunc("GET /api/tasks/{id}/events", handle(func(r *http.Request) (any, error) {
+		id, err := pathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+		return a.Tasks.Events(r.Context(), id, after)
+	}))
 	mux.HandleFunc("POST /api/tasks/{id}/messages", handle(func(r *http.Request) (any, error) {
 		var in struct{ Text, By string }
 		id, err := pathID(r, "id")

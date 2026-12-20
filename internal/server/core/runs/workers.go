@@ -69,6 +69,10 @@ func (s *Service) RunStarted(ctx context.Context, workerID string, rs protocol.R
 		if err := s.update(ctx, r); err != nil {
 			return err
 		}
+		if err := s.Tasks.Record(ctx, tasks.Event{TaskID: r.TaskID, RunID: r.ID, Kind: tasks.EventRunStarted, Actor: r.Persona, ActorKind: tasks.AuthorAgent,
+			Summary: r.Persona + " started", Data: tasks.EventData(map[string]any{"worker": workerID, "attach": rs.AttachCommand})}); err != nil {
+			return err
+		}
 		return s.Tasks.Started(ctx, r.TaskID)
 	})
 }
@@ -99,6 +103,16 @@ func (s *Service) RunUsage(ctx context.Context, workerID string, u protocol.RunU
 	}
 	if err := s.Store.SetRunUsage(ctx, r.ID, u.Usage); err != nil {
 		return err
+	}
+	// A turn ended: what it used is what the run's totals grew by.
+	if was := r.Usage; u.Usage.Turns > was.Turns {
+		in, out, cost := u.Usage.InputTokens-was.InputTokens, u.Usage.OutputTokens-was.OutputTokens, u.Usage.Cost-was.Cost
+		if err := s.Tasks.Record(ctx, tasks.Event{TaskID: r.TaskID, RunID: r.ID, Kind: tasks.EventTurn, Actor: r.Persona, ActorKind: tasks.AuthorAgent,
+			Summary: fmt.Sprintf("turn %d", u.Usage.Turns), Data: tasks.EventData(map[string]any{"turn": u.Usage.Turns, "input_tokens": in,
+				"output_tokens": out, "cached_tokens": u.Usage.CachedReadTokens - was.CachedReadTokens, "cost": cost, "currency": u.Usage.Currency,
+				"context_used": u.Usage.ContextUsed, "context_size": u.Usage.ContextSize})}); err != nil {
+			return err
+		}
 	}
 	s.Pub.Publish(core.LiveEvent{Kind: core.LiveRunUpdated, TaskID: r.TaskID, ID: r.ID})
 	return nil

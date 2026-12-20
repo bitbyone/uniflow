@@ -108,6 +108,21 @@ export interface Project {
   team: string[] | null
 }
 
+// One step of a task as it went: who did what, to whom, when.
+export interface TaskEvent {
+  id: number
+  task_id: number
+  run_id?: number
+  at: string
+  kind: 'task.state' | 'message' | 'run.queued' | 'run.assigned' | 'run.started' | 'run.ended' | 'tool' | 'turn'
+  actor: string
+  actor_kind: 'agent' | 'human' | 'system'
+  // Whom it was for: a persona, or '' for the thread.
+  target?: string
+  summary: string
+  data?: Record<string, unknown>
+}
+
 // How a project's work goes: its tasks by state and what its runs used.
 export interface Overview {
   project_id: number

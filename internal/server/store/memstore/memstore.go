@@ -32,6 +32,7 @@ type data struct {
 	messages    map[int64]tasks.Message
 	questions   map[int64]tasks.Question
 	attachments map[int64]tasks.Attachment
+	events      map[int64]tasks.Event
 	runs        map[int64]runs.Run
 	logs        map[int64]runs.LogLine
 }
@@ -41,6 +42,7 @@ func (d *data) clone() *data {
 	c.personas, c.projects, c.workers, c.tokens = maps.Clone(d.personas), maps.Clone(d.projects), maps.Clone(d.workers), maps.Clone(d.tokens)
 	c.tasks, c.messages, c.questions = maps.Clone(d.tasks), maps.Clone(d.messages), maps.Clone(d.questions)
 	c.attachments, c.runs, c.logs = maps.Clone(d.attachments), maps.Clone(d.runs), maps.Clone(d.logs)
+	c.events = maps.Clone(d.events)
 	return &c
 }
 
@@ -56,6 +58,7 @@ func New() *Store {
 		workers: map[string]fleet.Worker{}, tokens: map[string]fleet.Token{}, tasks: map[int64]tasks.Task{},
 		messages: map[int64]tasks.Message{}, questions: map[int64]tasks.Question{},
 		attachments: map[int64]tasks.Attachment{}, runs: map[int64]runs.Run{}, logs: map[int64]runs.LogLine{},
+		events: map[int64]tasks.Event{},
 	}}
 }
 
@@ -309,6 +312,20 @@ func (s *Store) CreateAttachment(ctx context.Context, a *tasks.Attachment) error
 
 func (s *Store) GetAttachment(ctx context.Context, id int64) (tasks.Attachment, error) {
 	return with(s, ctx, func(d *data) (tasks.Attachment, error) { return get(d.attachments, id, "attachment") })
+}
+
+func (s *Store) CreateEvent(ctx context.Context, e *tasks.Event) error {
+	return do(s, ctx, func(d *data) error {
+		e.ID = d.next()
+		d.events[e.ID] = *e
+		return nil
+	})
+}
+
+func (s *Store) ListEvents(ctx context.Context, taskID, afterID int64) ([]tasks.Event, error) {
+	return with(s, ctx, func(d *data) ([]tasks.Event, error) {
+		return sorted(d.events, func(e tasks.Event) bool { return e.TaskID == taskID && e.ID > afterID }), nil
+	})
 }
 
 // runs.Store

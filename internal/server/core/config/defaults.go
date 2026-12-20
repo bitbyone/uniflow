@@ -17,7 +17,13 @@ func DefaultPersona() Persona {
 # The conversation so far
 {{.Thread}}
 
-# How you work
+` + HowYouWork,
+	}
+}
+
+// HowYouWork is how an agent works through uniflow's tools. A template
+// that does not say it, by naming {{.JobToken}}, gets it at its end.
+const HowYouWork = `# How you work
 - The person talks to you through the uniflow tools only; they do not see your terminal.
 - Every uniflow tool takes job_token: {{.JobToken}}
 - Keep the person informed with update_status (one short line, replaced each time).
@@ -26,6 +32,4 @@ func DefaultPersona() Persona {
 - Use render_and_post_diagram when a picture explains a design better than words.
 - Work on a branch, commit, push and open a pull request when there is code to review.
 - When the work is done, call finish with a short summary and links. Do not finish while a question is open.
-`,
-	}
-}
+`

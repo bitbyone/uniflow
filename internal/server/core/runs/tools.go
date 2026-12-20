@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
@@ -24,7 +25,9 @@ func (s *Service) ToolCall(ctx context.Context, workerID string, c protocol.Tool
 	}
 	_ = s.Store.AppendLogs(ctx, r.ID, []string{"[tool] " + c.Tool + " " + brief(c.Args)})
 	s.Pub.Publish(core.LiveEvent{Kind: core.LiveRunLog, TaskID: r.TaskID, ID: r.ID})
+	began := s.now()
 	text, deferred, err := s.tool(ctx, r, c)
+	s.recordTool(ctx, r, c, began, text, deferred, err)
 	switch {
 	case err != nil:
 		return &protocol.ToolResult{CallID: c.CallID, Error: err.Error()}, nil
@@ -50,6 +53,29 @@ func options(a protocol.AskHumanArgs) []tasks.Option {
 	return slices.DeleteFunc(os, func(o tasks.Option) bool {
 		return strings.TrimSpace(o.Label) == ""
 	})
+}
+
+// recordTool keeps a tool call as an event of the task: its arguments, but
+// the job token, what came back, and how long it took.
+func (s *Service) recordTool(ctx context.Context, r Run, c protocol.ToolCall, began time.Time, text string, deferred bool, err error) {
+	args := map[string]any{}
+	_ = json.Unmarshal(c.Args, &args)
+	delete(args, "job_token")
+	target, _ := args["to"].(string)
+	data := map[string]any{"tool": c.Tool, "args": args, "ms": s.now().Sub(began).Milliseconds(), "call_id": c.CallID}
+	switch {
+	case err != nil:
+		data["error"] = err.Error()
+	case deferred:
+		data["waits"] = true
+	default:
+		data["result"] = text
+	}
+	e := tasks.Event{TaskID: r.TaskID, RunID: r.ID, At: began, Kind: tasks.EventTool, Actor: r.Persona, ActorKind: tasks.AuthorAgent,
+		Target: strings.ToLower(target), Summary: c.Tool + " " + brief(c.Args), Data: tasks.EventData(data)}
+	if rerr := s.Tasks.Record(ctx, e); rerr != nil {
+		s.Log.Warn("record tool call", "run", r.ID, "tool", c.Tool, "err", rerr)
+	}
 }
 
 // unreadNotice tells an agent within its turn that the person wrote: the
