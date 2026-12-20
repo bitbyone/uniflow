@@ -320,6 +320,9 @@ func (s *acpSession) open(ctx context.Context) (string, error) {
 	s.mu.Lock()
 	s.session = ns.SessionID
 	s.mu.Unlock()
+	for _, l := range Unoffered(ns.ConfigOptions, s.spec.Model, s.spec.Effort) {
+		s.log("[uniflow] " + l)
+	}
 	for _, set := range Settings(ns.ConfigOptions, s.spec.Model, s.spec.Effort) {
 		if err := s.conn.Call(ctx, "session/set_config_option", acp.SetConfigOptionRequest{SessionID: ns.SessionID, ConfigID: set[0], Value: set[1]}, nil); err != nil {
 			s.log(fmt.Sprintf("[acp] %s %s: %v", set[0], set[1], err))
@@ -345,17 +348,40 @@ func Settings(options []acp.ConfigOption, model, effort string) [][2]string {
 				}
 			}
 		}
-		switch o.ID {
-		case "mode":
+		switch {
+		case o.ID == "mode":
 			pick("bypassPermissions", "agent-full-access", "https://agentclientprotocol.com/protocol/session-modes#autopilot")
-		case "allow_all":
+		case o.ID == "allow_all":
 			pick("on")
-		case "model":
+		case o.ID == acp.ModelOption:
 			pick(model)
-		case "effort", "reasoning_effort":
+		case slices.Contains(acp.EffortOptions, o.ID):
 			pick(effort)
 		}
 	}
+	return out
+}
+
+// Unoffered says which of the model and effort asked for the agent does
+// not offer, so that the run says it goes on with the agent's own.
+func Unoffered(options []acp.ConfigOption, model, effort string) []string {
+	var out []string
+	check := func(what, want string, ids ...string) {
+		if want == "" {
+			return
+		}
+		for _, o := range options {
+			if slices.Contains(ids, o.ID) {
+				if !slices.Contains(o.Values(), want) {
+					out = append(out, fmt.Sprintf("%s %s is not one the agent offers (%s); it runs with %s", what, want, strings.Join(o.Values(), ", "), o.CurrentValue))
+				}
+				return
+			}
+		}
+		out = append(out, fmt.Sprintf("the agent offers no choice of %s; %s is not used", what, want))
+	}
+	check("model", model, acp.ModelOption)
+	check("effort", effort, acp.EffortOptions...)
 	return out
 }
 

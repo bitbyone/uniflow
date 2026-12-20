@@ -23,6 +23,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/worker/machine"
 	"github.com/bitbyone/uniflow/internal/worker/metrics"
+	"github.com/bitbyone/uniflow/internal/worker/offers"
 	"github.com/bitbyone/uniflow/internal/worker/runner"
 	"github.com/bitbyone/uniflow/internal/worker/signin"
 	"github.com/bitbyone/uniflow/internal/worker/toolserver"
@@ -59,6 +60,8 @@ type Bridge struct {
 	// the agents in; unibox and sbx by default.
 	Tokens  TokenKeeper
 	SignIns signin.Sandboxes
+	// Offers asks an agent what it offers a run; sbx by default.
+	Offers OfferAsker
 
 	mu       sync.Mutex
 	conn     *websocket.Conn
@@ -73,12 +76,13 @@ type Bridge struct {
 	found   protocol.Machine
 	foundAt time.Time
 
-	tokenMu   sync.Mutex                            // one token kept at a time
-	setupMu   sync.Mutex                            // guards what follows
-	tokens    map[string]string                     // version of each token kept, by key
-	signIns   map[string]map[string]protocol.SignIn // by env and agent, as last looked at
-	checkedAt map[string]time.Time                  // when each env's were
-	sessions  map[string]*signin.Session            // sign-ins going on, by id
+	tokenMu   sync.Mutex                                 // one token kept at a time
+	setupMu   sync.Mutex                                 // guards what follows
+	tokens    map[string]string                          // version of each token kept, by key
+	signIns   map[string]map[string]protocol.SignIn      // by env and agent, as last looked at
+	checkedAt map[string]time.Time                       // when each env's were
+	offers    map[string]map[string]protocol.AgentOffers // by env and agent, as last asked
+	sessions  map[string]*signin.Session                 // sign-ins going on, by id
 }
 
 type mcpServer struct {
@@ -97,10 +101,11 @@ type run struct {
 func New(id Identity, dir string, log *slog.Logger) *Bridge {
 	finder := machine.Finder{Unibox: "unibox"}
 	b := &Bridge{id: id, dir: dir, log: log, runs: map[int64]*run{}, calls: map[string]chan protocol.ToolResult{},
-		Machine: finder.Find, Tokens: finder, SignIns: signin.Sandboxes{SBX: "sbx"},
+		Machine: finder.Find, Tokens: finder, SignIns: signin.Sandboxes{SBX: "sbx"}, Offers: offers.Sandboxes{SBX: "sbx", Version: id.Version},
 		signIns: map[string]map[string]protocol.SignIn{}, checkedAt: map[string]time.Time{}, sessions: map[string]*signin.Session{}}
 	b.tools = toolserver.New(b, id.Version)
 	b.loadTokens()
+	b.loadOffers()
 	return b
 }
 

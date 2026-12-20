@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
+	"github.com/bitbyone/uniflow/internal/worker/acp"
 )
 
 func TestUniboxSpecClonesTheReposOnTheTaskBranchAndLeavesThePromptToACP(t *testing.T) {
@@ -194,5 +196,32 @@ func TestARunIsAnACPSessionWhoseTurnsAreItsPromptAndEachNotification(t *testing.
 		if !strings.Contains(string(b), want) {
 			t.Errorf("no %q in what unibox saw:\n%s", want, b)
 		}
+	}
+}
+
+func TestARunChoosesTheEffortWhateverTheAgentCallsIt(t *testing.T) {
+	options := []acp.ConfigOption{
+		{ID: "model", CurrentValue: "gemini-4-neon", Options: []acp.ConfigValue{{Value: "gemini-4-neon"}, {Value: "claude-opus-5-5"}}},
+		{ID: "thought_level", CurrentValue: "high", Options: []acp.ConfigValue{{Value: "medium"}, {Value: "high"}}},
+	}
+
+	got := Settings(options, "claude-opus-5-5", "medium")
+
+	if want := [][2]string{{"model", "claude-opus-5-5"}, {"thought_level", "medium"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("settings %v", got)
+	}
+	if u := Unoffered(options, "claude-opus-5-5", "medium"); len(u) != 0 {
+		t.Fatalf("unoffered %v", u)
+	}
+}
+
+func TestARunSaysWhichModelTheAgentDoesNotOffer(t *testing.T) {
+	options := []acp.ConfigOption{{ID: "model", CurrentValue: "opus", Options: []acp.ConfigValue{{Value: "opus"}, {Value: "sonnet"}}}}
+
+	got := Unoffered(options, "opus-5", "high")
+
+	if len(got) != 2 || !strings.Contains(got[0], "model opus-5 is not one the agent offers (opus, sonnet); it runs with opus") ||
+		!strings.Contains(got[1], "offers no choice of effort") {
+		t.Fatalf("unoffered %q", got)
 	}
 }

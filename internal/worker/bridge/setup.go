@@ -39,6 +39,37 @@ const recheckEvery = 30 * time.Minute
 // keeps: no value, so the control plane knows what to send again.
 const tokensFile = "tokens.json"
 
+// OfferAsker asks an agent in a sandbox what it offers a run.
+type OfferAsker interface {
+	Ask(ctx context.Context, sandbox, agent string) (protocol.AgentOffers, error)
+}
+
+// askEvery is how often a running sandbox's agents are asked again what
+// they offer, which changes only as the agents do; the person asks at
+// once with a check.
+const askEvery = 6 * time.Hour
+
+// offersFile is where a worker remembers what its agents offer, so that a
+// stopped sandbox's are known after the worker starts again.
+const offersFile = "offers.json"
+
+func (b *Bridge) loadOffers() {
+	data, err := os.ReadFile(filepath.Join(b.dir, offersFile))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		b.log.Warn("offers kept", "err", err)
+	}
+	b.offers = map[string]map[string]protocol.AgentOffers{}
+	_ = json.Unmarshal(data, &b.offers)
+}
+
+func (b *Bridge) saveOffers() error {
+	data, _ := json.MarshalIndent(b.offers, "", "  ")
+	if err := os.MkdirAll(b.dir, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(b.dir, offersFile), data, 0o600)
+}
+
 func (b *Bridge) loadTokens() {
 	data, err := os.ReadFile(filepath.Join(b.dir, tokensFile))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -82,6 +113,12 @@ func (b *Bridge) withSetup(m protocol.Machine) protocol.Machine {
 				}
 			}
 			e.SignIns = append(e.SignIns, s)
+		}
+		e.Offers = []protocol.AgentOffers{}
+		for _, a := range e.Agents {
+			if o, ok := b.offers[e.Name][a]; ok {
+				e.Offers = append(e.Offers, o)
+			}
 		}
 		m.Envs[i] = e
 	}
@@ -134,8 +171,42 @@ func (b *Bridge) checkSignIns(ctx context.Context, env string, report bool) {
 	}
 	b.checkedAt[env] = now
 	b.setupMu.Unlock()
+	b.askOffers(ctx, e, report)
 	if report {
 		b.reportMachine(ctx)
+	}
+}
+
+// askOffers asks an env's agents what they offer a run, when the person
+// asks or when they were not asked lately.
+func (b *Bridge) askOffers(ctx context.Context, e protocol.Env, now bool) {
+	for _, a := range e.Agents {
+		b.setupMu.Lock()
+		last := b.offers[e.Name][a].AskedAt
+		b.setupMu.Unlock()
+		if !now && !last.IsZero() && time.Since(last) < askEvery {
+			continue
+		}
+		o, err := b.Offers.Ask(ctx, e.Sandbox, a)
+		if err != nil {
+			b.log.Warn("ask what an agent offers", "env", e.Name, "agent", a, "err", err)
+			o = protocol.AgentOffers{Agent: a, Error: err.Error()}
+		}
+		o.AskedAt = time.Now()
+		b.setupMu.Lock()
+		if b.offers[e.Name] == nil {
+			b.offers[e.Name] = map[string]protocol.AgentOffers{}
+		}
+		// What an agent offered before stays known when it cannot be
+		// asked now.
+		if prev, ok := b.offers[e.Name][a]; ok && err != nil && prev.Models != nil {
+			o.Model, o.Models, o.Effort, o.Efforts = prev.Model, prev.Models, prev.Effort, prev.Efforts
+		}
+		b.offers[e.Name][a] = o
+		if err := b.saveOffers(); err != nil {
+			b.log.Warn("keep offers", "err", err)
+		}
+		b.setupMu.Unlock()
 	}
 }
 
