@@ -106,7 +106,9 @@ flowchart LR
    uniflow's kit. The worker runs `unibox run --spec … --acp`: a fresh
    unibox task, with the project's repositories cloned, in the project's
    env, whose agent the worker drives over ACP, the run's prompt its first
-   turn.
+   turn. Every run of a task works on its branch, `uniflow/task-<id>`;
+   the worker makes it from the project's base branch when the forge has
+   none yet (ADR 0015).
 3. The agent works and reports through tools: `update_status`,
    `ask_human` (which blocks until answered, and offers answers as
    buttons, with what each means where the agent says; ADR 0014),

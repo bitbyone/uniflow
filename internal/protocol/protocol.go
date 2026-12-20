@@ -295,6 +295,10 @@ type Branch struct {
 	Name   string `json:"name"`
 	Create bool   `json:"create"`
 	From   string `json:"from"`
+	// Base is the branch a new one starts from, should the worker find
+	// that the forge has no Name after all: a run that pushed nothing
+	// leaves none.
+	Base string `json:"base,omitempty"`
 }
 
 type StartRun struct {

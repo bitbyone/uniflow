@@ -118,7 +118,7 @@ func (s *Service) spec(ctx context.Context, r Run) (protocol.RunSpec, int64, err
 		Effort: r.Effort, Env: r.Env, Prompt: prompt, JobToken: r.Token,
 	}
 	for _, repo := range p.Repos {
-		b := protocol.Branch{Name: fmt.Sprintf("uniflow/task-%d", t.ID), Create: !branchExists, From: repo.BaseBranch}
+		b := protocol.Branch{Name: fmt.Sprintf("uniflow/task-%d", t.ID), Create: !branchExists, From: repo.BaseBranch, Base: repo.BaseBranch}
 		if branchExists {
 			b.From = ""
 		}

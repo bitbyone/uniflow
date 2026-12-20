@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,6 +29,40 @@ func TestUniboxSpecClonesTheReposOnTheTaskBranchAndLeavesThePromptToACP(t *testi
 		`"resume":false,"rm":false,"sandbox":null}`
 	if string(got) != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}
+
+func TestARunMakesTheTaskBranchWhenTheForgeHasNoneAfterAll(t *testing.T) {
+	forge := map[string]bool{"https://github.com/x/pushed.git": true}
+	u := &Unibox{OnForge: func(_ context.Context, url, branch string) (bool, error) {
+		if url == "https://github.com/x/down.git" {
+			return false, errors.New("unreachable")
+		}
+		return forge[url] && branch == "uniflow/task-3", nil
+	}}
+	take := protocol.Branch{Name: "uniflow/task-3", Base: "main"}
+	spec := protocol.RunSpec{Repos: []protocol.Repo{
+		{URL: "https://github.com/x/pushed.git", Branch: take},
+		{URL: "https://github.com/x/nothing.git", Branch: take},
+		{URL: "https://github.com/x/down.git", Branch: take},
+		{URL: "https://github.com/x/pushed.git", Branch: protocol.Branch{Name: "uniflow/task-3", Create: true, From: "main", Base: "main"}},
+	}}
+
+	got := u.settle(context.Background(), spec)
+
+	want := []protocol.Branch{
+		{Name: "uniflow/task-3", Base: "main"},
+		{Name: "uniflow/task-3", Create: true, From: "main", Base: "main"},
+		take,
+		{Name: "uniflow/task-3", Base: "main"},
+	}
+	for i, r := range got.Repos {
+		if r.Branch != want[i] {
+			t.Errorf("repo %d: got %+v, want %+v", i, r.Branch, want[i])
+		}
+	}
+	if spec.Repos[1].Branch != take {
+		t.Errorf("the spec given changed: %+v", spec.Repos[1].Branch)
 	}
 }
 
