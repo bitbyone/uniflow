@@ -28,7 +28,9 @@ type API interface {
 	GetUserInfoContext(ctx context.Context, user string, opts ...slack.GetUserInfoOption) (*slack.User, error)
 }
 
-// Action IDs of the buttons uniflow posts.
+// Action IDs of the buttons uniflow posts. Slack wants each button of a
+// message to have its own, so an option's button adds its index to
+// actionAnswer.
 const (
 	actionAnswer = "uniflow_answer"
 	actionClose  = "uniflow_close"
@@ -83,6 +85,9 @@ func (a *Adapter) HandleMessage(ctx context.Context, m Incoming) error {
 // HandleAction takes a click on one of uniflow's buttons.
 func (a *Adapter) HandleAction(ctx context.Context, actionID, value, user string) error {
 	by := a.name(ctx, user)
+	if strings.HasPrefix(actionID, actionAnswer) {
+		actionID = actionAnswer
+	}
 	switch actionID {
 	case actionAnswer:
 		id, answer, _ := strings.Cut(value, "|")
@@ -295,14 +300,22 @@ func questionBlocks(q tasks.Question) []slack.Block {
 	}
 	blocks := []slack.Block{slack.NewSectionBlock(slack.NewTextBlockObject(slack.MarkdownType, text, false, false), nil, nil)}
 	var buttons []slack.BlockElement
-	for _, o := range q.Options {
-		buttons = append(buttons, slack.NewButtonBlockElement(actionAnswer, fmt.Sprintf("%d|%s", q.ID, o),
-			slack.NewTextBlockObject(slack.PlainTextType, o, false, false)))
+	for i, o := range q.Options {
+		buttons = append(buttons, slack.NewButtonBlockElement(fmt.Sprintf("%s_%d", actionAnswer, i), fmt.Sprintf("%d|%s", q.ID, o),
+			slack.NewTextBlockObject(slack.PlainTextType, label(o), false, false)))
 	}
 	if len(buttons) > 0 {
 		blocks = append(blocks, slack.NewActionBlock(fmt.Sprintf("q%d", q.ID), buttons...))
 	}
 	return blocks
+}
+
+// label is an option as a button shows it: Slack takes 75 characters.
+func label(o string) string {
+	if r := []rune(o); len(r) > 75 {
+		return string(r[:74]) + "…"
+	}
+	return o
 }
 
 func statusText(t tasks.Task) string {

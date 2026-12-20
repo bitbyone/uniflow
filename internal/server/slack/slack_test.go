@@ -62,6 +62,10 @@ func TestAnAgentsQuestionIsPostedInTheThreadAsThePersonaWithButtons(t *testing.T
 	if post.Get("thread_ts") != "100.1" || post.Get("username") != "Engineer" || !strings.Contains(post.Get("blocks"), `"value":"`) {
 		t.Fatalf("post %v", post)
 	}
+	// Slack refuses a message whose buttons share an action ID.
+	if b := post.Get("blocks"); !strings.Contains(b, `"action_id":"uniflow_answer_0"`) || !strings.Contains(b, `"action_id":"uniflow_answer_1"`) {
+		t.Fatalf("buttons %s", b)
+	}
 }
 
 func TestClickingAnOptionAnswersTheQuestion(t *testing.T) {
@@ -74,7 +78,7 @@ func TestClickingAnOptionAnswersTheQuestion(t *testing.T) {
 	f.must(err)
 	qs, _ := f.d.Tasks.Questions(f.ctx, task.ID)
 
-	f.must(f.slack.HandleAction(f.ctx, "uniflow_answer", fmt.Sprintf("%d|Postgres", qs[0].ID), "U1"))
+	f.must(f.slack.HandleAction(f.ctx, "uniflow_answer_0", fmt.Sprintf("%d|Postgres", qs[0].ID), "U1"))
 
 	qs, _ = f.d.Tasks.Questions(f.ctx, task.ID)
 	if qs[0].Answer != "Postgres" || qs[0].AnsweredBy != "Jan" {
