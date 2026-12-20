@@ -46,7 +46,7 @@ func New(ctx context.Context, state StateStore, cfg ConfigStore, spa fs.FS, log 
 	mux.Handle("GET "+protocol.ConnectPath, h)
 	api.Routes(mux, api.Deps{
 		Config: s.Domain.Config, Projects: s.Domain.Projects, Fleet: s.Domain.Fleet,
-		Tasks: s.Domain.Tasks, Runs: s.Domain.Runs, Events: s.events, SPA: spa, Log: log,
+		Tasks: s.Domain.Tasks, Plans: s.Domain.Plans, Runs: s.Domain.Runs, Events: s.events, SPA: spa, Log: log,
 		SlackManifest: slack.Manifest,
 	})
 	s.Handler = mux

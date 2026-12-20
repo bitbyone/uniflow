@@ -37,6 +37,7 @@ const (
 	LiveRunUpdated      = "run.updated"
 	LiveRunLog          = "run.log"
 	LiveTaskEvent       = "task.event"
+	LivePlanUpdated     = "plan.updated"
 	LiveWorkerUpdated   = "worker.updated"
 	LiveConfigUpdated   = "config.updated"
 )

@@ -74,6 +74,17 @@
         rows="4" class="code" placeholder="https://github.com/org/repo.git main" value={repos} oninput={(e: Event) => (repos = value(e))}></wa-textarea>
     </section>
 
+    <section class="panel stack">
+      <h2>Control</h2>
+      <wa-switch checked={!!form.operator} onchange={(e: Event) => form && (form.operator = (e.currentTarget as HTMLInputElement).checked)}>
+        uniflow's control project
+      </wa-switch>
+      <p class="quiet">
+        Its agents may plan uniflow's configuration: make projects and their Slack channels, change teams, start tasks. They
+        only propose: you apply each plan, from its thread or <a href="/plans">Plans</a>. Give it a channel such as #all-hands.
+      </p>
+    </section>
+
     {#if save.error}<wa-callout variant="danger" size="s">{save.error.message}</wa-callout>{/if}
     {#if save.isSuccess}<wa-callout variant="success" size="s"><wa-icon slot="icon" name="circle-check"></wa-icon> Saved.</wa-callout>{/if}
     <div class="row">

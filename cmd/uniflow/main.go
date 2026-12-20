@@ -2,6 +2,7 @@
 // workers' connections.
 //
 //	uniflow start [--config DIR] [--listen ADDR] [--memory]
+//	uniflow state | validate --spec FILE | apply --spec FILE [--yes]
 package main
 
 import (
@@ -22,6 +23,9 @@ var version = "dev"
 const usage = `uniflow - the uniflow control plane
 
   uniflow start [--config DIR] [--listen ADDR] [--memory]
+  uniflow state                       uniflow's configuration, as a plan
+  uniflow validate --spec FILE|-      what a uniflow.plan/v1 would change
+  uniflow apply --spec FILE|- [--yes] apply it, once you say so
   uniflow version
 
 Configuration is in ~/.config/uniflow; everything but the address and the
@@ -36,6 +40,12 @@ func main() {
 	switch os.Args[1] {
 	case "start":
 		start(os.Args[2:])
+	case "state":
+		state(os.Args[2:])
+	case "validate":
+		validate(os.Args[2:])
+	case "apply":
+		apply(os.Args[2:])
 	case "version":
 		fmt.Println(version)
 	default:

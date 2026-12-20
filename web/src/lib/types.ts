@@ -112,6 +112,44 @@ export interface Project {
   // it names another, and none leaves it to the lead.
   flows: ProjectFlow[] | null
   default_flow: string
+  // uniflow's control project: its agents plan uniflow's configuration.
+  operator?: boolean
+}
+
+// A plan of uniflow's configuration (ADR 0020).
+export interface PlanSpec {
+  kind: string
+  summary: string
+  concerns: string[] | null
+  steps: Record<string, unknown>[]
+}
+
+export interface PlanCheck {
+  changes: PlanChange[]
+  concerns: string[]
+}
+
+export interface PlanChange {
+  step: number
+  kind: string
+  name: string
+  action: 'add' | 'change' | 'none' | 'do'
+  fields?: { name: string; from: string; to: string }[]
+}
+
+export interface Plan {
+  id: number
+  spec: PlanSpec
+  summary: string
+  state: 'proposed' | 'applied' | 'rejected' | 'failed'
+  by: string
+  task_id?: number
+  run_id?: number
+  question_id?: number
+  results: { step: number; kind: string; name: string; action: string; error?: string; id?: string }[] | null
+  decided_by?: string
+  created_at: string
+  decided_at?: string
 }
 
 export interface ProjectFlow {
@@ -136,7 +174,7 @@ export interface TaskEvent {
   task_id: number
   run_id?: number
   at: string
-  kind: 'task.state' | 'message' | 'run.queued' | 'run.assigned' | 'run.started' | 'run.ended' | 'tool' | 'turn' | 'flow.step' | 'flow.ended'
+  kind: 'task.state' | 'message' | 'run.queued' | 'run.assigned' | 'run.started' | 'run.ended' | 'tool' | 'turn' | 'flow.step' | 'flow.ended' | 'plan'
   actor: string
   actor_kind: 'agent' | 'human' | 'system'
   // Whom it was for: a persona, or '' for the thread.

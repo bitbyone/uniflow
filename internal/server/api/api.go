@@ -18,6 +18,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
+	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
@@ -33,6 +34,7 @@ type Deps struct {
 	Projects *projects.Service
 	Fleet    *fleet.Service
 	Tasks    *tasks.Service
+	Plans    *plans.Service
 	Runs     *runs.Service
 	Events   Subscriber
 	SPA      fs.FS
@@ -186,6 +188,7 @@ func (a *API) configRoutes(mux *http.ServeMux) {
 		def, errs := projects.ParseFlow(in.Source, p)
 		return map[string]any{"flow": def, "errors": append([]string{}, errs...)}, nil
 	}))
+	a.planRoutes(mux)
 	mux.HandleFunc("GET /api/flows/example", handle(func(*http.Request) (any, error) {
 		return map[string]string{"source": projects.ExampleFlow}, nil
 	}))

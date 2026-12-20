@@ -21,6 +21,10 @@ function invalidate(e: LiveEvent) {
     case 'task.event':
       if (e.task_id) void exact(keys.taskEvents(e.task_id))
       break
+    case 'plan.updated':
+      void queryClient.invalidateQueries({ queryKey: keys.plans })
+      void exact(keys.projects)
+      break
     case 'run.log':
       if (e.id) void exact(keys.logs(e.id))
       break

@@ -44,6 +44,12 @@ func New(fwd Forwarder, version string) *Server {
 		func(a protocol.DelegateArgs) string { return a.JobToken })
 	add(s, protocol.ToolSendMessage, "Write to another persona working on this task, or to the lead. They read it with read_messages.",
 		func(a protocol.SendMessageArgs) string { return a.JobToken })
+	add(s, protocol.ToolUniflowState, "Control project only: uniflow's configuration as it is, as a plan, and the personas, envs and flows there are to plan with.",
+		func(a protocol.StateArgs) string { return a.JobToken })
+	add(s, protocol.ToolCheckPlan, "Control project only: check a uniflow.plan/v1 against uniflow as it is, doing nothing; says what each step would change and what does not hold.",
+		func(a protocol.PlanArgs) string { return a.JobToken })
+	add(s, protocol.ToolProposePlan, "Control project only: put a plan that holds to the person, who applies it or not; waits for their answer, and says what applying it did.",
+		func(a protocol.PlanArgs) string { return a.JobToken })
 	return s
 }
 

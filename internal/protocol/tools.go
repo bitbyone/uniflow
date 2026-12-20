@@ -10,6 +10,10 @@ const (
 	ToolFinish        = "finish"
 	ToolDelegate      = "delegate"
 	ToolSendMessage   = "send_message"
+	// The control project's tools: uniflow's configuration, planned.
+	ToolUniflowState = "uniflow_state"
+	ToolCheckPlan    = "check_plan"
+	ToolProposePlan  = "propose_plan"
 )
 
 type UpdateStatusArgs struct {
@@ -50,6 +54,15 @@ type SendMessageArgs struct {
 	JobToken string `json:"job_token" jsonschema:"the job token from your instructions"`
 	To       string `json:"to" jsonschema:"the persona working on the task to write to, by its name, or lead"`
 	Text     string `json:"text" jsonschema:"the message"`
+}
+
+type StateArgs struct {
+	JobToken string `json:"job_token" jsonschema:"the job token from your instructions"`
+}
+
+type PlanArgs struct {
+	JobToken string         `json:"job_token" jsonschema:"the job token from your instructions"`
+	Plan     map[string]any `json:"plan" jsonschema:"a uniflow.plan/v1 spec: kind, summary, concerns and steps, as your instructions describe"`
 }
 
 type FinishArgs struct {

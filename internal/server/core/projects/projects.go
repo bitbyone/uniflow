@@ -27,9 +27,12 @@ type Project struct {
 	// Flows are how its tasks may go, step by step; a task runs
 	// DefaultFlow unless it names another, and none, "", leaves it to the
 	// lead.
-	Flows       []Flow    `json:"flows" yaml:"flows,omitempty"`
-	DefaultFlow string    `json:"default_flow" yaml:"default_flow,omitempty"`
-	CreatedAt   time.Time `json:"created_at" yaml:"created_at"`
+	Flows       []Flow `json:"flows" yaml:"flows,omitempty"`
+	DefaultFlow string `json:"default_flow" yaml:"default_flow,omitempty"`
+	// Operator makes it uniflow's control project: its agents may plan
+	// uniflow's configuration, which the person applies (ADR 0020).
+	Operator  bool      `json:"operator" yaml:"operator,omitempty"`
+	CreatedAt time.Time `json:"created_at" yaml:"created_at"`
 }
 
 // Members are the lead and the team.

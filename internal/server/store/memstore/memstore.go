@@ -16,6 +16,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
+	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
@@ -34,6 +35,7 @@ type data struct {
 	attachments map[int64]tasks.Attachment
 	events      map[int64]tasks.Event
 	flows       map[int64]tasks.FlowRun
+	plans       map[int64]plans.Plan
 	runs        map[int64]runs.Run
 	logs        map[int64]runs.LogLine
 }
@@ -43,7 +45,7 @@ func (d *data) clone() *data {
 	c.personas, c.projects, c.workers, c.tokens = maps.Clone(d.personas), maps.Clone(d.projects), maps.Clone(d.workers), maps.Clone(d.tokens)
 	c.tasks, c.messages, c.questions = maps.Clone(d.tasks), maps.Clone(d.messages), maps.Clone(d.questions)
 	c.attachments, c.runs, c.logs = maps.Clone(d.attachments), maps.Clone(d.runs), maps.Clone(d.logs)
-	c.events, c.flows = maps.Clone(d.events), maps.Clone(d.flows)
+	c.events, c.flows, c.plans = maps.Clone(d.events), maps.Clone(d.flows), maps.Clone(d.plans)
 	return &c
 }
 
@@ -59,7 +61,7 @@ func New() *Store {
 		workers: map[string]fleet.Worker{}, tokens: map[string]fleet.Token{}, tasks: map[int64]tasks.Task{},
 		messages: map[int64]tasks.Message{}, questions: map[int64]tasks.Question{},
 		attachments: map[int64]tasks.Attachment{}, runs: map[int64]runs.Run{}, logs: map[int64]runs.LogLine{},
-		events: map[int64]tasks.Event{}, flows: map[int64]tasks.FlowRun{},
+		events: map[int64]tasks.Event{}, flows: map[int64]tasks.FlowRun{}, plans: map[int64]plans.Plan{},
 	}}
 }
 
@@ -351,6 +353,50 @@ func (s *Store) CreateEvent(ctx context.Context, e *tasks.Event) error {
 func (s *Store) ListEvents(ctx context.Context, taskID, afterID int64) ([]tasks.Event, error) {
 	return with(s, ctx, func(d *data) ([]tasks.Event, error) {
 		return sorted(d.events, func(e tasks.Event) bool { return e.TaskID == taskID && e.ID > afterID }), nil
+	})
+}
+
+// plans.Store
+
+func (s *Store) CreatePlan(ctx context.Context, p *plans.Plan) error {
+	return do(s, ctx, func(d *data) error {
+		p.ID = d.next()
+		d.plans[p.ID] = *p
+		return nil
+	})
+}
+
+func (s *Store) GetPlan(ctx context.Context, id int64) (plans.Plan, error) {
+	return with(s, ctx, func(d *data) (plans.Plan, error) { return get(d.plans, id, "plan") })
+}
+
+func (s *Store) LockPlan(ctx context.Context, id int64) (plans.Plan, error) {
+	return s.GetPlan(ctx, id)
+}
+
+func (s *Store) UpdatePlan(ctx context.Context, p plans.Plan) error {
+	return do(s, ctx, func(d *data) error { return put(d.plans, p.ID, p, "plan") })
+}
+
+func (s *Store) ListPlans(ctx context.Context, limit int) ([]plans.Plan, error) {
+	return with(s, ctx, func(d *data) ([]plans.Plan, error) {
+		all := sorted(d.plans, func(plans.Plan) bool { return true })
+		slices.Reverse(all)
+		if len(all) > limit {
+			all = all[:limit]
+		}
+		return all, nil
+	})
+}
+
+func (s *Store) PlanByQuestion(ctx context.Context, questionID int64) (plans.Plan, error) {
+	return with(s, ctx, func(d *data) (plans.Plan, error) {
+		for _, p := range d.plans {
+			if p.QuestionID == questionID && questionID != 0 {
+				return p, nil
+			}
+		}
+		return plans.Plan{}, fmt.Errorf("plan of question %d: %w", questionID, core.ErrNotFound)
 	})
 }
 

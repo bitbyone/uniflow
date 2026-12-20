@@ -121,6 +121,9 @@ export function trace(events: TaskEvent[], lead: string, team: string[], shown: 
       case 'flow.ended':
         push({ event: e, shape: 'divider', from: PERSON, verb: 'flow', label: `flow ${d.flow} ${d.how}` })
         break
+      case 'plan':
+        push({ event: e, shape: 'dot', from, verb: 'plan', label: e.summary })
+        break
       case 'turn':
         if (shown.turns) push({ event: e, shape: 'dot', from, verb: 'turn', label: e.summary })
         break

@@ -124,6 +124,9 @@ func (s *Service) spec(ctx context.Context, r Run) (protocol.RunSpec, int64, err
 		return none, 0, err
 	}
 	prompt += more
+	if p.Operator {
+		prompt += operatorBrief
+	}
 	if tm.flow != nil && r.Persona == tm.lead {
 		brief, err := stepBrief(tm)
 		if err != nil {
