@@ -55,12 +55,12 @@
       <tbody>
         {#each projects.data ?? [] as p (p.id)}
           <tr>
-            <td><b>{p.name}</b></td>
-            <td><code>{p.slack_channel || '—'}</code></td>
-            <td>{#each p.repos ?? [] as r}<div><code>{r.url}</code> <span class="quiet">{r.base_branch}</span></div>{/each}</td>
-            <td>{p.env}{#if !envs.includes(p.env)} <span class="quiet">(on no worker)</span>{/if}</td>
-            <td>{p.persona}</td>
-            <td><wa-button size="s" appearance="plain" onclick={() => edit(p)}><wa-icon name="pen" label="Edit"></wa-icon></wa-button></td>
+            <td class="name"><b>{p.name}</b></td>
+            <td data-label="Slack"><code>{p.slack_channel || '—'}</code></td>
+            <td class="repos">{#each p.repos ?? [] as r}<div><code>{r.url}</code> <span class="quiet">{r.base_branch}</span></div>{/each}</td>
+            <td data-label="Env">{p.env}{#if !envs.includes(p.env)} <span class="quiet">(on no worker)</span>{/if}</td>
+            <td data-label="Persona">{p.persona}</td>
+            <td class="edit"><wa-button size="s" appearance="plain" onclick={() => edit(p)}><wa-icon name="pen" label="Edit"></wa-icon></wa-button></td>
           </tr>
         {/each}
       </tbody>
@@ -100,6 +100,53 @@
 <style>
   table {
     width: 100%;
+  }
+  .repos code {
+    overflow-wrap: anywhere;
+  }
+  /* A phone: each project a card, its name and edit button on top. */
+  @media (max-width: 700px) {
+    thead {
+      display: none;
+    }
+    tbody tr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--wa-space-2xs) var(--wa-space-m);
+      padding-block: var(--wa-space-xs);
+      border-top: none;
+      border-bottom: 1px solid var(--wa-color-surface-border);
+    }
+    tbody tr:first-child {
+      padding-top: 0;
+    }
+    tbody tr:last-child {
+      border-bottom: none;
+    }
+    td {
+      padding: 0;
+      border: none;
+    }
+    td.name {
+      order: -2;
+      flex: 1;
+    }
+    td.edit {
+      order: -1;
+    }
+    td.repos {
+      flex: 1 1 100%;
+      font-size: var(--wa-font-size-s);
+    }
+    td[data-label] {
+      order: 1;
+    }
+    td[data-label]::before {
+      content: attr(data-label) ' ';
+      color: var(--wa-color-text-quiet);
+      font-size: var(--wa-font-size-s);
+    }
   }
   .stack {
     display: flex;
