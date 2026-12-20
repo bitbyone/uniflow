@@ -1,6 +1,6 @@
 # 0008. Envs are set up on the worker's machine, and uniflow's kit marks them
 
-- Status: accepted
+- Status: accepted, amended by 0013
 - Date: 2026-12-18
 
 ## Context

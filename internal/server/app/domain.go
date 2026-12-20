@@ -26,6 +26,7 @@ type ConfigStore interface {
 	config.Store
 	projects.Store
 	fleet.Store
+	fleet.TokenStore
 }
 
 // Domain is the slices, wired to each other.
@@ -47,7 +48,7 @@ func NewDomain(state StateStore, cfg ConfigStore, pub core.Publisher, w Workers,
 	d := &Domain{
 		Config:   config.NewService(cfg, cfg, pub),
 		Projects: projects.NewService(cfg, cfg, pub),
-		Fleet:    fleet.NewService(cfg, cfg, pub, w),
+		Fleet:    fleet.NewService(cfg, cfg, cfg, pub, w),
 		Tasks:    tasks.NewService(state, state, pub),
 	}
 	d.Runs = runs.NewService(runs.Deps{

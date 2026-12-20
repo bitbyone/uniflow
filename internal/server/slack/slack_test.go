@@ -231,9 +231,15 @@ func (nop) Publish(core.LiveEvent) {}
 
 type nopGateway struct{}
 
-func (nopGateway) StartRun(context.Context, string, protocol.RunSpec) error         { return nil }
-func (nopGateway) StopRun(context.Context, string, protocol.StopRun) error          { return nil }
-func (nopGateway) ToolResult(context.Context, string, protocol.ToolResult) error    { return nil }
-func (nopGateway) Deliver(context.Context, string, protocol.DeliverMessage) error   { return nil }
-func (nopGateway) Configure(context.Context, string, protocol.WorkerSettings) error { return nil }
-func (nopGateway) Disconnect(string)                                                {}
+func (nopGateway) StartRun(context.Context, string, protocol.RunSpec) error          { return nil }
+func (nopGateway) StopRun(context.Context, string, protocol.StopRun) error           { return nil }
+func (nopGateway) ToolResult(context.Context, string, protocol.ToolResult) error     { return nil }
+func (nopGateway) Deliver(context.Context, string, protocol.DeliverMessage) error    { return nil }
+func (nopGateway) Configure(context.Context, string, protocol.WorkerSettings) error  { return nil }
+func (nopGateway) Disconnect(string)                                                 {}
+func (nopGateway) KeepToken(context.Context, string, protocol.KeepToken) error       { return nil }
+func (nopGateway) DropToken(context.Context, string, protocol.DropToken) error       { return nil }
+func (nopGateway) CheckSignIns(context.Context, string, protocol.CheckSignIns) error { return nil }
+func (nopGateway) StartSignIn(context.Context, string, protocol.StartSignIn) error   { return nil }
+func (nopGateway) SignInInput(context.Context, string, protocol.SignInInput) error   { return nil }
+func (nopGateway) StopSignIn(context.Context, string, protocol.StopSignIn) error     { return nil }
