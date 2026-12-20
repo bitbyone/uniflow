@@ -50,8 +50,11 @@ Then do the rest in the web UI:
 2. **Settings:** the Slack app, created from uniflow's manifest
    ([docs/slack.md](docs/slack.md)), its tokens, and the Kroki address
    (`make kroki-up` runs Kroki locally).
-3. **Projects:** a Slack channel, its repositories, one of the envs the
-   workers have, and the persona. **Personas:** the prompts and agents.
+3. **Projects:** each has a space of its own: an overview of its tasks,
+   costs and setup, its tasks, its team (a lead persona and the others it
+   hands work to) and its settings: a Slack channel, its repositories and
+   one of the envs the workers have. **Personas:** the prompts, agents and
+   models.
 4. Write a message in the project's channel, or start a task under
    **Tasks**.
 

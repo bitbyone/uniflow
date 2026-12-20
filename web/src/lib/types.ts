@@ -108,6 +108,28 @@ export interface Project {
   team: string[] | null
 }
 
+// How a project's work goes: its tasks by state and what its runs used.
+export interface Overview {
+  project_id: number
+  tasks: Partial<Record<TaskState, number>>
+  runs: number
+  active_runs: number
+  total: Spent
+  week: Spent
+  by_persona: (Spent & { persona: string })[]
+  last_activity: string | null
+}
+
+export interface Spent {
+  tasks: number
+  runs: number
+  input_tokens: number
+  output_tokens: number
+  cached_tokens: number
+  cost: number
+  currency: string
+}
+
 export interface Persona {
   name: string
   display_name: string
