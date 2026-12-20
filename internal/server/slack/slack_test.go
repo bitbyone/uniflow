@@ -68,6 +68,30 @@ func TestAnAgentsQuestionIsPostedInTheThreadAsThePersonaWithButtons(t *testing.T
 	}
 }
 
+func TestChoicesThatSayMoreAreListedAboveTheirButtons(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Pick a DB", TS: "100.1"}))
+	task, _ := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
+	run := f.startRun(task.ID)
+	_, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "c1", RunID: run, Tool: protocol.ToolAskHuman,
+		Args: json.RawMessage(`{"question":"Which store?","choices":[
+			{"label":"Postgres","detail":"**Durable**, see [docs](https://postgresql.org)"},
+			{"label":"SQLite","detail":"One file, no server"}]}`)})
+	f.must(err)
+	f.syncAll(task.ID)
+
+	b := f.api.find(t, "Which store?").Get("blocks")
+	for _, want := range []string{
+		"\"text\":\"• *Postgres* — *Durable*, see \\u003chttps://postgresql.org|docs\\u003e\\n• *SQLite* — One file, no server\"",
+		`"text":"SQLite","emoji":false},"action_id":"uniflow_answer_1"`,
+		`|SQLite"`,
+	} {
+		if !strings.Contains(b, want) {
+			t.Fatalf("blocks lack %s:\n%s", want, b)
+		}
+	}
+}
+
 func TestClickingAnOptionAnswersTheQuestion(t *testing.T) {
 	f := newFixture(t)
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Pick a DB", TS: "100.1"}))

@@ -108,7 +108,9 @@ flowchart LR
    env, whose agent the worker drives over ACP, the run's prompt its first
    turn.
 3. The agent works and reports through tools: `update_status`,
-   `ask_human` (which blocks until answered), `read_messages`,
+   `ask_human` (which blocks until answered, and offers answers as
+   buttons, with what each means where the agent says; ADR 0014),
+   `read_messages`,
    `render_and_post_diagram`, `finish`.
 4. Messages in the task's thread go to the running agent. The server pushes
    them to the worker, the worker tells the agent in its next turn, and the

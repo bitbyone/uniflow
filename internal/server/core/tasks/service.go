@@ -229,7 +229,7 @@ func (s *Service) Say(ctx context.Context, taskID int64, from Author, text strin
 }
 
 // Ask opens an agent's question; the task waits for the person.
-func (s *Service) Ask(ctx context.Context, taskID, runID int64, callID string, from Author, text string, options []string) (Question, error) {
+func (s *Service) Ask(ctx context.Context, taskID, runID int64, callID string, from Author, text string, options []Option) (Question, error) {
 	q := Question{TaskID: taskID, RunID: runID, CallID: callID, Text: text, Options: options}
 	err := s.withTask(ctx, taskID, func(ctx context.Context, t *Task) error {
 		if err := s.store.CreateQuestion(ctx, &q); err != nil {

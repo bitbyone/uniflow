@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
@@ -34,6 +35,21 @@ func (s *Service) ToolCall(ctx context.Context, workerID string, c protocol.Tool
 		text += s.unreadNotice(ctx, r)
 	}
 	return &protocol.ToolResult{CallID: c.CallID, Text: text}, nil
+}
+
+// options are the answers an agent suggests, its plain options and its
+// choices with their detail, without blank ones.
+func options(a protocol.AskHumanArgs) []tasks.Option {
+	var os []tasks.Option
+	for _, l := range a.Options {
+		os = append(os, tasks.Option{Label: l})
+	}
+	for _, c := range a.Choices {
+		os = append(os, tasks.Option{Label: c.Label, Detail: strings.TrimSpace(c.Detail)})
+	}
+	return slices.DeleteFunc(os, func(o tasks.Option) bool {
+		return strings.TrimSpace(o.Label) == ""
+	})
 }
 
 // unreadNotice tells an agent within its turn that the person wrote: the
@@ -68,7 +84,7 @@ func (s *Service) tool(ctx context.Context, r Run, c protocol.ToolCall) (text st
 		if strings.TrimSpace(a.Question) == "" {
 			return "", false, fmt.Errorf("ask_human needs a question")
 		}
-		_, err := s.Tasks.Ask(ctx, r.TaskID, r.ID, c.CallID, from, a.Question, a.Options)
+		_, err := s.Tasks.Ask(ctx, r.TaskID, r.ID, c.CallID, from, a.Question, options(a))
 		return "", err == nil, err
 
 	case protocol.ToolReadMessages:

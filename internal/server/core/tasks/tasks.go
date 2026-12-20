@@ -4,6 +4,8 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/bitbyone/uniflow/internal/server/core"
@@ -66,7 +68,7 @@ type Question struct {
 	RunID      int64      `json:"run_id"`
 	CallID     string     `json:"call_id"`
 	Text       string     `json:"text"`
-	Options    []string   `json:"options"`
+	Options    []Option   `json:"options"`
 	Answer     string     `json:"answer"`
 	AnsweredBy string     `json:"answered_by"`
 	AnsweredAt *time.Time `json:"answered_at"`
@@ -74,6 +76,29 @@ type Question struct {
 }
 
 func (q Question) Open() bool { return q.AnsweredAt == nil }
+
+// Detailed reports whether an option says more than its label.
+func (q Question) Detailed() bool {
+	return slices.ContainsFunc(q.Options, func(o Option) bool { return o.Detail != "" })
+}
+
+// Option is a suggested answer to a question, with what the person should
+// know of it where the agent says.
+type Option struct {
+	Label  string `json:"label"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// UnmarshalJSON takes an option kept as its label alone, as they were.
+func (o *Option) UnmarshalJSON(b []byte) error {
+	var label string
+	if json.Unmarshal(b, &label) == nil {
+		*o = Option{Label: label}
+		return nil
+	}
+	type plain Option
+	return json.Unmarshal(b, (*plain)(o))
+}
 
 type Attachment struct {
 	ID     int64  `json:"id"`

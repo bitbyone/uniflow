@@ -77,12 +77,28 @@
             {#if question.answered_at}
               <div class="quiet"><wa-icon name="circle-check"></wa-icon> answered by {question.answered_by}</div>
             {:else}
-              <div class="options">
-                {#each question.options ?? [] as option}
-                  <wa-button size="s" variant="brand" onclick={() => answer.mutate({ question, option })}>{option}</wa-button>
-                {/each}
-                <span class="quiet">or reply below</span>
-              </div>
+              {@const options = question.options ?? []}
+              {#if options.some((o) => o.detail)}
+                <div class="choices">
+                  {#each options as option (option.label)}
+                    <div class="choice">
+                      <div class="grow">
+                        <b>{option.label}</b>
+                        {#if option.detail}<div class="text quiet">{option.detail}</div>{/if}
+                      </div>
+                      <wa-button size="s" variant="brand" onclick={() => answer.mutate({ question, option: option.label })}>Choose</wa-button>
+                    </div>
+                  {/each}
+                  <span class="quiet">or reply below</span>
+                </div>
+              {:else}
+                <div class="options">
+                  {#each options as option (option.label)}
+                    <wa-button size="s" variant="brand" onclick={() => answer.mutate({ question, option: option.label })}>{option.label}</wa-button>
+                  {/each}
+                  <span class="quiet">or reply below</span>
+                </div>
+              {/if}
             {/if}
           {/if}
         </article>
@@ -233,6 +249,22 @@
     max-width: 100%;
     border-radius: var(--wa-border-radius-m);
     background: white;
+  }
+  .choices {
+    display: flex;
+    flex-direction: column;
+    gap: var(--wa-space-xs);
+  }
+  .choice {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--wa-space-s);
+    padding: var(--wa-space-s);
+    border: var(--wa-border-width-s) solid var(--wa-color-surface-border);
+    border-radius: var(--wa-border-radius-m);
+  }
+  .choice .text {
+    margin: var(--wa-space-3xs) 0 0;
   }
   .options,
   .reply,

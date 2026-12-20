@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -299,10 +300,24 @@ func questionBlocks(q tasks.Question) []slack.Block {
 		text += "\n_Reply in the thread._"
 	}
 	blocks := []slack.Block{slack.NewSectionBlock(slack.NewTextBlockObject(slack.MarkdownType, text, false, false), nil, nil)}
+	// Options that say more are listed with what each means, above their
+	// buttons.
+	if q.Detailed() {
+		var list []string
+		for _, o := range q.Options {
+			line := "• *" + o.Label + "*"
+			if o.Detail != "" {
+				line += " — " + mrkdwn(strings.Join(strings.Fields(o.Detail), " "))
+			}
+			list = append(list, line)
+		}
+		blocks = append(blocks, slack.NewSectionBlock(
+			slack.NewTextBlockObject(slack.MarkdownType, cut(strings.Join(list, "\n"), 3000), false, false), nil, nil))
+	}
 	var buttons []slack.BlockElement
 	for i, o := range q.Options {
-		buttons = append(buttons, slack.NewButtonBlockElement(fmt.Sprintf("%s_%d", actionAnswer, i), fmt.Sprintf("%d|%s", q.ID, o),
-			slack.NewTextBlockObject(slack.PlainTextType, label(o), false, false)))
+		buttons = append(buttons, slack.NewButtonBlockElement(fmt.Sprintf("%s_%d", actionAnswer, i), fmt.Sprintf("%d|%s", q.ID, o.Label),
+			slack.NewTextBlockObject(slack.PlainTextType, label(o.Label), false, false)))
 	}
 	if len(buttons) > 0 {
 		blocks = append(blocks, slack.NewActionBlock(fmt.Sprintf("q%d", q.ID), buttons...))
@@ -311,11 +326,26 @@ func questionBlocks(q tasks.Question) []slack.Block {
 }
 
 // label is an option as a button shows it: Slack takes 75 characters.
-func label(o string) string {
-	if r := []rune(o); len(r) > 75 {
-		return string(r[:74]) + "…"
+func label(o string) string { return cut(o, 75) }
+
+// cut shortens s to n characters, an ellipsis last.
+func cut(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
 	}
-	return o
+	return s
+}
+
+var (
+	mdBold = regexp.MustCompile(`\*\*(.+?)\*\*`)
+	mdLink = regexp.MustCompile(`\[([^\]]+)\]\((https?://[^)\s]+)\)`)
+)
+
+// mrkdwn is an agent's Markdown as Slack writes it: bold in single
+// asterisks, links in angle brackets.
+func mrkdwn(s string) string {
+	s = mdBold.ReplaceAllString(s, "*$1*")
+	return mdLink.ReplaceAllString(s, "<$2|$1>")
 }
 
 func statusText(t tasks.Task) string {

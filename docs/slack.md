@@ -19,7 +19,9 @@ control plane needs no public URL. Its manifest is
    the bottom (`C…`).
 
 A top-level message in the channel opens a task, and replies in its thread
-go to the task's agent.
+go to the task's agent. An agent's question offers its answers as buttons,
+listed above them with what each means where the agent says; a reply in
+the thread answers it as well.
 
 | Scope | For |
 | --- | --- |
