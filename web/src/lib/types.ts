@@ -145,6 +145,24 @@ export interface MachineEnv {
   running: boolean
   secrets: MachineSecret[] | null
   sign_ins: SignInState[] | null
+  offers?: AgentOffers[]
+}
+
+// What an agent of an env's sandbox lets a run choose, and which it takes
+// when none is chosen.
+export interface AgentOffers {
+  agent: string
+  model?: string
+  models?: Offer[]
+  effort?: string
+  efforts?: Offer[]
+  error?: string
+  asked_at?: string
+}
+
+export interface Offer {
+  value: string
+  name?: string
 }
 
 // A token an env's sandboxes need, and whether the machine keeps it.

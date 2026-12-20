@@ -74,6 +74,12 @@ type ConfigValue struct {
 	Options []ConfigValue `json:"options"`
 }
 
+// The config options that choose a session's model and its reasoning
+// effort, as the agents name them.
+const ModelOption = "model"
+
+var EffortOptions = []string{"effort", "reasoning_effort", "thought_level"}
+
 // Values are the values an option takes, out of their groups.
 func (o ConfigOption) Values() []string {
 	var out []string
@@ -82,6 +88,23 @@ func (o ConfigOption) Values() []string {
 		for _, v := range vs {
 			if v.Value != "" {
 				out = append(out, v.Value)
+			}
+			walk(v.Options)
+		}
+	}
+	walk(o.Options)
+	return out
+}
+
+// Named are the values an option takes with their names, out of their
+// groups.
+func (o ConfigOption) Named() []ConfigValue {
+	var out []ConfigValue
+	var walk func([]ConfigValue)
+	walk = func(vs []ConfigValue) {
+		for _, v := range vs {
+			if v.Value != "" {
+				out = append(out, ConfigValue{Value: v.Value, Name: v.Name})
 			}
 			walk(v.Options)
 		}

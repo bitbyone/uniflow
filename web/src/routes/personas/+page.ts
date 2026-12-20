@@ -1,5 +1,5 @@
 import { q, queryClient } from '#lib/queries.ts'
 
 export const load = async () => {
-  await queryClient.ensureQueryData(q.personas())
+  await Promise.all([queryClient.ensureQueryData(q.personas()), queryClient.ensureQueryData(q.workers())])
 }

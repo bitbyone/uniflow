@@ -54,6 +54,8 @@ flowchart LR
    Rex are set up on the machine; the tokens its envs need and its agents'
    sign-ins are set from the web UI, and the machine keeps them
    ([ADR 0013](adr/0013-the-web-ui-sets-the-workers-machines-up.md)).
+   A persona's agent, model and effort are chosen from what the workers'
+   agents offer ([ADR 0016](adr/0016-workers-say-what-their-agents-offer.md)).
 7. **It all runs locally.** `make install`, `uniflow start`, `uniworker
    register` and `uniworker start` run the whole system. With a worker set
    to the `demo` runner it needs no Slack, no unibox and no LLM.
@@ -91,6 +93,7 @@ flowchart LR
 | `internal/worker/acp` | a client of the Agent Client Protocol, as much as a run needs |
 | `internal/worker/machine` | what the machine has for runs: unibox and its envs with uniflow's kit, the tokens each needs; keeping a token through unibox |
 | `internal/worker/signin` | whether an env's agents are signed in, and an agent's sign-in run in a terminal for the web UI |
+| `internal/worker/offers` | the models and efforts an env's agents offer a run, asked over ACP |
 | `internal/worker/metrics` | host CPU, memory, disk |
 | `internal/e2e` | the end-to-end test: server, worker, MCP and demo agent in one process |
 | `kit/` | uniflow's sbx kit: the ACP adapters for Claude Code and Codex, and the network policy that reaches the worker |

@@ -151,6 +151,27 @@ type Env struct {
 	Secrets []Secret `json:"secrets"`
 	// SignIns say whether each of its agents is signed in.
 	SignIns []SignIn `json:"sign_ins"`
+	// Offers are what each of its agents lets a run choose.
+	Offers []AgentOffers `json:"offers,omitempty"`
+}
+
+// AgentOffers are the models and efforts an agent of an env's sandbox
+// offers a session, as it says over ACP, and which it takes when none is
+// chosen. Error says why the agent could not be asked.
+type AgentOffers struct {
+	Agent   string    `json:"agent"`
+	Model   string    `json:"model,omitempty"`
+	Models  []Offer   `json:"models,omitempty"`
+	Effort  string    `json:"effort,omitempty"`
+	Efforts []Offer   `json:"efforts,omitempty"`
+	Error   string    `json:"error,omitempty"`
+	AskedAt time.Time `json:"asked_at,omitzero"`
+}
+
+// Offer is a value an agent offers, with its name for people.
+type Offer struct {
+	Value string `json:"value"`
+	Name  string `json:"name,omitempty"`
 }
 
 // Secret is a token an env's sandboxes need, and whether the machine
