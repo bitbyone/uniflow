@@ -18,11 +18,12 @@ import (
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/app"
 	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
-	"github.com/bitbyone/uniflow/internal/server/store/memstore"
 	"github.com/bitbyone/uniflow/internal/server/store/postgres"
+	"github.com/bitbyone/uniflow/internal/server/store/sealed"
 )
 
 // The domain on real PostgreSQL: what memstore does in the fast tests,
@@ -30,9 +31,9 @@ import (
 func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	ctx := context.Background()
 	st := open(t, ctx)
-	cfg := memstore.New()
-	d := app.NewDomain(st, cfg, nop{}, nopGateway{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	d := app.NewDomain(st, nop{}, nopGateway{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	must(t, d.Config.EnsureDefaults(ctx))
+	must(t, st.UpsertPersona(ctx, config.Persona{Name: "reviewer", DisplayName: "Reviewer", Agent: "claude", PromptTemplate: "{{.Task}}"}))
 	p, err := d.Projects.Save(ctx, projects.Project{Name: "demo", Env: "dev", Persona: "engineer", SlackChannel: "C1",
 		Repos: []projects.Repo{{URL: "https://example.com/x.git", BaseBranch: "main"}}})
 	must(t, err)
@@ -97,20 +98,34 @@ func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 func TestATransactionThatFailsLeavesNothingBehind(t *testing.T) {
 	ctx := context.Background()
 	st := open(t, ctx)
+	must(t, st.UpsertPersona(ctx, config.DefaultPersona()))
 
 	err := st.InTx(ctx, func(ctx context.Context) error {
-		must(t, st.CreateTask(ctx, &tasks.Task{ProjectID: 1, Title: "x", State: tasks.StateQueued}))
+		p := projects.Project{Name: "x", Env: "dev", Persona: "engineer"}
+		must(t, st.CreateProject(ctx, &p))
+		must(t, st.CreateTask(ctx, &tasks.Task{ProjectID: p.ID, Title: "x", State: tasks.StateQueued}))
 		return core.ErrConflict
 	})
 
 	ts, _ := st.ListTasks(ctx, tasks.Filter{})
-	if err == nil || len(ts) != 0 {
-		t.Fatalf("err=%v tasks=%v", err, ts)
+	ps, _ := st.ListProjects(ctx)
+	if err == nil || len(ts) != 0 || len(ps) != 0 {
+		t.Fatalf("err=%v tasks=%v projects=%v", err, ts, ps)
 	}
 }
 
 func open(t *testing.T, ctx context.Context) *postgres.Store {
 	t.Helper()
+	return openWith(t, ctx, postgres.Options{})
+}
+
+func openWith(t *testing.T, ctx context.Context, o postgres.Options) *postgres.Store {
+	t.Helper()
+	if o.Box == nil {
+		box, err := sealed.New([]byte(strings.Repeat("k", 32)))
+		must(t, err)
+		o.Box = box
+	}
 	c, err := tcpostgres.Run(ctx, "postgres:17-alpine",
 		tcpostgres.WithDatabase("uniflow"), tcpostgres.WithUsername("uniflow"), tcpostgres.WithPassword("uniflow"),
 		testcontainers.WithWaitStrategy(wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(60*time.Second)))
@@ -120,7 +135,7 @@ func open(t *testing.T, ctx context.Context) *postgres.Store {
 	t.Cleanup(func() { _ = c.Terminate(context.Background()) })
 	url, err := c.ConnectionString(ctx, "sslmode=disable")
 	must(t, err)
-	st, err := postgres.Open(ctx, url)
+	st, err := postgres.Open(ctx, url, o)
 	must(t, err)
 	t.Cleanup(st.Close)
 	return st

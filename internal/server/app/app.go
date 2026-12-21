@@ -32,12 +32,12 @@ type Server struct {
 	slack    *slackConn
 }
 
-// New wires the control plane on its stores.
-func New(ctx context.Context, state StateStore, cfg ConfigStore, spa fs.FS, log *slog.Logger) (*Server, error) {
+// New wires the control plane on its store.
+func New(ctx context.Context, st Store, spa fs.FS, log *slog.Logger) (*Server, error) {
 	s := &Server{log: log, events: bus.New()}
 	h := hub.New(log)
 	kroki := render.NewKroki(func() string { return s.current().KrokiURL })
-	s.Domain = NewDomain(state, cfg, s.events, h, kroki, log)
+	s.Domain = NewDomain(st, s.events, h, kroki, log)
 	h.SetHandler(s.Domain.Runs, s.Domain.Fleet)
 	if err := s.Domain.Config.EnsureDefaults(ctx); err != nil {
 		return nil, err

@@ -1,6 +1,6 @@
 # 0006. Install, register, then configure everything in the web UI
 
-- Status: accepted
+- Status: accepted; where configuration is kept is superseded by [0021](0021-configuration-lives-in-postgresql.md)
 - Date: 2026-12-18
 
 ## Context

@@ -1,6 +1,7 @@
-// Package postgres is uniflow's state store: tasks, messages, questions,
-// runs. Migrations are embedded and applied on open; a transaction travels
-// in the context.
+// Package postgres is uniflow's store: its configuration - settings,
+// personas, projects, workers, tokens - and its state - tasks, messages,
+// questions, runs, plans (ADR 0021). Migrations are embedded and applied
+// on open; a transaction travels in the context.
 package postgres
 
 import (
@@ -18,14 +19,30 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/store/sealed"
 )
 
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-type Store struct{ pool *pgxpool.Pool }
+type Store struct {
+	pool *pgxpool.Pool
+	box  *sealed.Box
+}
 
-func Open(ctx context.Context, url string) (*Store, error) {
+// Options are what a store needs beside its database.
+type Options struct {
+	// Box seals the secrets it keeps.
+	Box *sealed.Box
+	// Import fills the configuration's tables, once, as the migrations
+	// make them: before the state is made to refer to them.
+	Import func(ctx context.Context, s *Store) error
+}
+
+// importBefore is the migration the configuration is imported before.
+const importBefore = 9
+
+func Open(ctx context.Context, url string, o Options) (*Store, error) {
 	pool, err := pgxpool.New(ctx, url)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: %w", err)
@@ -34,8 +51,8 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		pool.Close()
 		return nil, fmt.Errorf("postgres: %w", err)
 	}
-	s := &Store{pool: pool}
-	if err := s.migrate(ctx); err != nil {
+	s := &Store{pool: pool, box: o.Box}
+	if err := s.migrate(ctx, o.Import); err != nil {
 		pool.Close()
 		return nil, err
 	}
@@ -69,7 +86,7 @@ func (s *Store) InTx(ctx context.Context, fn func(ctx context.Context) error) er
 	})
 }
 
-func (s *Store) migrate(ctx context.Context) error {
+func (s *Store) migrate(ctx context.Context, imports func(ctx context.Context, s *Store) error) error {
 	return s.InTx(ctx, func(ctx context.Context) error {
 		q := s.q(ctx)
 		// One migrating server at a time.
@@ -97,19 +114,30 @@ func (s *Store) migrate(ctx context.Context) error {
 			if version <= current {
 				continue
 			}
-			sql, err := migrations.ReadFile(name)
-			if err != nil {
-				return err
+			if version == importBefore && imports != nil {
+				if err := imports(ctx, s); err != nil {
+					return fmt.Errorf("importing the configuration: %w", err)
+				}
 			}
-			if _, err := q.Exec(ctx, string(sql)); err != nil {
-				return fmt.Errorf("migration %s: %w", base, err)
-			}
-			if _, err := q.Exec(ctx, `INSERT INTO schema_migrations (version) VALUES ($1)`, version); err != nil {
+			if err := s.apply(ctx, name, version); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+// apply runs one migration and notes it done.
+func (s *Store) apply(ctx context.Context, name string, version int) error {
+	sql, err := migrations.ReadFile(name)
+	if err != nil {
+		return err
+	}
+	if _, err := s.q(ctx).Exec(ctx, string(sql)); err != nil {
+		return fmt.Errorf("migration %s: %w", strings.TrimPrefix(name, "migrations/"), err)
+	}
+	_, err = s.q(ctx).Exec(ctx, `INSERT INTO schema_migrations (version) VALUES ($1)`, version)
+	return err
 }
 
 // one reads a single row, saying what was not found.

@@ -37,11 +37,12 @@ flowchart LR
 3. **Slices form a DAG, lower to higher:** `config`, `projects`, `fleet` →
    `tasks` → `plans` → `runs`. A lower slice that has to trigger a higher one
    declares a hook interface, and the higher one implements it.
-4. **State lives in PostgreSQL, configuration in the config store.**
-   Tasks, messages and runs are in PostgreSQL. Settings, projects,
-   personas, the worker registry and the tokens handed to the workers
-   (encrypted) are in the config store (YAML files in
-   `~/.config/uniflow` for now). Git and unibox own repositories and
+4. **Configuration and state live in PostgreSQL.** Settings, personas,
+   projects, the worker registry and the tokens handed to the workers
+   (sealed by `token.key`) are tables beside tasks, messages and runs,
+   which refer to them by foreign keys; one transaction changes both
+   ([ADR 0021](adr/0021-configuration-lives-in-postgresql.md)). The
+   machine keeps only `uniflow.yaml` and `token.key`. Git and unibox own repositories and
    branches, and uniflow does not reach into either. A worker's machine
    owns its envs; the worker reports them ([ADR 0008](adr/0008-envs-are-the-workers-machine.md)).
 5. **Nothing in a sandbox holds a real credential.** An agent gets only
@@ -82,7 +83,7 @@ flowchart LR
 | `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine; the tokens handed to the workers, the agents' sign-ins, what each machine lacks |
 | `core/tasks` | tasks, their thread (messages), open questions, closing |
 | `core/runs` | agent runs: queue, dispatch, prompt, tool calls, message delivery |
-| `internal/server/store` | `postgres` (state), `files` (configuration in `~/.config/uniflow`), `memstore` (both, in memory, for tests); `localdb` starts a PostgreSQL container when no database is configured |
+| `internal/server/store` | `postgres` (configuration and state), `memstore` (both, in memory, for tests); `sealed` seals the secrets kept with `token.key`; `files` imports the YAML files of an earlier uniflow once; `localdb` starts a PostgreSQL container when no database is configured |
 | `internal/server/hub` | worker WebSocket connections |
 | `internal/server/bus` | in-process live events (SSE, Slack) |
 | `internal/server/api` | REST, SSE, the embedded SPA |

@@ -1,0 +1,151 @@
+//go:build integration
+
+package postgres_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/bitbyone/uniflow/internal/protocol"
+	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/config"
+	"github.com/bitbyone/uniflow/internal/server/core/fleet"
+	"github.com/bitbyone/uniflow/internal/server/core/projects"
+	"github.com/bitbyone/uniflow/internal/server/core/runs"
+	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/store/postgres"
+)
+
+func TestTheConfigurationIsKeptWithItsPartsInOrder(t *testing.T) {
+	ctx := context.Background()
+	st := open(t, ctx)
+	for _, name := range []string{"engineer", "architect", "reviewer"} {
+		must(t, st.UpsertPersona(ctx, config.Persona{Name: name, DisplayName: name, Agent: "claude", PromptTemplate: "{{.Task}}"}))
+	}
+	p := projects.Project{Name: "web", Env: "dev", Persona: "engineer", SlackChannel: "C1", Operator: true,
+		Repos:       []projects.Repo{{URL: "https://x/b.git", BaseBranch: "main"}, {URL: "https://x/a.git"}},
+		Team:        []string{"reviewer", "engineer", "architect"},
+		Flows:       []projects.Flow{{Name: "review", Source: "# kept\nname: review\n"}, {Name: "build", Source: "name: build\n"}},
+		DefaultFlow: "review"}
+	must(t, st.CreateProject(ctx, &p))
+	must(t, st.UpsertWorker(ctx, fleet.Worker{ID: "box", Approved: true, SecretHash: "h", Settings: fleet.DefaultSettings()}))
+
+	got, err := st.ProjectBySlackChannel(ctx, "C1")
+	must(t, err)
+
+	if got.ID != p.ID || !got.Operator || got.DefaultFlow != "review" || got.Repos[0].URL != "https://x/b.git" || got.Repos[1].BaseBranch != "" {
+		t.Fatalf("project %+v", got)
+	}
+	if strings.Join(got.Team, ",") != "reviewer,architect" || got.Flows[0].Source != "# kept\nname: review\n" || got.Flows[1].Name != "build" {
+		t.Fatalf("team %v, flows %+v", got.Team, got.Flows)
+	}
+	got.Team, got.Flows, got.DefaultFlow, got.SlackChannel = []string{"architect"}, nil, "", ""
+	must(t, st.UpdateProject(ctx, got))
+	again, _ := st.GetProject(ctx, p.ID)
+	if len(again.Team) != 1 || len(again.Flows) != 0 || again.SlackChannel != "" || len(again.Repos) != 2 {
+		t.Fatalf("updated %+v", again)
+	}
+	w, err := st.GetWorker(ctx, "box")
+	must(t, err)
+	if w.Settings != fleet.DefaultSettings() || !w.Approved {
+		t.Fatalf("worker %+v", w)
+	}
+}
+
+func TestTheDatabaseRefusesWhatTheConfigurationDoesNotHave(t *testing.T) {
+	ctx := context.Background()
+	st := open(t, ctx)
+	must(t, st.UpsertPersona(ctx, config.DefaultPersona()))
+	a := projects.Project{Name: "a", Env: "dev", Persona: "engineer", SlackChannel: "C1"}
+	must(t, st.CreateProject(ctx, &a))
+
+	for what, err := range map[string]error{
+		"a lead that is no persona":  st.CreateProject(ctx, &projects.Project{Name: "b", Env: "dev", Persona: "nobody"}),
+		"a name taken":               st.CreateProject(ctx, &projects.Project{Name: "a", Env: "dev", Persona: "engineer"}),
+		"a channel taken":            st.CreateProject(ctx, &projects.Project{Name: "c", Env: "dev", Persona: "engineer", SlackChannel: "C1"}),
+		"a default flow it lacks":    st.UpdateProject(ctx, projects.Project{ID: a.ID, Name: "a", Env: "dev", Persona: "engineer", DefaultFlow: "nope"}),
+		"a task of no project":       st.CreateTask(ctx, &tasks.Task{ProjectID: 99, Title: "x", State: tasks.StateQueued}),
+		"a run of a persona not had": st.CreateRun(ctx, &runs.Run{TaskID: task(t, st, a.ID), Persona: "nobody", State: runs.StateQueued}),
+	} {
+		if err == nil {
+			t.Errorf("%s was kept", what)
+		}
+		if what != "a task of no project" && what != "a run of a persona not had" && !errors.Is(err, core.ErrConflict) && !errors.Is(err, core.ErrInvalid) {
+			t.Errorf("%s: %v, neither conflict nor invalid", what, err)
+		}
+	}
+}
+
+func TestSecretsAreSealedInTheDatabase(t *testing.T) {
+	ctx := context.Background()
+	st := open(t, ctx)
+	must(t, st.SaveSettings(ctx, config.Settings{Slack: config.Slack{Enabled: true, AppToken: "xapp-1", BotToken: "xoxb-1"}, KrokiURL: "http://k"}))
+	must(t, st.PutToken(ctx, fleet.Token{Token: protocol.Token{Service: "github", Env: "dev"}, Value: "ghp_secret", Version: "v1"}))
+	must(t, st.PutToken(ctx, fleet.Token{Token: protocol.Token{Service: "copilot"}, Value: "github_pat_x", Version: "v1"}))
+
+	var app, bot, gh string
+	must(t, st.InTx(ctx, func(ctx context.Context) error {
+		return postgres.Raw(st, ctx, `SELECT s.slack_app_token, s.slack_bot_token, t.value FROM settings s, tokens t WHERE t.service = 'github'`, &app, &bot, &gh)
+	}))
+	for _, v := range []string{app, bot, gh} {
+		if !strings.HasPrefix(v, "v1:") || strings.Contains(v, "secret") || strings.Contains(v, "xoxb") {
+			t.Fatalf("kept in the clear: %q", v)
+		}
+	}
+	s, err := st.GetSettings(ctx)
+	must(t, err)
+	ts, err := st.ListTokens(ctx)
+	must(t, err)
+	if s.Slack.AppToken != "xapp-1" || s.Slack.BotToken != "xoxb-1" || len(ts) != 2 || ts[0].Value != "github_pat_x" || ts[1].Value != "ghp_secret" {
+		t.Fatalf("settings %+v, tokens %+v", s.Slack.Enabled, len(ts))
+	}
+	must(t, st.DeleteToken(ctx, protocol.Token{Service: "github", Env: "dev"}))
+	if ts, _ := st.ListTokens(ctx); len(ts) != 1 {
+		t.Fatalf("%d tokens", len(ts))
+	}
+}
+
+// An earlier uniflow's configuration files are imported as the database
+// migrates, before its state is made to refer to them.
+func TestTheConfigurationOfFilesIsImportedUnderTheStateThatReferredToIt(t *testing.T) {
+	ctx := context.Background()
+	created := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	st := openWith(t, ctx, postgres.Options{Import: func(ctx context.Context, st *postgres.Store) error {
+		// The state as it was before: tasks of project 3, no lead.
+		if err := postgres.Raw(st, ctx, `INSERT INTO tasks (project_id, title, state, lead) VALUES (3, 'old', 'done', '') RETURNING id`, new(int64)); err != nil {
+			return err
+		}
+		return st.Restore(ctx, postgres.Configuration{
+			Personas:      []config.Persona{config.DefaultPersona()},
+			Projects:      []projects.Project{{ID: 3, Name: "web", Env: "dev", Persona: "engineer", CreatedAt: created}},
+			NextProjectID: 5,
+			Workers:       []fleet.Worker{{ID: "box", Approved: true, SecretHash: "h", Settings: fleet.DefaultSettings()}},
+		})
+	}})
+
+	ts, err := st.ListTasks(ctx, tasks.Filter{ProjectID: 3})
+	must(t, err)
+	if len(ts) != 1 || ts[0].Lead != "" {
+		t.Fatalf("tasks %+v", ts)
+	}
+	p, err := st.GetProject(ctx, 3)
+	must(t, err)
+	if !p.CreatedAt.Equal(created) {
+		t.Fatalf("project %+v", p)
+	}
+	next := projects.Project{Name: "api", Env: "dev", Persona: "engineer"}
+	must(t, st.CreateProject(ctx, &next))
+	if next.ID != 5 {
+		t.Fatalf("a new project took id %d", next.ID)
+	}
+}
+
+func task(t *testing.T, st *postgres.Store, projectID int64) int64 {
+	t.Helper()
+	x := tasks.Task{ProjectID: projectID, Title: "x", State: tasks.StateQueued}
+	must(t, st.CreateTask(context.Background(), &x))
+	return x.ID
+}

@@ -19,11 +19,12 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/store/localdb"
 	"github.com/bitbyone/uniflow/internal/server/store/memstore"
 	"github.com/bitbyone/uniflow/internal/server/store/postgres"
+	"github.com/bitbyone/uniflow/internal/server/store/sealed"
 )
 
 // Bootstrap is what the control plane needs before it can read anything
-// else: ~/.config/uniflow/uniflow.yaml. All other configuration is set in
-// the web UI.
+// else: ~/.config/uniflow/uniflow.yaml, and token.key beside it. All other
+// configuration is in the database, set in the web UI.
 type Bootstrap struct {
 	Listen   string `yaml:"listen"`
 	Database struct {
@@ -53,9 +54,8 @@ func DefaultConfigDir() string {
 
 // Start runs the control plane until ctx ends.
 func Start(ctx context.Context, o StartOptions) error {
-	cfg, err := files.Open(o.ConfigDir)
-	if err != nil {
-		return err
+	if err := os.MkdirAll(o.ConfigDir, 0o700); err != nil {
+		return fmt.Errorf("config directory: %w", err)
 	}
 	boot, err := loadBootstrap(o.ConfigDir)
 	if err != nil {
@@ -64,27 +64,32 @@ func Start(ctx context.Context, o StartOptions) error {
 	if o.Listen != "" {
 		boot.Listen = o.Listen
 	}
-	var state StateStore
+	var st Store
 	if o.Memory {
-		o.Log.Warn("state is kept in memory and lost on restart (--memory)")
-		state = memstore.New()
+		o.Log.Warn("configuration and state are kept in memory and lost on restart (--memory)")
+		st = memstore.New()
 	} else {
-		pg, err := openState(ctx, o.ConfigDir, &boot, o.Log)
+		box, err := sealed.Load(o.ConfigDir)
+		if err != nil {
+			return err
+		}
+		pg, err := openStore(ctx, o.ConfigDir, &boot, box, o.Log)
 		if err != nil {
 			return err
 		}
 		defer pg.Close()
-		state = pg
+		st = pg
 	}
-	s, err := New(ctx, state, cfg, o.SPA, o.Log)
+	s, err := New(ctx, st, o.SPA, o.Log)
 	if err != nil {
 		return err
 	}
-	o.Log.Info("configuration", "dir", o.ConfigDir)
 	return s.Run(ctx, boot.Listen)
 }
 
-func openState(ctx context.Context, dir string, boot *Bootstrap, log *slog.Logger) (*postgres.Store, error) {
+// openStore opens the database, importing the configuration files of an
+// earlier uniflow into it as it migrates, and then puts them aside.
+func openStore(ctx context.Context, dir string, boot *Bootstrap, box *sealed.Box, log *slog.Logger) (*postgres.Store, error) {
 	url := boot.Database.URL
 	if url == "" {
 		if boot.Database.LocalPassword == "" {
@@ -93,18 +98,38 @@ func openState(ctx context.Context, dir string, boot *Bootstrap, log *slog.Logge
 				return nil, err
 			}
 		}
-		o := localdb.Defaults(boot.Database.LocalPassword)
-		if err := localdb.Ensure(ctx, o, log); err != nil {
+		db := localdb.Defaults(boot.Database.LocalPassword)
+		if err := localdb.Ensure(ctx, db, log); err != nil {
 			return nil, err
 		}
-		url = o.URL()
+		url = db.URL()
 	}
+	imported := false
+	o := postgres.Options{Box: box, Import: func(ctx context.Context, pg *postgres.Store) error {
+		c, ok, err := files.Read(dir, box)
+		if err != nil || !ok {
+			return err
+		}
+		imported = true
+		return pg.Restore(ctx, postgres.Configuration{Settings: c.Settings, Personas: c.Personas, Projects: c.Projects,
+			NextProjectID: c.NextProjectID, Workers: c.Workers, Tokens: c.Tokens})
+	}}
 	// A database just started takes a moment to accept connections.
 	deadline := time.Now().Add(60 * time.Second)
 	for {
-		pg, err := postgres.Open(ctx, url)
+		pg, err := postgres.Open(ctx, url, o)
 		if err == nil {
+			if imported {
+				log.Info("the configuration files are imported into the database", "dir", dir)
+				if err := files.PutAside(dir); err != nil {
+					log.Warn("put the imported configuration files aside", "err", err)
+				}
+			}
 			return pg, nil
+		}
+		if imported {
+			// The import is undone with the migration; the files stay.
+			return nil, fmt.Errorf("database: %w", err)
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
 			return nil, fmt.Errorf("database: %w", err)

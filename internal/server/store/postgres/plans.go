@@ -11,7 +11,7 @@ import (
 
 // plans.Store
 
-const planCols = `id, spec, summary, state, by_who, task_id, run_id, question_id, results, decided_by, created_at, decided_at`
+const planCols = `id, spec, summary, state, by_who, coalesce(task_id, 0), coalesce(run_id, 0), coalesce(question_id, 0), results, decided_by, created_at, decided_at`
 
 func scanPlan(r pgx.CollectableRow) (p plans.Plan, err error) {
 	var spec, results []byte
@@ -30,7 +30,7 @@ func (s *Store) CreatePlan(ctx context.Context, p *plans.Plan) error {
 	results, _ := json.Marshal(p.Results)
 	return s.q(ctx).QueryRow(ctx, `
 		INSERT INTO plans (spec, summary, state, by_who, task_id, run_id, question_id, results)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, created_at`,
+		VALUES ($1, $2, $3, $4, NULLIF($5::bigint, 0), NULLIF($6::bigint, 0), NULLIF($7::bigint, 0), $8) RETURNING id, created_at`,
 		spec, p.Summary, p.State, p.By, p.TaskID, p.RunID, p.QuestionID, results).Scan(&p.ID, &p.CreatedAt)
 }
 
@@ -47,7 +47,7 @@ func (s *Store) LockPlan(ctx context.Context, id int64) (plans.Plan, error) {
 func (s *Store) UpdatePlan(ctx context.Context, p plans.Plan) error {
 	results, _ := json.Marshal(p.Results)
 	tag, err := s.q(ctx).Exec(ctx, `
-		UPDATE plans SET state = $2, question_id = $3, results = $4, decided_by = $5, decided_at = $6 WHERE id = $1`,
+		UPDATE plans SET state = $2, question_id = NULLIF($3::bigint, 0), results = $4, decided_by = $5, decided_at = $6 WHERE id = $1`,
 		p.ID, p.State, p.QuestionID, results, p.DecidedBy, p.DecidedAt)
 	return affected(tag, err, "plan", p.ID)
 }
@@ -58,6 +58,6 @@ func (s *Store) ListPlans(ctx context.Context, limit int) ([]plans.Plan, error) 
 }
 
 func (s *Store) PlanByQuestion(ctx context.Context, questionID int64) (plans.Plan, error) {
-	rows, err := s.q(ctx).Query(ctx, `SELECT `+planCols+` FROM plans WHERE question_id = $1 AND $1 <> 0`, questionID)
+	rows, err := s.q(ctx).Query(ctx, `SELECT `+planCols+` FROM plans WHERE question_id = $1`, questionID)
 	return one(rows, err, scanPlan, "plan of question", questionID)
 }

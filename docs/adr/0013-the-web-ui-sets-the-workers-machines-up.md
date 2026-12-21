@@ -1,6 +1,6 @@
 # 0013. The web UI hands tokens to the workers and signs their agents in
 
-- Status: accepted
+- Status: accepted; the tokens are kept in PostgreSQL since [0021](0021-configuration-lives-in-postgresql.md)
 - Date: 2026-12-19
 - Amends: 0008
 

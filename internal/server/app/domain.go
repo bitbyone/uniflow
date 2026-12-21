@@ -14,21 +14,17 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
 
-// StateStore holds tasks and runs: postgres, or memstore in tests.
-type StateStore interface {
-	core.TxRunner
-	tasks.Store
-	runs.Store
-	plans.Store
-}
-
-// ConfigStore holds configuration: files, or memstore in tests.
-type ConfigStore interface {
+// Store holds uniflow's configuration and state in one database, so that
+// one transaction changes both: postgres, or memstore in tests.
+type Store interface {
 	core.TxRunner
 	config.Store
 	projects.Store
 	fleet.Store
 	fleet.TokenStore
+	tasks.Store
+	runs.Store
+	plans.Store
 }
 
 // Domain is the slices, wired to each other.
@@ -47,16 +43,16 @@ type Workers interface {
 	fleet.Link
 }
 
-func NewDomain(state StateStore, cfg ConfigStore, pub core.Publisher, w Workers, r runs.Renderer, log *slog.Logger) *Domain {
+func NewDomain(st Store, pub core.Publisher, w Workers, r runs.Renderer, log *slog.Logger) *Domain {
 	d := &Domain{
-		Config:   config.NewService(cfg, cfg, pub),
-		Projects: projects.NewService(cfg, cfg, pub),
-		Fleet:    fleet.NewService(cfg, cfg, cfg, pub, w),
-		Tasks:    tasks.NewService(state, state, pub),
+		Config:   config.NewService(st, st, pub),
+		Projects: projects.NewService(st, st, pub),
+		Fleet:    fleet.NewService(st, st, st, pub, w),
+		Tasks:    tasks.NewService(st, st, pub),
 	}
-	d.Plans = plans.NewService(state, state, pub, d.Config, d.Projects, d.Fleet, d.Tasks)
+	d.Plans = plans.NewService(st, st, pub, d.Config, d.Projects, d.Fleet, d.Tasks)
 	d.Runs = runs.NewService(runs.Deps{
-		Store: state, Tx: state, Pub: pub, Gateway: w, Renderer: r,
+		Store: st, Tx: st, Pub: pub, Gateway: w, Renderer: r,
 		Tasks: d.Tasks, Projects: d.Projects, Config: d.Config, Fleet: d.Fleet, Plans: d.Plans, Log: log,
 	})
 	d.Tasks.SetHooks(d.Runs)
