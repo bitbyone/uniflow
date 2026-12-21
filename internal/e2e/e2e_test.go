@@ -72,7 +72,7 @@ func start(t *testing.T) *system {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	st := memstore.New()
-	srv, err := app.New(ctx, st, st, fstest.MapFS{}, log)
+	srv, err := app.New(ctx, st, fstest.MapFS{}, log)
 	if err != nil {
 		t.Fatal(err)
 	}

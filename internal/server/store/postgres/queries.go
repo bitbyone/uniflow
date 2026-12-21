@@ -14,7 +14,7 @@ import (
 
 // tasks.Store
 
-const taskCols = `id, project_id, title, state, status_text, lead, flow, created_by, slack_channel, slack_thread_ts, slack_status_ts, created_at, updated_at`
+const taskCols = `id, project_id, title, state, status_text, coalesce(lead, ''), flow, created_by, slack_channel, slack_thread_ts, slack_status_ts, created_at, updated_at`
 
 func scanTask(r pgx.CollectableRow) (t tasks.Task, err error) {
 	err = r.Scan(&t.ID, &t.ProjectID, &t.Title, &t.State, &t.StatusText, &t.Lead, &t.Flow, &t.CreatedBy, &t.SlackChannel, &t.SlackThreadTS, &t.SlackStatusTS, &t.CreatedAt, &t.UpdatedAt)
@@ -24,7 +24,7 @@ func scanTask(r pgx.CollectableRow) (t tasks.Task, err error) {
 func (s *Store) CreateTask(ctx context.Context, t *tasks.Task) error {
 	return s.q(ctx).QueryRow(ctx, `
 		INSERT INTO tasks (project_id, title, state, status_text, lead, flow, created_by, slack_channel, slack_thread_ts, slack_status_ts)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id, created_at, updated_at`,
+		VALUES ($1, $2, $3, $4, NULLIF($5::text, ''), $6, $7, $8, $9, $10) RETURNING id, created_at, updated_at`,
 		t.ProjectID, t.Title, t.State, t.StatusText, t.Lead, t.Flow, t.CreatedBy, t.SlackChannel, t.SlackThreadTS, t.SlackStatusTS,
 	).Scan(&t.ID, &t.CreatedAt, &t.UpdatedAt)
 }
@@ -42,7 +42,7 @@ func (s *Store) LockTask(ctx context.Context, id int64) (tasks.Task, error) {
 func (s *Store) UpdateTask(ctx context.Context, t tasks.Task) error {
 	tag, err := s.q(ctx).Exec(ctx, `
 		UPDATE tasks SET title = $2, state = $3, status_text = $4, slack_channel = $5, slack_thread_ts = $6,
-			slack_status_ts = $7, lead = $8, flow = $9, updated_at = now() WHERE id = $1`,
+			slack_status_ts = $7, lead = NULLIF($8::text, ''), flow = $9, updated_at = now() WHERE id = $1`,
 		t.ID, t.Title, t.State, t.StatusText, t.SlackChannel, t.SlackThreadTS, t.SlackStatusTS, t.Lead, t.Flow)
 	return affected(tag, err, "task", t.ID)
 }
@@ -61,7 +61,7 @@ func (s *Store) TaskBySlackThread(ctx context.Context, channel, threadTS string)
 	return one(rows, err, scanTask, "task of thread", channel+"/"+threadTS)
 }
 
-const messageCols = `id, task_id, author, text, attachment_id, question_id, to_persona, kind, slack_ts, created_at`
+const messageCols = `id, task_id, author, text, attachment_id, question_id, coalesce(to_persona, ''), kind, slack_ts, created_at`
 
 func scanMessage(r pgx.CollectableRow) (m tasks.Message, err error) {
 	err = r.Scan(&m.ID, &m.TaskID, &m.Author, &m.Text, &m.AttachmentID, &m.QuestionID, &m.To, &m.Kind, &m.SlackTS, &m.CreatedAt)
@@ -71,7 +71,7 @@ func scanMessage(r pgx.CollectableRow) (m tasks.Message, err error) {
 func (s *Store) CreateMessage(ctx context.Context, m *tasks.Message) error {
 	return s.q(ctx).QueryRow(ctx, `
 		INSERT INTO messages (task_id, author, text, attachment_id, question_id, to_persona, kind, slack_ts)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		VALUES ($1, $2, $3, $4, $5, NULLIF($6::text, ''), $7, $8)
 		RETURNING id, created_at`, m.TaskID, m.Author, m.Text, m.AttachmentID, m.QuestionID, m.To, m.Kind, m.SlackTS).Scan(&m.ID, &m.CreatedAt)
 }
 
@@ -121,7 +121,7 @@ func (s *Store) PutFlowRun(ctx context.Context, f tasks.FlowRun) error {
 	return err
 }
 
-const eventCols = `id, task_id, run_id, at, kind, actor, actor_kind, target, summary, data`
+const eventCols = `id, task_id, coalesce(run_id, 0), at, kind, actor, actor_kind, target, summary, data`
 
 func scanEvent(r pgx.CollectableRow) (e tasks.Event, err error) {
 	var data []byte
@@ -139,7 +139,7 @@ func (s *Store) CreateEvent(ctx context.Context, e *tasks.Event) error {
 	}
 	return s.q(ctx).QueryRow(ctx, `
 		INSERT INTO task_events (task_id, run_id, at, kind, actor, actor_kind, target, summary, data)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb) RETURNING id`,
+		VALUES ($1, NULLIF($2::bigint, 0), $3, $4, $5, $6, $7, $8, $9::jsonb) RETURNING id`,
 		e.TaskID, e.RunID, e.At, e.Kind, e.Actor, e.ActorKind, e.Target, e.Summary, data).Scan(&e.ID)
 }
 
@@ -148,7 +148,7 @@ func (s *Store) ListEvents(ctx context.Context, taskID, afterID int64) ([]tasks.
 	return all(rows, err, scanEvent)
 }
 
-const questionCols = `id, task_id, run_id, call_id, text, options, answer, answered_by, answered_at, created_at`
+const questionCols = `id, task_id, coalesce(run_id, 0), call_id, text, options, answer, answered_by, answered_at, created_at`
 
 func scanQuestion(r pgx.CollectableRow) (q tasks.Question, err error) {
 	err = r.Scan(&q.ID, &q.TaskID, &q.RunID, &q.CallID, &q.Text, &q.Options, &q.Answer, &q.AnsweredBy, &q.AnsweredAt, &q.CreatedAt)
@@ -161,7 +161,7 @@ func (s *Store) CreateQuestion(ctx context.Context, q *tasks.Question) error {
 		opts = []tasks.Option{}
 	}
 	return s.q(ctx).QueryRow(ctx, `
-		INSERT INTO questions (task_id, run_id, call_id, text, options) VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO questions (task_id, run_id, call_id, text, options) VALUES ($1, NULLIF($2::bigint, 0), $3, $4, $5)
 		RETURNING id, created_at`, q.TaskID, q.RunID, q.CallID, q.Text, opts).Scan(&q.ID, &q.CreatedAt)
 }
 
@@ -196,7 +196,7 @@ func (s *Store) GetAttachment(ctx context.Context, id int64) (tasks.Attachment, 
 
 // runs.Store
 
-const runCols = `id, task_id, persona, state, worker_id, agent, model, effort, env, token, read_cursor, summary, error,
+const runCols = `id, task_id, persona, state, coalesce(worker_id, ''), agent, model, effort, env, token, read_cursor, summary, error,
 	attach_command, usage, created_at, assigned_at, started_at, finished_at`
 
 func scanRun(r pgx.CollectableRow) (x runs.Run, err error) {
@@ -223,7 +223,7 @@ func (s *Store) LockRun(ctx context.Context, id int64) (runs.Run, error) {
 
 func (s *Store) UpdateRun(ctx context.Context, r runs.Run) error {
 	tag, err := s.q(ctx).Exec(ctx, `
-		UPDATE runs SET state = $2, worker_id = $3, agent = $4, model = $5, effort = $6, env = $7, token = $8,
+		UPDATE runs SET state = $2, worker_id = NULLIF($3::text, ''), agent = $4, model = $5, effort = $6, env = $7, token = $8,
 			read_cursor = $9, summary = $10, error = $11, attach_command = $12, assigned_at = $13, started_at = $14,
 			finished_at = $15 WHERE id = $1`,
 		r.ID, r.State, r.WorkerID, r.Agent, r.Model, r.Effort, r.Env, r.Token, r.ReadCursor, r.Summary, r.Error,

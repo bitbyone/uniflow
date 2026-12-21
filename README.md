@@ -58,9 +58,10 @@ Then do the rest in the web UI:
 4. Write a message in the project's channel, or start a task under
    **Tasks**.
 
-Configuration is in `~/.config/uniflow`: `uniflow.yaml` (address,
-database), and the YAML files the web UI writes. Without `database.url`,
-`uniflow start` runs PostgreSQL in Docker (`uniflow-postgres`).
+Everything the web UI sets is in PostgreSQL. `~/.config/uniflow` holds
+only `uniflow.yaml` (address, database) and `token.key`, which seals the
+secrets in the database. Without `database.url`, `uniflow start` runs
+PostgreSQL in Docker (`uniflow-postgres`).
 
 ## Develop
 

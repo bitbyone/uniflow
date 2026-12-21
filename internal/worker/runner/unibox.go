@@ -145,7 +145,7 @@ func (u *Unibox) Start(ctx context.Context, spec protocol.RunSpec) (Session, err
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start unibox: %w", err)
 	}
-	s := &acpSession{u: u, spec: spec, cmd: cmd,
+	s := &acpSession{u: u, spec: spec, cmd: cmd, specFile: specFile,
 		done: make(chan struct{}), logs: make(chan string, 256), usage: make(chan protocol.Usage, 1),
 		turns: make(chan string, 64), stopped: make(chan struct{})}
 	s.conn = acp.Connect(stdout, stdin, s)
@@ -161,6 +161,8 @@ type acpSession struct {
 	spec protocol.RunSpec
 	cmd  *exec.Cmd
 	conn *acp.Conn
+	// specFile is unibox's spec of the run, gone once unibox is.
+	specFile string
 
 	done     chan struct{}
 	err      error
@@ -244,6 +246,7 @@ func (s *acpSession) Stop(ctx context.Context) error {
 
 func (s *acpSession) wait() {
 	err := s.cmd.Wait()
+	_ = os.Remove(s.specFile)
 	select {
 	case <-s.stopped:
 	default:
