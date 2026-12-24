@@ -8,6 +8,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
+	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
 	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
@@ -25,16 +26,18 @@ type Store interface {
 	tasks.Store
 	runs.Store
 	plans.Store
+	knowledge.Store
 }
 
 // Domain is the slices, wired to each other.
 type Domain struct {
-	Config   *config.Service
-	Projects *projects.Service
-	Fleet    *fleet.Service
-	Tasks    *tasks.Service
-	Plans    *plans.Service
-	Runs     *runs.Service
+	Config    *config.Service
+	Projects  *projects.Service
+	Fleet     *fleet.Service
+	Tasks     *tasks.Service
+	Plans     *plans.Service
+	Knowledge *knowledge.Service
+	Runs      *runs.Service
 }
 
 // Workers is how the domain reaches workers: the hub.
@@ -43,17 +46,18 @@ type Workers interface {
 	fleet.Link
 }
 
-func NewDomain(st Store, pub core.Publisher, w Workers, r runs.Renderer, log *slog.Logger) *Domain {
+func NewDomain(st Store, pub core.Publisher, w Workers, r runs.Renderer, repos knowledge.Repositories, log *slog.Logger) *Domain {
 	d := &Domain{
-		Config:   config.NewService(st, st, pub),
-		Projects: projects.NewService(st, st, pub),
-		Fleet:    fleet.NewService(st, st, st, pub, w),
-		Tasks:    tasks.NewService(st, st, pub),
+		Config:    config.NewService(st, st, pub),
+		Projects:  projects.NewService(st, st, pub),
+		Fleet:     fleet.NewService(st, st, st, pub, w),
+		Tasks:     tasks.NewService(st, st, pub),
+		Knowledge: knowledge.NewService(st, st, pub, repos, log),
 	}
 	d.Plans = plans.NewService(st, st, pub, d.Config, d.Projects, d.Fleet, d.Tasks)
 	d.Runs = runs.NewService(runs.Deps{
 		Store: st, Tx: st, Pub: pub, Gateway: w, Renderer: r,
-		Tasks: d.Tasks, Projects: d.Projects, Config: d.Config, Fleet: d.Fleet, Plans: d.Plans, Log: log,
+		Tasks: d.Tasks, Projects: d.Projects, Config: d.Config, Fleet: d.Fleet, Plans: d.Plans, Knowledge: d.Knowledge, Log: log,
 	})
 	d.Tasks.SetHooks(d.Runs)
 	return d

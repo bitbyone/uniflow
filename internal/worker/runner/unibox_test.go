@@ -24,7 +24,7 @@ func TestUniboxSpecClonesTheReposOnTheTaskBranchAndLeavesThePromptToACP(t *testi
 		Repos: []protocol.Repo{{URL: "https://github.com/x/y.git", Branch: protocol.Branch{Name: "uniflow/task-3", Create: true, From: "main"}}},
 	}
 
-	got, _ := json.Marshal(UniboxSpec(spec))
+	got, _ := json.Marshal(UniboxSpec(spec, ""))
 
 	want := `{"agent":"claude","effort":null,"env":"dev","kind":"unibox.run/v1","model":null,"name":"uf-3-7","prompt":"",` +
 		`"repos":[{"branch":{"create":true,"from":"main","name":"uniflow/task-3"},"repo":"https://github.com/x/y.git","source":"clone"}],` +
@@ -158,7 +158,7 @@ func TestARunIsAnACPSessionWhoseTurnsAreItsPromptAndEachNotification(t *testing.
 	u := &Unibox{Bin: bin, Dir: filepath.Join(dir, "runs"), MCPURL: "http://host.docker.internal:7071/mcp"}
 	ctx := context.Background()
 
-	s, err := u.Start(ctx, protocol.RunSpec{RunID: 7, TaskID: 3, Env: "dev", Model: "sonnet", Prompt: "fix the login"})
+	s, err := u.Start(ctx, protocol.RunSpec{RunID: 7, TaskID: 3, Env: "dev", Model: "sonnet", Prompt: "fix the login"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

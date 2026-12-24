@@ -7,6 +7,7 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
@@ -168,6 +169,19 @@ func (s *Service) lose(ctx context.Context, r Run, why string) error {
 		}
 		return s.Tasks.Fail(ctx, r.TaskID, why+".")
 	})
+}
+
+// Files are the files of a run given to a worker: its skills and
+// documents.
+func (s *Service) Files(ctx context.Context, workerID string, runID int64) ([]knowledge.File, error) {
+	r, err := s.Store.GetRun(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	if r.WorkerID != workerID || !r.State.OnWorker() {
+		return nil, fmt.Errorf("run %d is not active on worker %s: %w", runID, workerID, core.ErrConflict)
+	}
+	return s.Knowledge.RunFiles(ctx, runID)
 }
 
 // onWorker locks a run that a worker reports on, checking it is that

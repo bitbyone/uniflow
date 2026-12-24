@@ -39,8 +39,9 @@ type Unibox struct {
 func (u *Unibox) Name() string { return "unibox" }
 
 // UniboxSpec is the unibox.run/v1 spec of a run. Its prompt is empty: over
-// ACP the worker sends it as the first turn, and picks the model.
-func UniboxSpec(spec protocol.RunSpec) map[string]any {
+// ACP the worker sends it as the first turn, and picks the model. files is
+// a directory copied into the task's, if any.
+func UniboxSpec(spec protocol.RunSpec, files string) map[string]any {
 	nullable := func(s string) any {
 		if s == "" {
 			return nil
@@ -54,7 +55,7 @@ func UniboxSpec(spec protocol.RunSpec) map[string]any {
 			"branch": map[string]any{"name": r.Branch.Name, "create": r.Branch.Create, "from": nullable(r.Branch.From)},
 		})
 	}
-	return map[string]any{
+	out := map[string]any{
 		"kind": "unibox.run/v1", "name": TaskName(spec), "env": spec.Env, "sandbox": nil,
 		"agent": nullable(spec.Agent), "model": nil, "effort": nil,
 		// Removed by uniflow when the task ends, not when a session does,
@@ -62,6 +63,10 @@ func UniboxSpec(spec protocol.RunSpec) map[string]any {
 		"resume": false, "rm": false,
 		"prompt": "", "repos": repos,
 	}
+	if files != "" {
+		out["files"] = files
+	}
+	return out
 }
 
 // TaskName is the unibox task of a run.
@@ -116,12 +121,12 @@ func lsRemote(ctx context.Context, url, branch string) (bool, error) {
 	return strings.TrimSpace(string(out)) != "", err
 }
 
-func (u *Unibox) Start(ctx context.Context, spec protocol.RunSpec) (Session, error) {
+func (u *Unibox) Start(ctx context.Context, spec protocol.RunSpec, files string) (Session, error) {
 	if err := os.MkdirAll(u.Dir, 0o700); err != nil {
 		return nil, err
 	}
 	spec = u.settle(ctx, spec)
-	b, err := json.MarshalIndent(UniboxSpec(spec), "", "  ")
+	b, err := json.MarshalIndent(UniboxSpec(spec, files), "", "  ")
 	if err != nil {
 		return nil, err
 	}

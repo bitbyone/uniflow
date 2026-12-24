@@ -15,6 +15,7 @@
     ['/workers', 'Workers', 'server'],
     ['/projects', 'Projects', 'folder-open'],
     ['/personas', 'Personas', 'robot'],
+    ['/knowledge', 'Knowledge', 'book'],
     ['/plans', 'Plans', 'clipboard-list'],
     ['/settings', 'Settings', 'gear'],
   ]

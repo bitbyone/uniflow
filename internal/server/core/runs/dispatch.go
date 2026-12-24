@@ -134,13 +134,18 @@ func (s *Service) spec(ctx context.Context, r Run) (protocol.RunSpec, int64, err
 		}
 		prompt += brief
 	}
+	given, about, err := s.Knowledge.Give(ctx, r.ID, r.Persona, r.Agent, p.ID)
+	if err != nil {
+		return none, 0, err
+	}
+	prompt += about
 	branchExists, err := s.branchStarted(ctx, t.ID, r)
 	if err != nil {
 		return none, 0, err
 	}
 	spec := protocol.RunSpec{
 		RunID: r.ID, TaskID: t.ID, Persona: persona.Name, Agent: r.Agent, Model: r.Model,
-		Effort: r.Effort, Env: r.Env, Prompt: prompt, JobToken: r.Token,
+		Effort: r.Effort, Env: r.Env, Prompt: prompt, JobToken: r.Token, Files: len(given) > 0,
 	}
 	for _, repo := range p.Repos {
 		// Another persona's branch starts from the lead's, which the

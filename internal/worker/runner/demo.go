@@ -22,7 +22,7 @@ type Demo struct {
 
 func (d *Demo) Name() string { return "demo" }
 
-func (d *Demo) Start(ctx context.Context, spec protocol.RunSpec) (Session, error) {
+func (d *Demo) Start(ctx context.Context, spec protocol.RunSpec, _ string) (Session, error) {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	s := &demoSession{spec: spec, step: d.Step, cancel: cancel,
 		done: make(chan struct{}), logs: make(chan string, 64), notified: make(chan struct{}, 1)}

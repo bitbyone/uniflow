@@ -17,6 +17,7 @@
     [base, 'Overview', 'gauge'],
     [`${base}/tasks`, 'Tasks', 'list-check'],
     [`${base}/team`, 'Team', 'users'],
+    [`${base}/knowledge`, 'Knowledge', 'book'],
     [`${base}/flows`, 'Flows', 'code-branch'],
     [`${base}/settings`, 'Settings', 'gear'],
   ])

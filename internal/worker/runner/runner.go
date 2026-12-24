@@ -10,7 +10,10 @@ import (
 
 type Runner interface {
 	Name() string
-	Start(ctx context.Context, spec protocol.RunSpec) (Session, error)
+	// Start starts the agent of a run. files is a directory of what to put
+	// in the one the agent starts in, "" for nothing; it may go once the
+	// session is done.
+	Start(ctx context.Context, spec protocol.RunSpec, files string) (Session, error)
 }
 
 // TurnEnder is a session whose agent can end the turn it is on before

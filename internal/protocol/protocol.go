@@ -62,6 +62,8 @@ func Encode(typ string, payload any) ([]byte, error) {
 const (
 	RegisterPath = "/api/workers/register"
 	ConnectPath  = "/api/workers/connect"
+	// RunFilesPath is a tar of the files a run given to the worker has.
+	RunFilesPath = "/api/runs/{id}/files"
 )
 
 // Register announces a worker; it waits for the person's approval. The
@@ -303,6 +305,9 @@ type RunSpec struct {
 	Repos    []Repo `json:"repos"`
 	Prompt   string `json:"prompt"`
 	JobToken string `json:"job_token"`
+	// Files says the run has files, its skills and documents, to fetch
+	// from RunFilesPath into the directory its agent starts in.
+	Files bool `json:"files,omitempty"`
 }
 
 // Repo is a repository a run holds, as unibox takes it.
