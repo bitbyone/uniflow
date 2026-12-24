@@ -502,3 +502,49 @@ export interface LiveEvent {
   worker_id?: string
   id?: number
 }
+
+// PersonaPreview is all a run of a persona in a project would be given now.
+export interface PersonaPreview {
+  persona: Persona
+  lead: boolean
+  // The project's default flow, whose steps add what they are to do.
+  flow: string
+  // What it is told only in this project.
+  instructions: string
+  // The prompt, part after part.
+  parts: PromptPart[]
+  knowledge: KnowledgeChoice[]
+  mcp: MCPChoice[]
+  // About what it all takes, the tools of the MCP servers with it.
+  tokens: number
+  mcp_tokens: number
+  // What the last run of its agent and model said of its context, null
+  // when none did.
+  measured: { task_id: number; persona: string; at: string; start: number; size: number; own: number } | null
+}
+export type PartKind = 'instructions' | 'project' | 'task' | 'thread' | 'work' | 'team' | 'operator' | 'step' | 'skills' | 'docs' | 'mcp'
+export interface PromptPart {
+  kind: PartKind
+  text: string
+  tokens: number
+}
+export interface KnowledgeChoice extends Given {
+  item_id: number
+  source_id: number
+  // Those that give it, the narrowest first.
+  assignments: number[]
+  // The item of its name it gets and not this one, 0 when it gets this.
+  instead_of: number
+  prompt: string
+  // At the start, and what reading it adds.
+  tokens: number
+  on_use: number
+}
+export interface MCPChoice extends MCPGiven {
+  assignments: number[]
+  allowed: number
+  // Why it does not get it, '' when it does.
+  left_out: string
+  tokens: number
+  by_tool: Record<string, number>
+}

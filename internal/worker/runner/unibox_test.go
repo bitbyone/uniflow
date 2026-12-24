@@ -114,10 +114,6 @@ func fakeUnibox(record string, args []string) {
 			Params json.RawMessage `json:"params"`
 		}
 		_ = json.Unmarshal(in.Bytes(), &m)
-		if m.Method == "" {
-			fmt.Fprintf(f, "answer %s\n", in.Bytes())
-			continue
-		}
 		fmt.Fprintf(f, "%s %s\n", m.Method, m.Params)
 		reply := func(result any) { send(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": result}) }
 		update := func(u map[string]any) {
@@ -139,6 +135,10 @@ func fakeUnibox(record string, args []string) {
 			update(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Write hello.txt"})
 			send(map[string]any{"jsonrpc": "2.0", "id": 1000, "method": "session/request_permission", "params": map[string]any{"sessionId": "s1",
 				"options": []map[string]any{{"optionId": "no", "kind": "reject_once"}, {"optionId": "yes", "kind": "allow_once"}}}})
+			// The agent goes on once it is answered, as a real one does.
+			if in.Scan() {
+				fmt.Fprintf(f, "answer %s\n", in.Bytes())
+			}
 			update(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "on it: "}})
 			update(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": p.Prompt[0].Text}})
 			update(map[string]any{"sessionUpdate": "usage_update", "used": 25000, "size": 1000000, "cost": map[string]any{"amount": 0.25, "currency": "USD"}})
@@ -183,8 +183,14 @@ func TestARunIsAnACPSessionWhoseTurnsAreItsPromptAndEachNotification(t *testing.
 	}
 	await("on it: [uniflow] You have new messages from the person.")
 	await("[turn] end_turn")
-	for len(s.Usage()) > 0 {
-		usage = <-s.Usage()
+	for timeout := time.After(5 * time.Second); usage.Turns < 2; {
+		select {
+		case l := <-s.Logs():
+			logs = append(logs, l)
+		case usage = <-s.Usage():
+		case <-timeout:
+			t.Fatalf("the second turn did not end: %+v", usage)
+		}
 	}
 	if err := s.Stop(ctx); err != nil {
 		t.Fatal(err)
@@ -199,7 +205,7 @@ func TestARunIsAnACPSessionWhoseTurnsAreItsPromptAndEachNotification(t *testing.
 			t.Errorf("no %q in %q", want, logs)
 		}
 	}
-	want := protocol.Usage{Turns: 2, ContextUsed: 25000, ContextSize: 1000000, InputTokens: 200, OutputTokens: 20, Cost: 0.25, Currency: "USD"}
+	want := protocol.Usage{Turns: 2, ContextStart: 25000, ContextUsed: 25000, ContextSize: 1000000, InputTokens: 200, OutputTokens: 20, Cost: 0.25, Currency: "USD"}
 	if usage != want {
 		t.Errorf("usage %+v, want %+v", usage, want)
 	}

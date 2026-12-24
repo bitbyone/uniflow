@@ -11,46 +11,108 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core"
 )
 
-// Give settles which servers a run of a persona in a project gets, keeps
-// them as the run's, and says what to add to its prompt. Of a server given
-// more than once, the assignment given most narrowly says the tools. A
-// server without a tool to give, or not signed in to, is left out.
-func (s *Service) Give(ctx context.Context, runID int64, persona string, projectID int64) ([]Given, string, error) {
+// Choice is a server given to a persona in a project, and what of it the
+// persona gets.
+type Choice struct {
+	Given
+	// Assignments give it, the narrowest, which says the tools, first.
+	Assignments []int64 `json:"assignments"`
+	// Allowed is how many of its tools the person allows.
+	Allowed int `json:"allowed"`
+	// LeftOut is why the persona does not get it, "" when it does.
+	LeftOut string `json:"left_out"`
+	// Tokens are about what its tools take as an agent is told of them;
+	// ByTool is that of each allowed tool.
+	Tokens int64            `json:"tokens"`
+	ByTool map[string]int64 `json:"by_tool"`
+}
+
+// Brief is all a persona gets in a project.
+type Brief struct {
+	// Choices holds also the servers left out.
+	Choices []Choice
+	// Prompt is what to add to the prompt.
+	Prompt string
+	// Tokens are about what the tools of them all take.
+	Tokens int64
+}
+
+// Given are the servers it gets.
+func (b Brief) Given() []Given {
+	out := []Given{}
+	for _, c := range b.Choices {
+		if c.LeftOut == "" {
+			out = append(out, c.Given)
+		}
+	}
+	return out
+}
+
+// Brief settles which servers a run of a persona in a project would get
+// now. Of a server given more than once, the assignment given most
+// narrowly says the tools. A server without a tool to give, or not signed
+// in to, is left out.
+func (s *Service) Brief(ctx context.Context, persona string, projectID int64) (Brief, error) {
 	r, err := s.Registry(ctx)
 	if err != nil {
-		return nil, "", err
+		return Brief{}, err
 	}
-	given := []Given{}
+	b := Brief{}
 	for _, srv := range r.Servers {
-		var by *Assignment
+		var as []Assignment
 		for _, a := range r.Assignments {
-			if a.ServerID == srv.ID && (a.Persona == "" || a.Persona == persona) && (a.ProjectID == 0 || a.ProjectID == projectID) &&
-				(by == nil || a.narrow() > by.narrow()) {
-				by = &a
+			if a.ServerID == srv.ID && (a.Persona == "" || a.Persona == persona) && (a.ProjectID == 0 || a.ProjectID == projectID) {
+				as = append(as, a)
 			}
 		}
-		if by == nil {
+		if len(as) == 0 {
 			continue
 		}
-		g := Given{ServerID: srv.ID, Name: srv.Name, Tools: by.gives(srv)}
-		if len(g.Tools) == 0 || srv.Auth != None && !srv.HasSecret {
-			s.log.Warn("MCP server left out", "run", runID, "server", srv.Name)
-			continue
+		slices.SortStableFunc(as, func(a, b Assignment) int { return b.narrow() - a.narrow() })
+		c := choice(srv, as)
+		b.Choices = append(b.Choices, c)
+		if c.LeftOut == "" {
+			b.Tokens += c.Tokens
+			b.Prompt += fmt.Sprintf("\n- `%s`: %s", c.Name, strings.Join(c.Tools, ", "))
 		}
-		given = append(given, g)
 	}
-	if err := s.store.PutRunMCP(ctx, runID, given); err != nil {
-		return nil, "", err
+	if b.Prompt != "" {
+		b.Prompt = "\n\n# Your MCP servers\nBesides uniflow, your session has these MCP servers. Use their tools directly; there is nothing to sign in to." + b.Prompt
 	}
-	if len(given) == 0 {
-		return given, "", nil
+	return b, nil
+}
+
+func choice(srv Server, as []Assignment) Choice {
+	usable := srv.usable()
+	c := Choice{Given: Given{ServerID: srv.ID, Name: srv.Name, Tools: as[0].gives(srv)}, Allowed: len(usable), ByTool: map[string]int64{}}
+	for _, a := range as {
+		c.Assignments = append(c.Assignments, a.ID)
 	}
-	var b strings.Builder
-	b.WriteString("\n\n# Your MCP servers\nBesides uniflow, your session has these MCP servers. Use their tools directly; there is nothing to sign in to.")
-	for _, g := range given {
-		fmt.Fprintf(&b, "\n- `%s`: %s", g.Name, strings.Join(g.Tools, ", "))
+	for _, t := range usable {
+		c.ByTool[t.Name] = core.Tokens(t.Name + t.Description + string(t.InputSchema))
 	}
-	return given, b.String(), nil
+	for _, t := range c.Tools {
+		c.Tokens += c.ByTool[t]
+	}
+	switch {
+	case srv.Auth != None && !srv.HasSecret:
+		c.LeftOut = "uniflow is not signed in to it"
+	case len(usable) == 0:
+		c.LeftOut = "none of its tools is allowed"
+	case len(c.Tools) == 0:
+		c.LeftOut = "none of the tools chosen is allowed now"
+	}
+	return c
+}
+
+// Give keeps what a run gets.
+func (s *Service) Give(ctx context.Context, runID int64, b Brief) error {
+	for _, c := range b.Choices {
+		if c.LeftOut != "" {
+			s.log.Warn("MCP server left out", "run", runID, "server", c.Name, "why", c.LeftOut)
+		}
+	}
+	return s.store.PutRunMCP(ctx, runID, b.Given())
 }
 
 // Given is what a run got.

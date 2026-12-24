@@ -208,6 +208,26 @@ func (a *API) configRoutes(mux *http.ServeMux) {
 		}
 		return a.Runs.ProjectOverview(r.Context(), id)
 	}))
+	// A persona in a project: all it would be given now, and what it is
+	// told only there.
+	mux.HandleFunc("GET /api/projects/{id}/personas/{name}", handle(func(r *http.Request) (any, error) {
+		id, err := pathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		return a.Runs.Preview(r.Context(), id, r.PathValue("name"))
+	}))
+	mux.HandleFunc("PUT /api/projects/{id}/personas/{name}/instructions", handle(func(r *http.Request) (any, error) {
+		var in struct{ Text string }
+		id, err := pathID(r, "id")
+		if err == nil {
+			err = decode(r, &in)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return nil, a.Projects.Instruct(r.Context(), id, r.PathValue("name"), in.Text)
+	}))
 	mux.HandleFunc("POST /api/projects", handle(func(r *http.Request) (any, error) {
 		var p projects.Project
 		if err := decode(r, &p); err != nil {

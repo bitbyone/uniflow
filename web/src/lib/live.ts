@@ -6,6 +6,11 @@ import type { LiveEvent } from './types'
 
 function invalidate(e: LiveEvent) {
   const exact = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey, exact: true })
+  // What a persona is given is put together from all of these, and a run
+  // measures it.
+  if (['knowledge.updated', 'mcp.updated', 'config.updated', 'run.updated'].includes(e.kind)) {
+    void queryClient.invalidateQueries({ queryKey: keys.projects, predicate: (q) => q.queryKey[2] === 'personas' })
+  }
   switch (e.kind) {
     case 'task.updated':
     case 'message.created':

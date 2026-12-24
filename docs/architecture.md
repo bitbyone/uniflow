@@ -85,13 +85,13 @@ flowchart LR
 | `internal/protocol` | server ↔ worker messages, job spec, agent tool names and arguments |
 | `internal/server/core` | shared kernel: errors, live events, `Publisher`, transactions |
 | `core/config` | control plane settings (Slack, Kroki), personas |
-| `core/projects` | projects: Slack channel, repositories, unibox env, lead and team, flows |
+| `core/projects` | projects: Slack channel, repositories, unibox env, lead and team, flows, what a persona is told only there |
 | `core/knowledge` | skills and documents: their sources and updates, who is given them, what each run got (ADR 0022) |
 | `core/mcps` | MCP servers: the sign-in to each, which of their tools agents may use, who is given them, and with which tools (ADR 0023, ADR 0024) |
 | `core/plans` | uniflow's configuration as plans: checked, proposed, applied (ADR 0020) |
 | `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine; the tokens handed to the workers, the agents' sign-ins, what each machine lacks |
 | `core/tasks` | tasks, their thread (messages), open questions, closing |
-| `core/runs` | agent runs: queue, dispatch, prompt, tool calls, message delivery, the MCP servers each run got and its calls to them |
+| `core/runs` | agent runs: queue, dispatch, prompt, the preview of what a persona is given and the tokens it takes (ADR 0025), tool calls, message delivery, the MCP servers each run got and its calls to them |
 | `internal/server/store` | `postgres` (configuration and state), `memstore` (both, in memory, for tests); `sealed` seals the secrets kept with `token.key`; `files` imports the YAML files of an earlier uniflow once; `localdb` starts a PostgreSQL container when no database is configured |
 | `internal/server/hub` | worker WebSocket connections |
 | `internal/server/bus` | in-process live events (SSE, Slack) |
@@ -129,7 +129,9 @@ flowchart LR
    put beside the repositories first, and the prompt says where
    ([ADR 0022](adr/0022-skills-and-knowledge-are-given-to-personas-and-teams.md)).
    The MCP servers they are given are in the agent's session, as addresses
-   on the worker.
+   on the worker. All of it is put together in one place, which also shows
+   it to the person beforehand, with the tokens it takes
+   ([ADR 0025](adr/0025-a-person-sees-all-a-persona-is-given.md)).
    The lead's runs work on the task's branch, `uniflow/task-<id>`,
    another persona's on `uniflow/task-<id>-<persona>`; the worker makes
    one from the base branch when the forge has none yet (ADR 0015).

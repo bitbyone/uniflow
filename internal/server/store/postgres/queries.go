@@ -197,11 +197,11 @@ func (s *Store) GetAttachment(ctx context.Context, id int64) (tasks.Attachment, 
 // runs.Store
 
 const runCols = `id, task_id, persona, state, coalesce(worker_id, ''), agent, model, effort, env, token, read_cursor, summary, error,
-	attach_command, usage, created_at, assigned_at, started_at, finished_at`
+	attach_command, usage, given_tokens, created_at, assigned_at, started_at, finished_at`
 
 func scanRun(r pgx.CollectableRow) (x runs.Run, err error) {
 	err = r.Scan(&x.ID, &x.TaskID, &x.Persona, &x.State, &x.WorkerID, &x.Agent, &x.Model, &x.Effort, &x.Env, &x.Token,
-		&x.ReadCursor, &x.Summary, &x.Error, &x.AttachCommand, &x.Usage, &x.CreatedAt, &x.AssignedAt, &x.StartedAt, &x.FinishedAt)
+		&x.ReadCursor, &x.Summary, &x.Error, &x.AttachCommand, &x.Usage, &x.GivenTokens, &x.CreatedAt, &x.AssignedAt, &x.StartedAt, &x.FinishedAt)
 	return x, err
 }
 
@@ -225,9 +225,9 @@ func (s *Store) UpdateRun(ctx context.Context, r runs.Run) error {
 	tag, err := s.q(ctx).Exec(ctx, `
 		UPDATE runs SET state = $2, worker_id = NULLIF($3::text, ''), agent = $4, model = $5, effort = $6, env = $7, token = $8,
 			read_cursor = $9, summary = $10, error = $11, attach_command = $12, assigned_at = $13, started_at = $14,
-			finished_at = $15 WHERE id = $1`,
+			finished_at = $15, given_tokens = $16 WHERE id = $1`,
 		r.ID, r.State, r.WorkerID, r.Agent, r.Model, r.Effort, r.Env, r.Token, r.ReadCursor, r.Summary, r.Error,
-		r.AttachCommand, r.AssignedAt, r.StartedAt, r.FinishedAt)
+		r.AttachCommand, r.AssignedAt, r.StartedAt, r.FinishedAt, r.GivenTokens)
 	return affected(tag, err, "run", r.ID)
 }
 
@@ -239,6 +239,14 @@ func (s *Store) SetRunUsage(ctx context.Context, runID int64, u protocol.Usage) 
 func (s *Store) ListRuns(ctx context.Context, taskID int64) ([]runs.Run, error) {
 	rows, err := s.q(ctx).Query(ctx, `SELECT `+runCols+` FROM runs WHERE task_id = $1 ORDER BY id`, taskID)
 	return all(rows, err, scanRun)
+}
+
+func (s *Store) LastMeasured(ctx context.Context, agent, model string) (runs.Run, error) {
+	rows, err := s.q(ctx).Query(ctx, `
+		SELECT `+runCols+` FROM runs
+		WHERE agent = $1 AND model = $2 AND given_tokens > 0 AND (usage->>'context_start')::bigint > 0
+		ORDER BY id DESC LIMIT 1`, agent, model)
+	return one(rows, err, scanRun, "a measured run of", agent)
 }
 
 func (s *Store) LockQueuedRuns(ctx context.Context, limit int) ([]runs.Run, error) {

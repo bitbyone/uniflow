@@ -5,6 +5,7 @@ package postgres_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"strings"
@@ -52,7 +53,7 @@ func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	rs, _ := d.Runs.List(ctx, task.ID)
 	run := rs[0].ID
 	must(t, d.Runs.RunStarted(ctx, "w1", protocol.RunStarted{RunID: run, AttachCommand: "unibox resume uf-1-1"}))
-	used := protocol.Usage{Turns: 1, ContextUsed: 25000, ContextSize: 1000000, InputTokens: 4, OutputTokens: 138, Cost: 0.21, Currency: "USD"}
+	used := protocol.Usage{Turns: 1, ContextStart: 20000, ContextUsed: 25000, ContextSize: 1000000, InputTokens: 4, OutputTokens: 138, Cost: 0.21, Currency: "USD"}
 	must(t, d.Runs.RunUsage(ctx, "w1", protocol.RunUsage{RunID: run, Usage: used}))
 	call(t, d, run, protocol.ToolAskHuman, `{"question":"Sure?","options":["Yes"]}`)
 	qs, _ := d.Tasks.Questions(ctx, task.ID)
@@ -72,6 +73,12 @@ func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	r, _ := d.Runs.Get(ctx, run)
 	if r.State != runs.StateFinished || r.AttachCommand != "unibox resume uf-1-1" || r.Usage != used || r.FinishedAt == nil {
 		t.Fatalf("run %+v", r)
+	}
+	if m, err := st.LastMeasured(ctx, r.Agent, r.Model); err != nil || m.ID != run || m.GivenTokens == 0 {
+		t.Fatalf("measured %+v, %v", m, err)
+	}
+	if _, err := st.LastMeasured(ctx, r.Agent, "another"); !errors.Is(err, core.ErrNotFound) {
+		t.Fatalf("another model's: %v", err)
 	}
 	if got.Lead != "engineer" {
 		t.Fatalf("lead %q", got.Lead)

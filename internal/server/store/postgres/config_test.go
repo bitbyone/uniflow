@@ -48,6 +48,12 @@ func TestTheConfigurationIsKeptWithItsPartsInOrder(t *testing.T) {
 	if len(again.Team) != 1 || len(again.Flows) != 0 || again.SlackChannel != "" || len(again.Repos) != 2 {
 		t.Fatalf("updated %+v", again)
 	}
+	for _, text := range []string{"Use tabs.", "Use spaces.", ""} {
+		must(t, st.PutInstructions(ctx, p.ID, "engineer", text))
+		if kept, err := st.Instructions(ctx, p.ID, "engineer"); err != nil || kept != text {
+			t.Fatalf("instructions %q, %v", kept, err)
+		}
+	}
 	w, err := st.GetWorker(ctx, "box")
 	must(t, err)
 	if w.Settings != fleet.DefaultSettings() || !w.Approved {
@@ -67,6 +73,7 @@ func TestTheDatabaseRefusesWhatTheConfigurationDoesNotHave(t *testing.T) {
 		"a name taken":               st.CreateProject(ctx, &projects.Project{Name: "a", Env: "dev", Persona: "engineer"}),
 		"a channel taken":            st.CreateProject(ctx, &projects.Project{Name: "c", Env: "dev", Persona: "engineer", SlackChannel: "C1"}),
 		"a default flow it lacks":    st.UpdateProject(ctx, projects.Project{ID: a.ID, Name: "a", Env: "dev", Persona: "engineer", DefaultFlow: "nope"}),
+		"instructions of nobody":     st.PutInstructions(ctx, a.ID, "nobody", "x"),
 		"a task of no project":       st.CreateTask(ctx, &tasks.Task{ProjectID: 99, Title: "x", State: tasks.StateQueued}),
 		"a run of a persona not had": st.CreateRun(ctx, &runs.Run{TaskID: task(t, st, a.ID), Persona: "nobody", State: runs.StateQueued}),
 	} {
