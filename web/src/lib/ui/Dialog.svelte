@@ -1,7 +1,7 @@
 <script lang="ts">
   // A dialog: a form with its actions at the bottom, or, with no onsubmit,
   // something to read. It is there as long as it is open.
-  import type { Snippet } from 'svelte'
+  import { onMount, type Snippet } from 'svelte'
   import { onClosed } from '#lib/dom.ts'
   import FormActions from './FormActions.svelte'
 
@@ -25,13 +25,16 @@
 
   let form = $state<HTMLFormElement>()
 
-  // A form starts in its first field.
-  function focus(e: Event) {
-    if (e.target === e.currentTarget) form?.querySelector<HTMLElement>('wa-input, wa-textarea')?.focus()
-  }
+  // A form starts in its first field, once that is drawn. A dialog made open
+  // sends no wa-after-show.
+  onMount(async () => {
+    const field = form?.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>('wa-input, wa-textarea')
+    await field?.updateComplete
+    requestAnimationFrame(() => field?.focus())
+  })
 </script>
 
-<wa-dialog label={title} {open} onwa-after-show={focus} onwa-after-hide={onClosed(onclose)} style="--width: var(--uf-dialog-{size})">
+<wa-dialog label={title} {open} onwa-after-hide={onClosed(onclose)} style="--width: var(--uf-dialog-{size})">
   {#if onsubmit}
     <form class="stack" bind:this={form} onsubmit={(e) => { e.preventDefault(); if (!busy && !disabled) onsubmit() }}>{@render children()}</form>
     <div slot="footer" class="stack tight">
