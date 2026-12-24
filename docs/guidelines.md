@@ -37,7 +37,7 @@ The stack is described in [ADR 0007](adr/0007-web-ui-stack.md).
   own logic. Look in `#lib/ui` first: `Page` (title, crumbs, actions),
   `Tabs`, `Card`, `Side`, `Stats` and `Stat`, `State`, `Avatar`, `Meter`,
   `TaskTable`, `Dialog`, `FormActions`, `IconButton`, `Empty`,
-  `ErrorNote`. Then Web Awesome (`<wa-button>`, `<wa-input>`,
+  `ErrorNote`, `Logo`. Then Web Awesome (`<wa-button>`, `<wa-input>`,
   `<wa-select>`…), imported in `#lib/webawesome.ts`. Write a component
   only for what neither has, and put it in `#lib/ui` once a second page
   needs it.

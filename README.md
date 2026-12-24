@@ -1,5 +1,10 @@
 # uniflow
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/dark.svg">
+  <img src="docs/logo/light.svg" alt="uniflow" height="48">
+</picture>
+
 A self-hosted software factory. You talk to AI agents in Slack: one
 project per channel, one task per thread. The agents work in
 [unibox](https://github.com/bitbyone/unibox) sandboxes on your own
