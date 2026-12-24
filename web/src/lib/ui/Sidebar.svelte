@@ -8,6 +8,7 @@
   import { envStatus } from '#lib/project.ts'
   import { prefs, setProject, setTheme, toggleDevtools, type Theme } from '#lib/prefs.svelte.ts'
   import { q } from '#lib/queries.ts'
+  import Logo from '#lib/ui/Logo.svelte'
 
   let { open = $bindable(false) }: { open?: boolean } = $props()
 
@@ -80,7 +81,7 @@
 {#if open}<button type="button" class="shade" aria-label="Close the menu" onclick={() => (open = false)}></button>{/if}
 
 <aside class:open>
-  <a class="logo" href="/" onclick={() => (open = false)}><span class="mark"><wa-icon name="industry"></wa-icon></span> uniflow</a>
+  <a class="logo" href="/" onclick={() => (open = false)}><Logo /></a>
 
   <wa-dropdown class="projects" onwa-select={pick}>
     <button type="button" slot="trigger" class="switch">
@@ -164,14 +165,10 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 10px;
     height: 36px;
     margin-bottom: 10px;
     padding: 0 8px;
     color: var(--wa-color-text-normal);
-    font-size: var(--wa-font-size-l);
-    font-weight: var(--wa-font-weight-heading);
-    text-decoration: none;
   }
   .mark {
     display: grid;
@@ -180,8 +177,8 @@
     width: 26px;
     height: 26px;
     border-radius: 7px;
-    background: var(--uf-accent);
-    color: var(--uf-on-accent);
+    background: var(--uf-active-fill);
+    color: var(--uf-active-text);
     font-size: var(--uf-icon-s);
   }
   .projects {
@@ -204,10 +201,6 @@
   .switch > wa-icon {
     color: var(--wa-color-text-quiet);
     font-size: var(--uf-icon-s);
-  }
-  .switch .mark {
-    background: var(--uf-active-fill);
-    color: var(--uf-active-text);
   }
   nav {
     display: flex;

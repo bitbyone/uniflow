@@ -55,6 +55,7 @@
   --uf-table-head: 33px;
   --uf-card-head: 42px;
   --uf-avatar: 30px;
+  --uf-logo: 26px;
   --uf-tabbar: 3.5rem;
   --uf-form-max: 54rem;
   --uf-dialog-s: 30rem;
@@ -77,7 +78,13 @@
   --wa-link-decoration-default: none;
   --wa-link-decoration-hover: underline;
 
-  /* The accent: the logo and the one button that does the page's thing. */
+  /* The logo's tile and the mark on it, black and white in both themes. */
+  --uf-logo-from: #2c2c35;
+  --uf-logo-to: #0b0b10;
+  --uf-logo-ink: white;
+  --uf-logo-edge: rgb(255 255 255 / 0.14);
+
+  /* The accent: the one button that does the page's thing. */
   --uf-accent: linear-gradient(135deg, var(--wa-color-brand-50), oklch(53% 0.22 280));
   --uf-on-accent: white;
 
