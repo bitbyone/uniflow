@@ -27,9 +27,9 @@
   }
   const slot = (persona?: string) => {
     const i = persona ? team.indexOf(persona) : -1
-    return i >= 0 && i < 8 ? `var(--series-${i + 1})` : 'var(--neutral)'
+    return i >= 0 && i < 8 ? `var(--uf-series-${i + 1})` : 'var(--uf-series-other)'
   }
-  const color = (n: Node) => (n.id === 'done' ? 'var(--good)' : n.id === 'fail' ? 'var(--critical)' : n.kind === 'ask' ? 'var(--neutral)' : slot(n.step?.persona))
+  const color = (n: Node) => (n.id === 'done' ? 'var(--uf-good)' : n.id === 'fail' ? 'var(--uf-critical)' : n.kind === 'ask' ? 'var(--uf-series-other)' : slot(n.step?.persona))
   const who = (n: Node) =>
     n.kind === 'end' ? (n.id === 'done' ? 'the task is done' : 'the task fails') : n.kind === 'ask' ? 'asks you' : n.kind === 'free' ? `${n.step?.persona ?? '?'} leads freely` : (n.step?.persona ?? 'no persona')
   const extra = (n: Node) =>
@@ -75,7 +75,7 @@
         onclick={() => n.kind !== 'end' && (selected = n.id)} onkeydown={(e) => e.key === 'Enter' && n.kind !== 'end' && (selected = n.id)}>
         <rect x={p.x} y={p.y} width={W} height={H} rx="8" class="box" />
         <rect x={p.x} y={p.y + 8} width="4" height={H - 16} rx="2" fill={color(n)} />
-        <text x={p.x + 14} y={p.y + 20} class="name">{cut(n.id, 20)}{#if def.start === n.id} <tspan class="start">· start</tspan>{/if}</text>
+        <text x={p.x + 14} y={p.y + 20} class="name">{cut(n.id, 20)}{#if def.start === n.id} <tspan class="start" dx="4">· start</tspan>{/if}</text>
         <text x={p.x + 14} y={p.y + 37} class="who">{cut(who(n), 24)}</text>
         {#if extra(n)}<text x={p.x + 14} y={p.y + 52} class="extra">{cut(extra(n), 26)}</text>{/if}
       </g>
@@ -85,31 +85,7 @@
 
 <style>
   .graph {
-    --series-1: #2a78d6;
-    --series-2: #eb6834;
-    --series-3: #1baf7a;
-    --series-4: #eda100;
-    --series-5: #e87ba4;
-    --series-6: #008300;
-    --series-7: #6250d6;
-    --series-8: #e34948;
-    --neutral: #8a8984;
-    --good: #0b8a3e;
-    --critical: #d03b3b;
     overflow: auto;
-  }
-  :global(html.wa-dark) .graph {
-    --series-1: #3987e5;
-    --series-2: #d95926;
-    --series-3: #199e70;
-    --series-4: #c98500;
-    --series-5: #d55181;
-    --series-6: #008300;
-    --series-7: #9085e9;
-    --series-8: #e66767;
-    --neutral: #8f8e88;
-    --good: #3fb46a;
-    --critical: #e66767;
   }
   svg {
     display: block;
@@ -121,8 +97,8 @@
     fill: var(--wa-color-text-normal);
   }
   .box {
-    fill: var(--wa-color-surface-default);
-    stroke: var(--wa-color-surface-border);
+    fill: var(--uf-card);
+    stroke: var(--uf-control-line);
     stroke-width: 1.5;
   }
   .node {
@@ -134,10 +110,10 @@
   }
   .node:hover .box,
   .node:focus-visible .box {
-    stroke: var(--wa-color-brand-border-normal);
+    stroke: var(--uf-active-dot);
   }
   .node.selected .box {
-    stroke: var(--wa-color-brand-border-loud);
+    stroke: var(--uf-active-dot);
     stroke-width: 2.5;
   }
   .name {
@@ -167,7 +143,7 @@
     font-size: 11px;
     font-weight: 600;
     paint-order: stroke;
-    stroke: var(--wa-color-surface-default);
+    stroke: var(--uf-card);
     stroke-width: 4;
   }
 </style>

@@ -41,6 +41,15 @@ import gripVertical from '@fortawesome/fontawesome-free/svgs/solid/grip-vertical
 import globe from '@fortawesome/fontawesome-free/svgs/solid/globe.svg?raw'
 import eye from '@fortawesome/fontawesome-free/svgs/solid/eye.svg?raw'
 import plug from '@fortawesome/fontawesome-free/svgs/solid/plug.svg?raw'
+import chevronDown from '@fortawesome/fontawesome-free/svgs/solid/chevron-down.svg?raw'
+import chevronRight from '@fortawesome/fontawesome-free/svgs/solid/chevron-right.svg?raw'
+import magnifyingGlass from '@fortawesome/fontawesome-free/svgs/solid/magnifying-glass.svg?raw'
+import ellipsis from '@fortawesome/fontawesome-free/svgs/solid/ellipsis.svg?raw'
+import bolt from '@fortawesome/fontawesome-free/svgs/solid/bolt.svg?raw'
+import commentDots from '@fortawesome/fontawesome-free/svgs/solid/comment-dots.svg?raw'
+import coins from '@fortawesome/fontawesome-free/svgs/solid/coins.svg?raw'
+import folder from '@fortawesome/fontawesome-free/svgs/solid/folder.svg?raw'
+import bars from '@fortawesome/fontawesome-free/svgs/solid/bars.svg?raw'
 import slack from '@fortawesome/fontawesome-free/svgs/brands/slack.svg?raw'
 
 const icons: Record<string, string> = {
@@ -84,6 +93,15 @@ const icons: Record<string, string> = {
   'eye': eye,
   'plug': plug,
   'slack': slack,
+  'chevron-down': chevronDown,
+  'chevron-right': chevronRight,
+  'magnifying-glass': magnifyingGlass,
+  'ellipsis': ellipsis,
+  'bolt': bolt,
+  'comment-dots': commentDots,
+  'coins': coins,
+  'folder': folder,
+  'bars': bars,
 }
 
 export function registerIcons() {

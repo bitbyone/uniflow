@@ -3,8 +3,10 @@
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { untrack } from 'svelte'
   import { api } from '#lib/api.ts'
-  import { checked, onClosed } from '#lib/dom.ts'
+  import { checked } from '#lib/dom.ts'
   import { q } from '#lib/queries.ts'
+  import Dialog from '#lib/ui/Dialog.svelte'
+  import ErrorNote from '#lib/ui/ErrorNote.svelte'
   import { give, target, type Giving } from './give.ts'
   import { scopeOf, type Scope } from './map.ts'
 
@@ -44,51 +46,16 @@
   }))
 </script>
 
-<wa-dialog label={from ? `Who gets ${giving.name}` : `Give ${giving.name}`} {open} onwa-after-hide={onClosed(onclose)} style="--width: 30rem">
-  <div class="scopes">
-    {#each scopes as s (s.id)}
-      <button disabled={save.isPending || !registry.data || !servers.data} class:now={now === s.id} onclick={() => save.mutate(s.id)}>
-        <b>{s.title}</b>
-        <span class="quiet">{now === s.id ? 'As it is now.' : s.about}</span>
-      </button>
-    {/each}
-  </div>
+<Dialog title={from ? `Who gets ${giving.name}` : `Give ${giving.name}`} size="s" bind:open {onclose}>
   {#if giving.kind === 'doc'}
     <wa-checkbox size="s" checked={always} onchange={(e: Event) => (always = checked(e))} hint="Otherwise the prompt only names it, and the agent reads it when it needs to.">Always in the prompt, whole</wa-checkbox>
   {/if}
-  {#if save.error}<wa-callout variant="danger" size="s">{save.error.message}</wa-callout>{/if}
-</wa-dialog>
-
-<style>
-  .scopes {
-    display: flex;
-    flex-direction: column;
-    gap: var(--wa-space-xs);
-    margin-bottom: var(--wa-space-s);
-  }
-  button {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    height: auto;
-    margin: 0;
-    padding: var(--wa-space-s);
-    font: inherit;
-    line-height: 1.4;
-    text-align: left;
-    white-space: normal;
-    color: var(--wa-color-text-normal);
-    background: var(--wa-color-surface-default);
-    border: 1px solid var(--wa-color-surface-border);
-    border-radius: var(--wa-border-radius-m);
-    cursor: pointer;
-  }
-  button:hover,
-  button:focus-visible,
-  button.now {
-    border-color: var(--wa-color-brand-border-loud);
-  }
-  button .quiet {
-    font-size: var(--wa-font-size-s);
-  }
-</style>
+  <div class="stack tight">
+    {#each scopes as s (s.id)}
+      <button class="option" disabled={save.isPending || !registry.data || !servers.data} aria-pressed={now === s.id} onclick={() => save.mutate(s.id)}>
+        <span><b>{s.title}</b> <span class="quiet small">{now === s.id ? 'As it is now.' : s.about}</span></span>
+      </button>
+    {/each}
+  </div>
+  <ErrorNote error={save.error} />
+</Dialog>

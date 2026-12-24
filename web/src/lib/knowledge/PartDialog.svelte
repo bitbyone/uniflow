@@ -3,9 +3,11 @@
   import { untrack } from 'svelte'
   import { createMutation } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
-  import { checked, onClosed, value } from '#lib/dom.ts'
+  import { value } from '#lib/dom.ts'
   import { usable } from '#lib/mcp.ts'
+  import Dialog from '#lib/ui/Dialog.svelte'
   import type { MCPAssignment, MCPServer } from '#lib/types.ts'
+  import ToolRow from './ToolRow.svelte'
 
   let { assignment, server, name, onclose }: { assignment: MCPAssignment; server: MCPServer; name: string; onclose: () => void } = $props()
 
@@ -23,62 +25,20 @@
   }))
 </script>
 
-<wa-dialog label="{server.name} for {name}" {open} onwa-after-hide={onClosed(onclose)} style="--width: 42rem">
+<Dialog title="{server.name} for {name}" bind:open {onclose} onsubmit={() => save.mutate()} busy={save.isPending} error={save.error}
+  disabled={some && !names.length} note={some ? `${names.length} of ${tools.length} ticked` : ''}>
   <wa-select label="Tools" value={some ? 'some' : 'all'} onchange={(e: Event) => (some = value(e) === 'some')}
     hint={some ? 'A tool you allow on the server later is not among them until you tick it here.' : 'Those you allow on the server later too.'}>
     <wa-option value="all">All allowed on the server</wa-option>
     <wa-option value="some">Only some</wa-option>
   </wa-select>
   {#if some}
-    <div class="tools">
+    <ul class="plain">
       {#each tools as t (t.name)}
-        <div class="tool">
-          <wa-checkbox size="s" checked={chosen[t.name]} onchange={(e: Event) => (chosen[t.name] = checked(e))}><b>{t.name}</b></wa-checkbox>
-          {#if t.read_only}<wa-tag size="s">read-only</wa-tag>{/if}
-          {#if !usable(t)}<wa-badge variant="warning" pill>not allowed on the server now</wa-badge>{/if}
-          <div class="quiet about">{t.description || t.title}</div>
-        </div>
+        <ToolRow tool={t} on={chosen[t.name]} onchange={(on) => (chosen[t.name] = on)} waits={usable(t) ? '' : 'not allowed on the server now'} />
       {:else}
-        <p class="quiet">No tool is allowed on the server yet: allow some there first.</p>
+        <li class="quiet">No tool is allowed on the server yet: allow some there first.</li>
       {/each}
-    </div>
+    </ul>
   {/if}
-  {#if save.error}<wa-callout variant="danger" size="s">{save.error.message}</wa-callout>{/if}
-  <div slot="footer" class="row">
-    <span class="quiet grow">{some ? `${names.length} of ${tools.length} ticked` : ''}</span>
-    <wa-button onclick={() => (open = false)}>Cancel</wa-button>
-    <wa-button variant="brand" loading={save.isPending} disabled={some && !names.length} onclick={() => save.mutate()}>Save</wa-button>
-  </div>
-</wa-dialog>
-
-<style>
-  .row {
-    display: flex;
-    align-items: center;
-    gap: var(--wa-space-xs);
-    width: 100%;
-  }
-  .grow {
-    flex: 1;
-  }
-  .tools {
-    margin-top: var(--wa-space-s);
-  }
-  .tool {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--wa-space-2xs) var(--wa-space-xs);
-    padding: var(--wa-space-xs) 0;
-    border-top: 1px solid var(--wa-color-surface-border);
-  }
-  .about {
-    flex-basis: 100%;
-    max-height: 4.5rem;
-    overflow-y: auto;
-    padding-left: 1.6rem;
-    font-size: var(--wa-font-size-s);
-    white-space: pre-line;
-    overflow-wrap: anywhere;
-  }
-</style>
+</Dialog>

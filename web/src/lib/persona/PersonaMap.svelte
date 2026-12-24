@@ -3,6 +3,7 @@
   // middle, the persona and its agent on the right. A node opens its
   // detail; things of the library are dropped anywhere on it.
   import { about } from '#lib/format.ts'
+  import IconButton from '#lib/ui/IconButton.svelte'
   import { nodeHeight, place, scopeName, type MapNode, type PersonaMap, type Section } from './map.ts'
 
   let { map, who, selected, dragging, onselect, onadd, ondrop }: {
@@ -37,7 +38,7 @@
         <h2>{t.title}</h2>
         {#if t.id !== 'told'}
           {@const id = t.id}
-          <wa-button size="s" appearance="plain" onclick={() => onadd(id)}><wa-icon name="plus" label="Add to {t.title}"></wa-icon></wa-button>
+          <IconButton icon="plus" label="Add to {t.title}" onclick={() => onadd(id)} />
         {/if}
       </div>
       {#if t.empty}<div class="none quiet" style="left: {t.x}px; top: {t.y + 34}px; width: {t.w}px">None yet: drag one here, or add it with +</div>{/if}
@@ -65,35 +66,21 @@
 </div>
 
 <style>
-  .map,
-  .legend {
-    --everywhere: #6250d6;
-    --team: #eb6834;
-    --here: #1baf7a;
-    --builtin: #8a8984;
-  }
-  :global(html.wa-dark) .map,
-  :global(html.wa-dark) .legend {
-    --everywhere: #9085e9;
-    --team: #d95926;
-    --here: #199e70;
-    --builtin: #8f8e88;
-  }
   .map {
     position: relative;
-    border-radius: var(--wa-border-radius-m);
+    margin: var(--uf-card-pad);
   }
   .map.dragging {
-    outline: 2px dashed var(--wa-color-brand-border-normal);
+    outline: 2px dashed var(--uf-active-dot);
     outline-offset: 6px;
   }
   .map.over {
-    background: var(--wa-color-brand-fill-quiet);
+    background: var(--uf-active-fill);
   }
-  .everywhere { --scope: var(--everywhere); }
-  .team { --scope: var(--team); }
-  .here { --scope: var(--here); }
-  .builtin { --scope: var(--builtin); }
+  .everywhere { --scope: var(--uf-scope-everywhere); }
+  .team { --scope: var(--uf-scope-team); }
+  .here { --scope: var(--uf-scope-here); }
+  .builtin { --scope: var(--uf-scope-builtin); }
   svg {
     position: absolute;
     inset: 0;
@@ -122,7 +109,6 @@
   }
   .title h2 {
     flex: 1;
-    margin: 0;
     font-size: var(--wa-font-size-s);
   }
   .none {
@@ -137,7 +123,6 @@
     display: flex;
     align-items: center;
     gap: var(--wa-space-xs);
-    box-sizing: border-box;
     margin: 0;
     padding: 0 var(--wa-space-s);
     font: inherit;
@@ -145,10 +130,11 @@
     line-height: 1.35;
     text-align: left;
     color: var(--wa-color-text-normal);
-    background: var(--wa-color-surface-default);
-    border: 1px solid var(--wa-color-surface-border);
+    background: var(--uf-card);
+    border: 1px solid transparent;
     border-left: 4px solid var(--scope);
-    border-radius: var(--wa-border-radius-m);
+    border-radius: var(--uf-radius-control);
+    box-shadow: var(--uf-shadow-control);
     cursor: pointer;
   }
   .node:hover,
@@ -157,24 +143,27 @@
   }
   .node.selected,
   .node:focus-visible {
-    outline: 2px solid var(--wa-color-brand-border-loud);
+    outline: 2px solid var(--uf-active-dot);
     outline-offset: 1px;
   }
   .node.out {
-    border-style: dashed;
-    border-left-style: solid;
-    background: transparent;
+    border: 1px dashed var(--uf-control-line);
+    border-left: 4px solid var(--scope);
+    background: none;
+    box-shadow: none;
   }
   .node.out b {
     color: var(--wa-color-text-quiet);
     text-decoration: line-through;
   }
   .node.empty {
-    border-style: dashed;
-    background: transparent;
+    border: 1px dashed var(--uf-control-line);
+    background: none;
+    box-shadow: none;
   }
   .node wa-icon {
     flex: none;
+    margin: 0;
     color: var(--wa-color-text-quiet);
   }
   .text {
@@ -202,8 +191,8 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--wa-space-2xs) var(--wa-space-m);
-    margin-top: var(--wa-space-m);
-    font-size: var(--wa-font-size-s);
+    padding: 0 var(--uf-card-pad) var(--uf-card-pad);
+    font-size: var(--wa-font-size-xs);
   }
   .legend i {
     display: inline-block;

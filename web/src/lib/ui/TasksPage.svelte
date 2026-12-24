@@ -1,0 +1,84 @@
+<script lang="ts">
+  // The tasks of a project, or of all of them: by how they stand, by who
+  // leads them, by a word.
+  import type { Tab } from './Tabs.svelte'
+  import { value } from '#lib/dom.ts'
+  import type { Project, Task } from '#lib/types.ts'
+  import Card from './Card.svelte'
+  import Empty from './Empty.svelte'
+  import NewTask from './NewTask.svelte'
+  import Page from './Page.svelte'
+  import TaskTable from './TaskTable.svelte'
+
+  let { tasks, project }: { tasks: Task[]; project?: Project } = $props()
+
+  const views: [string, string, (t: Task) => boolean][] = [
+    ['all', 'All', () => true],
+    ['waiting', 'Needs you', (t) => t.state === 'WAITING_HUMAN'],
+    ['active', 'Working', (t) => t.state === 'RUNNING' || t.state === 'QUEUED'],
+    ['done', 'Done', (t) => t.state === 'DONE'],
+    ['failed', 'Failed', (t) => t.state === 'FAILED'],
+  ]
+  let view = $state('all')
+  let text = $state('')
+  let lead = $state('')
+  let sort = $state<'updated' | 'created'>('updated')
+
+  const leads = $derived([...new Set(tasks.map((t) => t.lead).filter(Boolean))].sort())
+  const found = $derived(tasks.filter((t) => (!lead || t.lead === lead) && `#${t.id} ${t.title}`.toLowerCase().includes(text.trim().toLowerCase())))
+  const tabs = $derived<Tab[]>(views.map(([v, label, is]) => ({ value: v, label, count: found.filter(is).length })))
+  const shown = $derived(
+    found.filter(views.find(([v]) => v === view)![2]).sort((a, b) => (sort === 'updated' ? b.updated_at.localeCompare(a.updated_at) : b.id - a.id)),
+  )
+</script>
+
+<Page title="Tasks" crumbs={project ? [{ label: project.name, href: `/projects/${project.id}` }] : []}
+  subtitle={project ? `What ${project.name} works on` : 'What every project works on'} {tabs} tab={view} ontab={(v) => (view = v)}>
+  {#snippet actions()}<NewTask project={project?.id} />{/snippet}
+
+  <div class="row tight">
+    <wa-input class="search" size="s" placeholder="Search tasks" value={text} oninput={(e: Event) => (text = value(e))}>
+      <wa-icon slot="start" name="magnifying-glass"></wa-icon>
+    </wa-input>
+    {#if leads.length > 1}
+      <wa-select size="s" class="pick" value={lead || '-'} onchange={(e: Event) => (lead = value(e) === '-' ? '' : value(e))}>
+        <wa-option value="-">Led by anyone</wa-option>
+        {#each leads as l (l)}<wa-option value={l}>Led by {l}</wa-option>{/each}
+      </wa-select>
+    {/if}
+    <span class="grow gap"></span>
+    <wa-select size="s" class="pick" value={sort} onchange={(e: Event) => (sort = value(e) as typeof sort)}>
+      <wa-option value="updated">Latest first</wa-option>
+      <wa-option value="created">Newest first</wa-option>
+    </wa-select>
+  </div>
+
+  <Card flush>
+    {#if shown.length}
+      <TaskTable tasks={shown} project={!project} />
+    {:else}
+      <Empty icon="list-check">{tasks.length ? 'No task here.' : `No tasks yet. Start one, or write in ${project ? 'its' : "a project's"} Slack channel.`}</Empty>
+    {/if}
+  </Card>
+</Page>
+
+<style>
+  .search {
+    width: min(300px, 100%);
+  }
+  .pick {
+    width: 180px;
+  }
+  @media (max-width: 700px) {
+    .search {
+      width: 100%;
+    }
+    .pick {
+      flex: 1;
+      min-width: 10rem;
+    }
+    .gap {
+      display: none;
+    }
+  }
+</style>

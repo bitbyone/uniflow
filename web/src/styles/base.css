@@ -1,0 +1,586 @@
+/* What every page stands on: the elements and Web Awesome's parts in the
+   app's look, and the few layout classes pages compose. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  background: var(--uf-page);
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: none;
+  font-size: var(--wa-font-size-m);
+  line-height: var(--wa-line-height-normal);
+  letter-spacing: -0.006em;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* It stays as the page scrolls. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--uf-backdrop);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+
+h1 {
+  font-size: var(--wa-font-size-xl);
+}
+
+h2 {
+  font-size: var(--wa-font-size-m);
+}
+
+h3 {
+  font-size: var(--wa-font-size-s);
+}
+
+p {
+  margin: 0;
+}
+
+/* Words */
+.quiet {
+  color: var(--wa-color-text-quiet);
+}
+
+.small {
+  font-size: var(--wa-font-size-s);
+}
+
+.tiny {
+  font-size: var(--wa-font-size-xs);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+code {
+  font-family: var(--wa-font-family-code);
+  font-size: 0.92em;
+  letter-spacing: 0;
+}
+
+.cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.anywhere {
+  overflow-wrap: anywhere;
+}
+
+/* Text as it was written: a prompt, a log, a config. */
+pre {
+  margin: 0;
+  padding: var(--wa-space-s) var(--wa-space-m);
+  overflow: auto;
+  background: var(--uf-sunken);
+  border: 1px solid var(--uf-line);
+  border-radius: var(--uf-radius-control);
+  font-family: var(--wa-font-family-code);
+  font-size: var(--wa-font-size-xs);
+  line-height: 1.55;
+  letter-spacing: 0;
+}
+
+pre.wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* How a thing stands, on its icon or a word. */
+.ok {
+  color: var(--uf-done-dot);
+}
+
+.warn {
+  color: var(--uf-waiting-text);
+}
+
+.bad {
+  color: var(--uf-failed-text);
+}
+
+/* Layout */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--wa-space-xs) var(--wa-space-s);
+  min-width: 0;
+}
+
+.row.tight {
+  gap: var(--wa-space-2xs) var(--wa-space-xs);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uf-gap);
+  min-width: 0;
+}
+
+.stack.tight {
+  gap: var(--wa-space-s);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Cards side by side, as many as fit. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(23rem, 100%), 1fr));
+  gap: var(--uf-gap);
+}
+
+/* Cards with more in them. */
+.cards.wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(28rem, 100%), 1fr));
+  align-items: start;
+}
+
+/* Words above a table or a list in a flush card. */
+.inset {
+  padding: 0 var(--uf-card-pad) var(--uf-card-pad);
+}
+
+/* Fields of a form side by side. */
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: var(--uf-gap);
+  align-items: start;
+}
+
+/* The page's work, and what is known of it beside. */
+.two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  gap: var(--uf-gap);
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Lists of things in a card, a line between each. */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Lists whose items look as they like. */
+.plain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.list > li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0;
+  padding: 7px var(--uf-card-pad);
+  border-top: 1px solid var(--uf-line);
+  min-width: 0;
+}
+
+.list small {
+  display: block;
+  color: var(--wa-color-text-quiet);
+  font-size: var(--wa-font-size-xs);
+}
+
+.list b,
+td b {
+  font-weight: var(--wa-font-weight-semibold);
+}
+
+/* A button that is a line of a list, or one of a few answers in a box. */
+button:is(.line, .option) {
+  display: flex;
+  align-items: center;
+  gap: var(--wa-space-xs);
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: var(--wa-space-2xs) 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+  cursor: pointer;
+}
+
+button.line {
+  border-top: 1px solid var(--uf-line);
+}
+
+button.option {
+  padding: var(--wa-space-s) var(--uf-card-pad);
+  border-radius: var(--uf-radius-control);
+  box-shadow: var(--uf-shadow-control);
+}
+
+button:is(.line, .option):hover {
+  background: var(--uf-hover);
+}
+
+button.option[aria-pressed='true'] {
+  background: var(--uf-active-fill);
+}
+
+:is(.line, .option) b {
+  display: block;
+  font-weight: var(--wa-font-weight-semibold);
+}
+
+/* What a thing is, name by value. */
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 9px var(--wa-space-m);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--wa-color-text-quiet);
+  font-weight: inherit;
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Work wide, and a card beside it that stays as it scrolls. */
+.beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--uf-side-width);
+  gap: var(--uf-gap);
+  align-items: start;
+}
+
+.beside > aside {
+  position: sticky;
+  top: 0;
+  max-height: 100dvh;
+  overflow-y: auto;
+  /* Room for its shadow, which the scrolling would cut. */
+  margin: calc(-1 * var(--uf-gap));
+  padding: var(--uf-gap);
+}
+
+@media (max-width: 1000px) {
+  .beside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .beside > aside {
+    position: static;
+    max-height: none;
+  }
+}
+
+/* A small word on a thing: lead, private, hand-over. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--wa-space-2xs);
+  padding: 1px 7px;
+  border-radius: var(--uf-radius-chip);
+  background: var(--uf-idle-fill);
+  color: var(--uf-idle-text);
+  font-size: var(--wa-font-size-2xs);
+  font-weight: var(--wa-font-weight-semibold);
+  line-height: 1.55;
+  white-space: nowrap;
+}
+
+.tag.brand {
+  background: var(--uf-active-fill);
+  color: var(--uf-active-text);
+}
+
+.tag.ok {
+  background: var(--uf-done-fill);
+  color: var(--uf-done-text);
+}
+
+.tag.warn {
+  background: var(--uf-waiting-fill);
+  color: var(--uf-waiting-text);
+}
+
+.tag.bad {
+  background: var(--uf-failed-fill);
+  color: var(--uf-failed-text);
+}
+
+:is(a, b) + .tag {
+  margin-inline-start: 5px;
+}
+
+/* Tables */
+table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  border: none;
+  font-size: var(--wa-font-size-s);
+}
+
+th,
+td {
+  height: var(--uf-table-row);
+  padding: 4px 7px;
+  text-align: start;
+  vertical-align: middle;
+  border: none;
+  border-top: 1px solid var(--uf-line);
+  background: none;
+}
+
+th:first-child,
+td:first-child {
+  padding-inline-start: var(--uf-card-pad);
+}
+
+th:last-child,
+td:last-child {
+  padding-inline-end: var(--uf-card-pad);
+}
+
+thead th {
+  height: var(--uf-table-head);
+  background: var(--uf-sunken);
+  color: var(--wa-color-text-quiet);
+  font-size: var(--wa-font-size-xs);
+  font-weight: var(--wa-font-weight-semibold);
+  white-space: nowrap;
+}
+
+tbody tr,
+tbody tr:nth-child(even) {
+  background: none;
+}
+
+tbody tr:hover {
+  background: var(--uf-hover);
+}
+
+/* Web Awesome's controls */
+wa-button {
+  --wa-form-control-height: var(--uf-control);
+}
+
+wa-button::part(base) {
+  padding-inline: 12px;
+  font-size: var(--wa-font-size-s);
+  font-weight: var(--wa-font-weight-semibold);
+  letter-spacing: -0.006em;
+}
+
+wa-button[size='s'],
+wa-input[size='s'],
+wa-select[size='s'] {
+  --wa-form-control-height: var(--uf-control-s);
+}
+
+wa-button > [slot='start'] {
+  margin-inline: 0 7px;
+}
+
+wa-button > [slot='end'] {
+  margin-inline: 7px 0;
+}
+
+wa-button[size='s']::part(base) {
+  padding-inline: 9px;
+}
+
+wa-button:is(:not([appearance]), [appearance='outlined'], [appearance='accent']):not([variant='brand'], [variant='danger'])::part(base) {
+  background: var(--uf-card);
+  color: var(--wa-color-text-normal);
+  border-color: transparent;
+  box-shadow: var(--uf-shadow-control);
+}
+
+wa-button:is(:not([appearance]), [appearance='outlined'], [appearance='accent']):not([variant='brand'], [variant='danger'], [disabled]):hover::part(base) {
+  background: var(--uf-hover);
+}
+
+wa-button[variant='brand']:is(:not([appearance]), [appearance='accent'])::part(base) {
+  background: var(--uf-accent);
+  color: var(--uf-on-accent);
+  border-color: transparent;
+  box-shadow: var(--uf-shadow-accent);
+}
+
+wa-button[variant='brand']:is(:not([appearance]), [appearance='accent']):not([disabled]):hover::part(base) {
+  filter: brightness(1.07);
+}
+
+wa-input::part(base),
+wa-textarea::part(base),
+wa-select::part(combobox) {
+  box-shadow: var(--uf-shadow-control);
+}
+
+wa-input,
+wa-textarea,
+wa-select {
+  font-size: var(--wa-font-size-s);
+}
+
+:is(wa-input, wa-textarea, wa-select)::part(form-control-label) {
+  font-size: var(--wa-font-size-s);
+}
+
+:is(wa-input, wa-textarea, wa-select, wa-checkbox, wa-switch)::part(hint) {
+  font-size: var(--wa-font-size-xs);
+}
+
+wa-checkbox,
+wa-switch {
+  font-size: var(--wa-font-size-s);
+}
+
+:is(wa-checkbox, wa-switch):not(:state(checked), :state(indeterminate))::part(control) {
+  border-color: var(--uf-control-line);
+}
+
+/* Code to edit. */
+wa-textarea.code::part(textarea) {
+  font-family: var(--wa-font-family-code);
+  font-size: var(--wa-font-size-xs);
+  line-height: 1.55;
+  letter-spacing: 0;
+}
+
+wa-select::part(listbox),
+wa-dropdown::part(menu) {
+  border-color: transparent;
+  border-radius: var(--uf-radius-tray);
+  box-shadow: var(--uf-shadow-pop);
+}
+
+wa-dialog::part(dialog) {
+  border: none;
+  border-radius: var(--uf-radius-panel);
+  box-shadow: var(--uf-shadow-pop);
+}
+
+wa-dialog::part(title) {
+  font-size: var(--wa-font-size-l);
+  font-weight: var(--wa-font-weight-heading);
+}
+
+wa-dialog::part(header) {
+  padding-block-end: var(--wa-space-2xs);
+}
+
+wa-callout {
+  font-size: var(--wa-font-size-s);
+  border-radius: var(--uf-radius-control);
+}
+
+wa-callout::part(base),
+wa-callout {
+  border-color: transparent;
+}
+
+wa-callout > [slot='icon'] {
+  margin-inline: 0;
+}
+
+wa-callout[variant='success'] {
+  background: var(--uf-done-fill);
+}
+
+wa-callout[variant='warning'] {
+  background: var(--uf-waiting-fill);
+}
+
+wa-callout[variant='danger'] {
+  background: var(--uf-failed-fill);
+}
+
+wa-details::part(base),
+wa-details {
+  border-color: var(--uf-line);
+  border-radius: var(--uf-radius-control);
+}
+
+wa-badge {
+  font-weight: var(--wa-font-weight-semibold);
+}
+
+wa-progress-bar {
+  --track-color: var(--uf-tray);
+  --indicator-color: var(--uf-active-dot);
+  --track-height: 6px;
+}
+
+/* A link to a thing in a list or a table is its name, not blue text. */
+a.name {
+  color: var(--wa-color-text-normal);
+  font-weight: var(--wa-font-weight-semibold);
+}
+
+/* What is changed and not saved, over the end of the page. */
+.savebar {
+  position: sticky;
+  bottom: var(--uf-gap);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--wa-space-xs);
+  padding: var(--wa-space-xs) var(--uf-card-pad);
+  background: var(--uf-card);
+  border-radius: var(--uf-radius-card);
+  box-shadow: var(--uf-shadow-pop);
+}
+
+@media (max-width: 700px) {
+  .savebar {
+    bottom: calc(var(--uf-tabbar) + var(--wa-space-s) + env(safe-area-inset-bottom));
+  }
+
+  /* iOS zooms into a field with smaller text. */
+  :is(wa-input, wa-textarea, wa-select) {
+    font-size: 1rem;
+  }
+}

@@ -3,9 +3,11 @@
   import { untrack } from 'svelte'
   import { createMutation } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
-  import { checked, onClosed, value } from '#lib/dom.ts'
+  import { value } from '#lib/dom.ts'
   import { isChanged, isNew, usable } from '#lib/mcp.ts'
+  import Dialog from '#lib/ui/Dialog.svelte'
   import type { MCPServer, MCPTool } from '#lib/types.ts'
+  import ToolRow from './ToolRow.svelte'
 
   let { server, onclose }: { server: MCPServer; onclose: () => void } = $props()
 
@@ -30,70 +32,24 @@
   }))
 </script>
 
-<wa-dialog label="Tools of {server.name}" {open} onwa-after-hide={onClosed(onclose)} style="--width: 48rem">
+<Dialog title="Tools of {server.name}" size="l" bind:open {onclose} onsubmit={() => save.mutate()} busy={save.isPending} error={save.error}
+  note="{count} of {tools.length} ticked">
   <p class="quiet">Agents use the tools you tick without asking you again, those that change things too. All others are refused.</p>
-  <div class="row bar">
-    <wa-input size="s" placeholder="Search" with-clear value={search} oninput={(e: Event) => (search = value(e))}></wa-input>
-    <span class="grow"></span>
-    <wa-button size="s" onclick={() => tick((t) => t.read_only)}>Read-only</wa-button>
-    <wa-button size="s" onclick={() => tick(() => true)}>All</wa-button>
-    <wa-button size="s" onclick={() => tick(() => false)}>None</wa-button>
+  <div class="row tight">
+    <wa-input class="grow" placeholder="Search" with-clear value={search} oninput={(e: Event) => (search = value(e))}>
+      <wa-icon slot="start" name="magnifying-glass"></wa-icon>
+    </wa-input>
+    <wa-button onclick={() => tick((t) => t.read_only)}>Read-only</wa-button>
+    <wa-button onclick={() => tick(() => true)}>All</wa-button>
+    <wa-button onclick={() => tick(() => false)}>None</wa-button>
   </div>
-  <div class="tools">
+  <ul class="plain">
     {#each shown as t (t.name)}
-      <div class="tool">
-        <wa-checkbox size="s" checked={allowed[t.name]} onchange={(e: Event) => (allowed[t.name] = checked(e))}><b>{t.name}</b></wa-checkbox>
-        {#if waits(t)}<wa-badge variant="warning" pill>{isNew(t) ? 'new' : 'changed'}</wa-badge>{/if}
-        {#if t.read_only}<wa-tag size="s">read-only</wa-tag>{/if}
-        <div class="quiet about">{t.description || t.title}</div>
-        {#if isChanged(t)}
-          <div class="quiet about">{t.was === t.description ? 'What it takes has changed since you allowed it.' : `You allowed: ${t.was}`}</div>
-        {/if}
-      </div>
+      <ToolRow tool={t} on={allowed[t.name]} onchange={(on) => (allowed[t.name] = on)} waits={waits(t) ? (isNew(t) ? 'new' : 'changed') : ''}>
+        {#if isChanged(t)}<p>{t.was === t.description ? 'What it takes has changed since you allowed it.' : `You allowed: ${t.was}`}</p>{/if}
+      </ToolRow>
     {:else}
-      <p class="quiet">Nothing matches.</p>
+      <li class="quiet">Nothing matches.</li>
     {/each}
-  </div>
-  {#if save.error}<wa-callout variant="danger" size="s">{save.error.message}</wa-callout>{/if}
-  <div slot="footer" class="row">
-    <span class="quiet grow">{count} of {tools.length} ticked</span>
-    <wa-button onclick={() => (open = false)}>Cancel</wa-button>
-    <wa-button variant="brand" loading={save.isPending} onclick={() => save.mutate()}>Save</wa-button>
-  </div>
-</wa-dialog>
-
-<style>
-  p {
-    margin-top: 0;
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--wa-space-xs);
-    width: 100%;
-  }
-  .grow {
-    flex: 1;
-  }
-  .tools {
-    margin-top: var(--wa-space-xs);
-  }
-  .tool {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--wa-space-2xs) var(--wa-space-xs);
-    padding: var(--wa-space-xs) 0;
-    border-top: 1px solid var(--wa-color-surface-border);
-  }
-  .about {
-    flex-basis: 100%;
-    max-height: 8rem;
-    overflow-y: auto;
-    padding-left: 1.6rem;
-    font-size: var(--wa-font-size-s);
-    white-space: pre-line;
-    overflow-wrap: anywhere;
-  }
-</style>
+  </ul>
+</Dialog>

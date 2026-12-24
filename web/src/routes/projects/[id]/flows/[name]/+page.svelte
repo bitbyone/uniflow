@@ -10,6 +10,8 @@
   import { offered } from '#lib/offers.ts'
   import { members } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
+  import Card from '#lib/ui/Card.svelte'
+  import ErrorNote from '#lib/ui/ErrorNote.svelte'
   import FlowGraph from '../FlowGraph.svelte'
   import StepForm from '../StepForm.svelte'
 
@@ -93,18 +95,18 @@
 </script>
 
 {#if project}
-  <div class="bar">
-    <wa-button size="s" appearance="plain" href="/projects/{data.id}/flows"><wa-icon slot="start" name="arrow-left"></wa-icon> Flows</wa-button>
+  <div class="row tight">
+    <wa-button appearance="plain" href="/projects/{data.id}/flows"><wa-icon slot="start" name="arrow-left"></wa-icon> Flows</wa-button>
     <h2>{parsed.def?.name || (isNew ? 'New flow' : data.name)}</h2>
-    {#if project.default_flow === data.name}<wa-tag size="s" variant="brand">default</wa-tag>{/if}
+    {#if project.default_flow === data.name}<span class="tag brand">Default</span>{/if}
     <span class="grow"></span>
     {#if !isNew}
-      <wa-button size="s" variant="danger" appearance="plain" loading={remove.isPending} onclick={() => confirm(`Remove flow ${data.name}?`) && remove.mutate()}>
+      <wa-button variant="danger" appearance="plain" loading={remove.isPending} onclick={() => confirm(`Remove flow ${data.name}?`) && remove.mutate()}>
         <wa-icon slot="start" name="trash"></wa-icon> Remove
       </wa-button>
     {/if}
-    <wa-button size="s" disabled={!changed} onclick={() => (source = saved)}>Undo changes</wa-button>
-    <wa-button size="s" variant="brand" loading={save.isPending} disabled={(!changed && !isNew) || !!parsed.error || errors.length > 0} onclick={() => save.mutate()}>Save</wa-button>
+    <wa-button disabled={!changed} onclick={() => (source = saved)}>Undo changes</wa-button>
+    <wa-button variant="brand" loading={save.isPending} disabled={(!changed && !isNew) || !!parsed.error || errors.length > 0} onclick={() => save.mutate()}>Save</wa-button>
   </div>
 
   {#if parsed.error}
@@ -112,92 +114,41 @@
   {:else if errors.length}
     <wa-callout variant="warning" size="s">
       <wa-icon slot="icon" name="triangle-exclamation"></wa-icon>
-      <ul class="errors">{#each errors as e (e)}<li>{e}</li>{/each}</ul>
+      <ul class="plain">{#each errors as e (e)}<li>{e}</li>{/each}</ul>
     </wa-callout>
   {/if}
-  {#if save.error}<wa-callout variant="danger" size="s">{save.error.message}</wa-callout>{/if}
+  <ErrorNote error={save.error ?? remove.error} />
 
   <div class="editor">
-    <section class="panel text">
-      <h3>Text</h3>
-      <wa-textarea class="code" rows="28" resize="vertical" spellcheck="false" value={source}
+    <Card title="Text">
+      <wa-textarea class="code" aria-label="The flow's text" rows="28" resize="vertical" spellcheck="false" value={source}
         oninput={(e: Event) => (source = value(e))}></wa-textarea>
-    </section>
-    <div class="right">
-      <section class="panel">
-        <div class="row">
-          <h3>Graph</h3>
-          <span class="grow"></span>
-          <wa-button size="s" disabled={!!parsed.error} onclick={add}><wa-icon slot="start" name="plus"></wa-icon> Step</wa-button>
-        </div>
-        {#if parsed.def}
-          <FlowGraph def={parsed.def} {team} bind:selected />
-          <p class="quiet hint">Pick a step to change it; the text changes with it.</p>
-        {/if}
-      </section>
+    </Card>
+    <div class="stack">
+      <Card title="Graph" hint="Pick a step to change it; the text changes with it.">
+        {#snippet actions()}<wa-button size="s" disabled={!!parsed.error} onclick={add}><wa-icon slot="start" name="plus"></wa-icon> Step</wa-button>{/snippet}
+        {#if parsed.def}<FlowGraph def={parsed.def} {team} bind:selected />{/if}
+      </Card>
       {#if selected && parsed.def?.steps && selected in parsed.def.steps}
-        <section class="panel">
-          <h3>Step {selected}</h3>
+        <Card title="Step {selected}">
           <StepForm {source} def={parsed.def} name={selected} {team} personas={personas.data ?? []} {offers}
             onchange={(s) => (source = s)} onrename={(n) => (selected = n)} />
-        </section>
+        </Card>
       {/if}
     </div>
   </div>
 {/if}
 
 <style>
-  .bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--wa-space-xs);
-    margin-bottom: var(--wa-space-s);
-  }
-  h2 {
-    margin: 0;
-    font-size: var(--wa-font-size-l);
-  }
-  h3 {
-    margin: 0 0 var(--wa-space-s);
-    font-size: var(--wa-font-size-m);
-  }
-  .grow {
-    flex: 1;
-  }
-  .row {
-    display: flex;
-    align-items: baseline;
-    gap: var(--wa-space-xs);
-  }
-  .errors {
-    margin: 0;
-    padding-left: var(--wa-space-m);
-  }
   .editor {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    gap: var(--wa-space-m);
-    margin-top: var(--wa-space-s);
+    gap: var(--uf-gap);
+    align-items: start;
   }
   @media (max-width: 1000px) {
     .editor {
       grid-template-columns: minmax(0, 1fr);
     }
-  }
-  .right {
-    display: flex;
-    flex-direction: column;
-    gap: var(--wa-space-m);
-    min-width: 0;
-  }
-  .code::part(textarea) {
-    font-family: var(--wa-font-family-code);
-    font-size: var(--wa-font-size-s);
-    line-height: 1.5;
-  }
-  .hint {
-    font-size: var(--wa-font-size-xs);
-    margin: var(--wa-space-xs) 0 0;
   }
 </style>

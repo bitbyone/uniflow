@@ -1,64 +1,7 @@
-/* Web Awesome's default theme, native element styles and utilities. App
-   styles use its tokens (--wa-*) only; no colours of our own. */
+/* Web Awesome's default theme, native element styles and utilities; then
+   the app's fonts, tokens and base styles over them. */
 @import '@awesome.me/webawesome/dist/styles/webawesome.css';
-
-:root {
-  /* A dense, work-tool feel. */
-  --wa-font-size-scale: 0.9;
-  --wa-space-scale: 0.85;
-}
-
-html,
-body {
-  margin: 0;
-  min-height: 100%;
-  background: var(--wa-color-surface-lowered);
-}
-
-.quiet {
-  color: var(--wa-color-text-quiet);
-}
-
-.mono {
-  font-family: var(--wa-font-family-code);
-  font-size: var(--wa-font-size-s);
-}
-
-.panel {
-  background: var(--wa-color-surface-default);
-  border: var(--wa-panel-border-width) var(--wa-panel-border-style) var(--wa-color-surface-border);
-  border-radius: var(--wa-panel-border-radius);
-  padding: var(--wa-space-m);
-}
-
-.panel > h2 {
-  margin: 0 0 var(--wa-space-s);
-  font-size: var(--wa-font-size-m);
-}
-
-.page-title {
-  display: flex;
-  align-items: center;
-  gap: var(--wa-space-s);
-  margin-bottom: var(--wa-space-m);
-}
-
-.page-title h1 {
-  margin: 0;
-  font-size: var(--wa-font-size-xl);
-  flex: 1;
-}
-
-@media (max-width: 700px) {
-  .page-title {
-    flex-wrap: wrap;
-  }
-  .page-title h1 {
-    font-size: var(--wa-font-size-l);
-  }
-}
-
-table.dense td,
-table.dense th {
-  padding-block: var(--wa-space-2xs);
-}
+@import '@fontsource-variable/inter/index.css';
+@import '@fontsource-variable/jetbrains-mono/index.css';
+@import './styles/tokens.css';
+@import './styles/base.css';

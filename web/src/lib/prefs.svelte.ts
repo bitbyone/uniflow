@@ -1,4 +1,5 @@
-// The person's preferences in this browser: theme and devtools.
+// The person's preferences in this browser: theme, devtools and the
+// project they are in.
 export type Theme = 'system' | 'light' | 'dark'
 
 function read(key: string, fallback: string): string {
@@ -20,6 +21,8 @@ function write(key: string, value: string) {
 export const prefs = $state({
   theme: read('uniflow-theme', 'system') as Theme,
   devtools: read('uniflow-devtools', 'off') === 'on' || new URLSearchParams(location.search).has('devtools'),
+  // 0 for all projects.
+  project: Number(read('uniflow-project', '0')) || 0,
 })
 
 const dark = matchMedia('(prefers-color-scheme: dark)')
@@ -40,4 +43,10 @@ export function setTheme(t: Theme) {
 export function toggleDevtools() {
   prefs.devtools = !prefs.devtools
   write('uniflow-devtools', prefs.devtools ? 'on' : 'off')
+}
+
+export function setProject(id: number) {
+  if (prefs.project === id) return
+  prefs.project = id
+  write('uniflow-project', String(id))
 }

@@ -7,6 +7,9 @@
   import { q } from '#lib/queries.ts'
   import { edges, trace, type Lane, type Step } from '#lib/trace.ts'
   import type { TaskEvent } from '#lib/types.ts'
+  import { checked } from '#lib/dom.ts'
+  import Card from '#lib/ui/Card.svelte'
+  import Empty from '#lib/ui/Empty.svelte'
 
   let { taskId, lead, team }: { taskId: number; lead: string; team: string[] } = $props()
 
@@ -30,7 +33,7 @@
   const x = (lane: string) => gutter + col * (t.lanes.findIndex((l) => l.id === lane) + 0.5)
   const y = (row: number) => head + rowH * (row + 0.5)
   const laneOf = (id: string) => t.lanes.find((l) => l.id === id)
-  const color = (l: Lane | undefined) => (l && l.slot ? `var(--series-${l.slot})` : 'var(--neutral)')
+  const color = (l: Lane | undefined) => (l && l.slot ? `var(--uf-series-${l.slot})` : 'var(--uf-series-other)')
   const time = (at: string) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
   // cut shortens a label to about what fits in px.
   const cut = (s: string, px: number) => {
@@ -71,22 +74,16 @@
   const detail = (e: TaskEvent) => Object.entries(e.data ?? {}).filter(([k]) => !['text', 'prompt', 'result', 'args', 'usage', 'summary'].includes(k))
 </script>
 
-<div class="viz">
-  <div class="row filters">
-    <span class="quiet">Show</span>
-    <wa-checkbox size="s" checked={shown.tools} onchange={(e: Event) => (shown.tools = (e.currentTarget as HTMLInputElement).checked)}>tool calls</wa-checkbox>
-    <wa-checkbox size="s" checked={shown.runs} onchange={(e: Event) => (shown.runs = (e.currentTarget as HTMLInputElement).checked)}>runs starting and ending</wa-checkbox>
-    <wa-checkbox size="s" checked={shown.turns} onchange={(e: Event) => (shown.turns = (e.currentTarget as HTMLInputElement).checked)}>turns</wa-checkbox>
-    <span class="grow"></span>
-    <span class="quiet">{(events.data ?? []).length} events</span>
-  </div>
-
-  {#if (events.data ?? []).length === 0}
-    <p class="quiet">Nothing recorded yet. Tasks started before this view record nothing.</p>
-  {:else}
-    <div class="grid">
-      <section class="panel seq-panel">
-        <h3>Sequence</h3>
+{#if (events.data ?? []).length === 0}
+  <Card><Empty icon="users">Nothing recorded yet. Tasks started before this view record nothing.</Empty></Card>
+{:else}
+  <div class="sides">
+    <Card title="Sequence" hint="{(events.data ?? []).length} events">
+      {#snippet actions()}
+        <wa-checkbox size="s" checked={shown.tools} onchange={(e: Event) => (shown.tools = checked(e))}>Tool calls</wa-checkbox>
+        <wa-checkbox size="s" checked={shown.runs} onchange={(e: Event) => (shown.runs = checked(e))}>Runs</wa-checkbox>
+        <wa-checkbox size="s" checked={shown.turns} onchange={(e: Event) => (shown.turns = checked(e))}>Turns</wa-checkbox>
+      {/snippet}
         <div class="scroller" bind:clientWidth={avail}>
           <svg {width} {height} role="img" aria-label="Who did what, step by step">
             <defs>
@@ -127,18 +124,17 @@
                   </text>
                 {:else}
                   {@const xx = x(s.from)}
-                  <circle class="dot" cx={xx} cy={yy} r="5" fill={s.verb === 'fails' || s.verb === 'tool failed' ? 'var(--critical)' : color(lane)} />
+                  <circle class="dot" cx={xx} cy={yy} r="5" fill={s.verb === 'fails' || s.verb === 'tool failed' ? 'var(--uf-critical)' : color(lane)} />
                   <text class="dot-label" x={xx + 11} y={yy + 4}><tspan class="verb">{s.verb}</tspan> {cut(s.label, (s.from === t.lanes[t.lanes.length - 1]?.id ? col / 2 + right : col) - 50)}</text>
                 {/if}
               </g>
             {/each}
           </svg>
         </div>
-      </section>
+    </Card>
 
-      <div class="side">
-        <section class="panel">
-          <h3>Who wrote to whom</h3>
+    <div class="stack">
+      <Card title="Who wrote to whom">
           {#if graph.length === 0}
             <p class="quiet">No one has written to anyone yet.</p>
           {:else}
@@ -163,18 +159,15 @@
                 <text class="node-label" x={n.x} y={n.y + 32} text-anchor="middle">{l.label}</text>
               {/each}
             </svg>
-            <table class="dense edges">
-              <tbody>
-                {#each graph as g (`${g.from}>${g.to}`)}
-                  <tr><td>{who(g.from)} → {who(g.to)}</td><td class="quiet">{Object.entries(g.verbs).map(([v, n]) => `${n}× ${v}`).join(', ')}</td></tr>
-                {/each}
-              </tbody>
-            </table>
+            <dl class="facts small">
+              {#each graph as g (`${g.from}>${g.to}`)}
+                <dt>{who(g.from)} → {who(g.to)}</dt><dd>{Object.entries(g.verbs).map(([v, n]) => `${n}× ${v}`).join(', ')}</dd>
+              {/each}
+            </dl>
           {/if}
-        </section>
+      </Card>
 
-        <section class="panel">
-          <h3>Step</h3>
+      <Card title="Step">
           {#if !chosen}
             <p class="quiet">Pick a step in the sequence or the list to see what went with it.</p>
           {:else}
@@ -187,17 +180,16 @@
                 <div class="kv"><span class="quiet">used</span> {tokens((u.input_tokens ?? 0) + (u.output_tokens ?? 0))} tokens · {money(u.cost ?? 0, u.currency)}</div>
               {/if}
               {#each ['text', 'summary', 'args', 'result', 'prompt'] as k (k)}
-                {#if chosen.data?.[k]}<div class="kv"><span class="quiet">{k}</span></div><pre class="mono">{pretty(chosen.data[k])}</pre>{/if}
+                {#if chosen.data?.[k]}<div class="kv"><span class="quiet">{k}</span></div><pre class="wrap">{pretty(chosen.data[k])}</pre>{/if}
               {/each}
             </div>
           {/if}
-        </section>
-      </div>
+      </Card>
     </div>
+  </div>
 
-    <section class="panel">
-      <h3>Steps</h3>
-      <table class="dense steps">
+  <Card title="Steps" flush>
+      <table class="steps">
         <thead><tr><th>Time</th><th>Who</th><th>What</th><th>To</th><th>Details</th></tr></thead>
         <tbody>
           {#each t.steps as s (s.event.id)}
@@ -211,70 +203,20 @@
           {/each}
         </tbody>
       </table>
-    </section>
-  {/if}
-</div>
+  </Card>
+{/if}
 
 <style>
-  /* The reference palette's categorical slots, in order, one per persona
-     by its place on the team; people and uniflow are neutral. */
-  .viz {
-    --series-1: #2a78d6;
-    --series-2: #eb6834;
-    --series-3: #1baf7a;
-    --series-4: #eda100;
-    --series-5: #e87ba4;
-    --series-6: #008300;
-    --series-7: #6250d6;
-    --series-8: #e34948;
-    --neutral: #8a8984;
-    --critical: #d03b3b;
-    --surface: var(--wa-color-surface-default);
-  }
-  :global(html.wa-dark) .viz {
-    --series-1: #3987e5;
-    --series-2: #d95926;
-    --series-3: #199e70;
-    --series-4: #c98500;
-    --series-5: #d55181;
-    --series-6: #008300;
-    --series-7: #9085e9;
-    --series-8: #e66767;
-    --neutral: #8f8e88;
-    --critical: #e66767;
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--wa-space-xs) var(--wa-space-s);
-  }
-  .grow {
-    flex: 1;
-  }
-  .filters {
-    margin-bottom: var(--wa-space-s);
-  }
-  .grid {
+  .sides {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
-    gap: var(--wa-space-m);
-    margin-bottom: var(--wa-space-m);
+    gap: var(--uf-gap);
+    align-items: start;
   }
   @media (max-width: 1000px) {
-    .grid {
+    .sides {
       grid-template-columns: minmax(0, 1fr);
     }
-  }
-  .side {
-    display: flex;
-    flex-direction: column;
-    gap: var(--wa-space-m);
-    min-width: 0;
-  }
-  h3 {
-    margin: 0 0 var(--wa-space-s);
-    font-size: var(--wa-font-size-m);
   }
   .scroller {
     overflow: auto;
@@ -306,7 +248,7 @@
     font-size: 11px;
   }
   .lifeline {
-    stroke: var(--wa-color-surface-border);
+    stroke: var(--uf-line);
     stroke-dasharray: 3 4;
   }
   .bar {
@@ -319,11 +261,11 @@
     font-weight: 600;
   }
   .dot {
-    stroke: var(--surface);
+    stroke: var(--uf-card);
     stroke-width: 2;
   }
   .divider {
-    stroke: var(--wa-color-surface-border);
+    stroke: var(--uf-line);
   }
   .divider-label {
     font-style: italic;
@@ -337,10 +279,10 @@
   }
   .step:hover .hit,
   .step:focus-visible .hit {
-    fill: var(--wa-color-neutral-fill-quiet);
+    fill: var(--uf-hover);
   }
   .step.selected .hit {
-    fill: var(--wa-color-brand-fill-quiet);
+    fill: var(--uf-active-fill);
   }
   .graph {
     display: block;
@@ -349,7 +291,7 @@
     margin: 0 auto;
   }
   .node {
-    stroke: var(--surface);
+    stroke: var(--uf-card);
     stroke-width: 2;
   }
   .node-label {
@@ -358,12 +300,8 @@
   .count {
     font-weight: 600;
     paint-order: stroke;
-    stroke: var(--surface);
+    stroke: var(--uf-card);
     stroke-width: 4;
-  }
-  .edges {
-    width: 100%;
-    font-size: var(--wa-font-size-s);
   }
   .detail {
     display: flex;
@@ -376,24 +314,13 @@
     overflow-wrap: anywhere;
   }
   pre {
-    margin: 0;
     max-height: 18rem;
-    overflow: auto;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    font-size: var(--wa-font-size-xs);
-    padding: var(--wa-space-xs);
-    background: var(--wa-color-surface-lowered);
-    border-radius: var(--wa-border-radius-m);
-  }
-  .steps {
-    width: 100%;
   }
   .steps tr {
     cursor: pointer;
   }
   .steps tr.selected {
-    background: var(--wa-color-brand-fill-quiet);
+    background: var(--uf-active-fill);
   }
   .nowrap {
     white-space: nowrap;
@@ -417,10 +344,11 @@
       display: flex;
       flex-wrap: wrap;
       gap: 0 var(--wa-space-s);
-      padding-block: var(--wa-space-2xs);
-      border-bottom: 1px solid var(--wa-color-surface-border);
+      padding: var(--wa-space-2xs) var(--uf-card-pad);
+      border-top: 1px solid var(--uf-line);
     }
     .steps td {
+      height: auto;
       padding: 0;
       border: none;
     }
