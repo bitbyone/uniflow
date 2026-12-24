@@ -9,6 +9,7 @@
   import { isChanged, isNew, needsSignIn, usable } from '#lib/mcp.ts'
   import { q } from '#lib/queries.ts'
   import type { MCPServer } from '#lib/types.ts'
+  import PartDialog from './PartDialog.svelte'
   import ServerDialog from './ServerDialog.svelte'
   import Targets from './Targets.svelte'
   import ToolsDialog from './ToolsDialog.svelte'
@@ -23,7 +24,9 @@
   const assignments = $derived(registry.data?.assignments ?? [])
   const gifts = $derived(assignments.flatMap((a) => {
     const s = servers.find((s) => s.id === a.server_id)
-    return s ? [{ ...a, name: s.name, about: `${s.tools.filter(usable).length} tools` }] : []
+    if (!s) return []
+    const has = s.tools.filter((t) => usable(t) && (!a.tools || a.tools.includes(t.name))).map((t) => t.name)
+    return [{ ...a, name: s.name, about: has.join(', ') || 'No tool: agents do not get it', extent: a.tools ? `${has.length} of ${s.tools.filter(usable).length} tools` : 'all allowed tools' }]
   }))
 
   // A sign-in comes back with the server to go on with, or what went wrong.
@@ -31,9 +34,15 @@
   const refused = back.get('error') ?? ''
   let choosing = $state(Number(back.get('server')) || 0)
   let editing = $state(0)
+  // The assignment whose tools are chosen.
+  let part = $state(0)
   if (back.has('kind')) void goto(page.url.pathname, { replaceState: true })
   const choosingServer = $derived(servers.find((s) => s.id === choosing))
   const editingServer = $derived(servers.find((s) => s.id === editing))
+
+  const partOf = $derived(assignments.find((a) => a.id === part))
+  const partServer = $derived(servers.find((s) => s.id === partOf?.server_id))
+  const partName = $derived(targets.find((t) => t.persona === partOf?.persona && t.project_id === partOf.project_id)?.name ?? '')
 
   const act = createMutation(() => ({ mutationFn: (f: () => Promise<unknown>) => f() }))
   const check = createMutation(() => ({ mutationFn: (id: number) => api.checkMCP(id) }))
@@ -48,7 +57,11 @@
     e.dataTransfer?.setData('text/plain', s.name)
     dragged = s
   }
-  const give = (s: MCPServer, to: Target) => act.mutate(() => api.assignMCP({ server_id: s.id, persona: to.persona, project_id: to.project_id }))
+  // One who has it already keeps the tools chosen for them.
+  function give(s: MCPServer, to: Target) {
+    if (assignments.some((a) => a.server_id === s.id && a.persona === to.persona && a.project_id === to.project_id)) return
+    act.mutate(() => api.assignMCP({ server_id: s.id, persona: to.persona, project_id: to.project_id, tools: null }))
+  }
   function drop(to: Target) {
     if (dragged) give(dragged, to)
     dragged = null
@@ -131,11 +144,12 @@
   </div>
 
   <Targets {targets} {project} {gifts} icon="plug" hint="Drop MCP servers here" dragging={!!dragged} ondrop={drop}
-    onremove={(g) => act.mutate(() => api.unassignMCP(g.id))} />
+    onchoose={(g) => (part = g.id)} onremove={(g) => act.mutate(() => api.unassignMCP(g.id))} />
 </div>
 
 {#if adding}<ServerDialog {project} onadded={added} onclose={() => (adding = false)} />{/if}
 {#if editingServer}<ServerDialog server={editingServer} {project} onclose={() => (editing = 0)} />{/if}
+{#if partOf && partServer}<PartDialog assignment={partOf} server={partServer} name={partName} onclose={() => (part = 0)} />{/if}
 {#if choosingServer}<ToolsDialog server={choosingServer} onclose={() => (choosing = 0)} />{/if}
 
 <style>

@@ -354,7 +354,8 @@ func merge(had []Tool, offers []Offer) []Tool {
 	return out
 }
 
-// Assign gives a server to a persona, a team, or a persona in one project.
+// Assign gives a server to a persona, a team, or a persona in one project;
+// or changes which tools of it they have.
 func (s *Service) Assign(ctx context.Context, a Assignment) (Assignment, error) {
 	a.ID = 0
 	if a.Persona == "" && a.ProjectID == 0 {
@@ -367,6 +368,14 @@ func (s *Service) Assign(ctx context.Context, a Assignment) (Assignment, error) 
 		}
 		if srv.ProjectID != 0 && srv.ProjectID != a.ProjectID {
 			return fmt.Errorf("only its own project sees it: make it global first: %w", core.ErrInvalid)
+		}
+		if a.Tools != nil && len(a.Tools) == 0 {
+			return fmt.Errorf("choose a tool, or take the server away: %w", core.ErrInvalid)
+		}
+		for _, name := range a.Tools {
+			if !slices.ContainsFunc(srv.Tools, func(t Tool) bool { return t.Name == name }) {
+				return fmt.Errorf("%s has no tool %s: %w", srv.Name, name, core.ErrInvalid)
+			}
 		}
 		return s.store.PutMCPAssignment(ctx, &a)
 	})

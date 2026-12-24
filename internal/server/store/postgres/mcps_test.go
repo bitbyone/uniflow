@@ -65,6 +65,24 @@ func TestMCPServersAreKeptWithTheirSecretSealed(t *testing.T) {
 	if a.ID != b.ID {
 		t.Fatalf("the same assignment twice: %d, %d", a.ID, b.ID)
 	}
+	tools := func() []string {
+		as, err := st.ListMCPAssignments(ctx)
+		must(t, err)
+		return as[0].Tools
+	}
+	if tools() != nil {
+		t.Fatalf("one that gives every tool: %v", tools())
+	}
+	b.Tools = []string{"z", "b"}
+	must(t, st.PutMCPAssignment(ctx, &b))
+	must(t, st.PutMCPTools(ctx, srv.ID, []mcps.Tool{tool("b"), tool("z"), tool("new")}))
+	if got := tools(); !slices.Equal(got, []string{"b", "z"}) {
+		t.Fatalf("a look at the server changed what is given: %v", got)
+	}
+	must(t, st.PutMCPTools(ctx, srv.ID, []mcps.Tool{tool("new")}))
+	if got := tools(); got == nil || len(got) != 0 {
+		t.Fatalf("one whose tools are gone gives %v", got)
+	}
 	must(t, st.PutRunMCP(ctx, run.ID, []mcps.Given{{ServerID: srv.ID, Name: "issues", Tools: []string{"z"}}}))
 	must(t, st.DeleteMCPServer(ctx, srv.ID))
 	given, err := st.ListRunMCP(ctx, run.ID)

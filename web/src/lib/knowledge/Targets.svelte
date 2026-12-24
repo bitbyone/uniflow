@@ -3,7 +3,7 @@
   // drop one on.
   import type { Gift, Target } from '#lib/knowledge.ts'
 
-  let { targets, project, icon, hint, gifts, dragging, ondrop, onremove, onalways }: {
+  let { targets, project, icon, hint, gifts, dragging, ondrop, onremove, onalways, onchoose }: {
     targets: Target[]
     project: number
     icon: string
@@ -14,6 +14,9 @@
     onremove: (g: Gift) => void
     // For what may be in every prompt.
     onalways?: (g: Gift) => void
+    // For what may be given in part. Of it, what is given more narrowly
+    // replaces the rest, instead of adding to it.
+    onchoose?: (g: Gift) => void
   } = $props()
 
   let over = $state('')
@@ -22,6 +25,8 @@
   const of = (persona: string, project_id: number) => gifts.filter((g) => g.persona === persona && g.project_id === project_id)
   // In a project, a persona has what it has everywhere too.
   const inherited = (t: Target) => (project && t.persona ? of(t.persona, 0) : [])
+    .filter((g) => !onchoose || !of(t.persona, project).some((o) => o.name === g.name))
+  const byTeam = (g: Gift) => !!onchoose && of('', project).some((o) => o.name === g.name)
 </script>
 
 <div class="targets">
@@ -44,6 +49,9 @@
               {g.always ? 'always in the prompt' : 'read as needed'}
             </wa-button>
           {/if}
+          {#if onchoose}
+            <wa-button size="s" appearance="plain" title="Choose which tools they have" onclick={() => onchoose(g)}>{g.extent}</wa-button>
+          {/if}
           <wa-button size="s" appearance="plain" onclick={() => onremove(g)}><wa-icon name="xmark" label="Take away"></wa-icon></wa-button>
         </div>
       {/each}
@@ -51,7 +59,8 @@
         <div class="chip quiet" title={g.about}>
           <wa-icon name={icon}></wa-icon>
           <span class="name">{g.name}</span>
-          <a href="/knowledge">in every project</a>
+          {#if byTeam(g)}<span class="hint">here as the whole team has it</span>
+          {:else}<a href="/knowledge{onchoose ? '?kind=mcp' : ''}">{g.extent ? `${g.extent}, ` : ''}in every project</a>{/if}
         </div>
       {/each}
       {#if !own.length && !more.length}<div class="quiet hint">{hint}</div>{/if}

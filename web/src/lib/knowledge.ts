@@ -35,4 +35,6 @@ export interface Gift {
   name: string
   about: string
   always?: boolean
+  // How much of an MCP server it gives.
+  extent?: string
 }

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -105,6 +106,33 @@ type Assignment struct {
 	ServerID  int64  `json:"server_id"`
 	Persona   string `json:"persona"`
 	ProjectID int64  `json:"project_id"`
+	// Tools are the only ones of the allowed tools it gives; nil is all of
+	// them, those allowed later too.
+	Tools []string `json:"tools"`
+}
+
+// narrow is how narrowly it is given: to a persona in a project, to a
+// project's team, to a persona everywhere.
+func (a Assignment) narrow() int {
+	n := 0
+	if a.ProjectID != 0 {
+		n += 2
+	}
+	if a.Persona != "" {
+		n++
+	}
+	return n
+}
+
+// gives are the tools it gives of its server now.
+func (a Assignment) gives(srv Server) []string {
+	var out []string
+	for _, t := range srv.usable() {
+		if a.Tools == nil || slices.Contains(a.Tools, t.Name) {
+			out = append(out, t.Name)
+		}
+	}
+	return out
 }
 
 // Given is a server a run got, with the tools it had then.
@@ -126,14 +154,16 @@ type Store interface {
 	CreateMCPServer(ctx context.Context, s *Server) error
 	UpdateMCPServer(ctx context.Context, s Server) error
 	DeleteMCPServer(ctx context.Context, id int64) error
-	// PutMCPTools makes a server's tools these.
+	// PutMCPTools makes a server's tools these. An assignment no longer
+	// gives those that are gone.
 	PutMCPTools(ctx context.Context, serverID int64, tools []Tool) error
 
 	MCPSecret(ctx context.Context, serverID int64) (string, error)
 	PutMCPSecret(ctx context.Context, serverID int64, secret string) error
 
 	ListMCPAssignments(ctx context.Context) ([]Assignment, error)
-	// PutMCPAssignment creates one, unless there is the same.
+	// PutMCPAssignment creates one, or changes the tools of the one there
+	// is of the server to the same persona and project.
 	PutMCPAssignment(ctx context.Context, a *Assignment) error
 	DeleteMCPAssignment(ctx context.Context, id int64) error
 

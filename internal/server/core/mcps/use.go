@@ -12,8 +12,9 @@ import (
 )
 
 // Give settles which servers a run of a persona in a project gets, keeps
-// them as the run's, and says what to add to its prompt. A server without
-// an allowed tool, or not signed in to, is left out.
+// them as the run's, and says what to add to its prompt. Of a server given
+// more than once, the assignment given most narrowly says the tools. A
+// server without a tool to give, or not signed in to, is left out.
 func (s *Service) Give(ctx context.Context, runID int64, persona string, projectID int64) ([]Given, string, error) {
 	r, err := s.Registry(ctx)
 	if err != nil {
@@ -21,15 +22,17 @@ func (s *Service) Give(ctx context.Context, runID int64, persona string, project
 	}
 	given := []Given{}
 	for _, srv := range r.Servers {
-		if !slices.ContainsFunc(r.Assignments, func(a Assignment) bool {
-			return a.ServerID == srv.ID && (a.Persona == "" || a.Persona == persona) && (a.ProjectID == 0 || a.ProjectID == projectID)
-		}) {
+		var by *Assignment
+		for _, a := range r.Assignments {
+			if a.ServerID == srv.ID && (a.Persona == "" || a.Persona == persona) && (a.ProjectID == 0 || a.ProjectID == projectID) &&
+				(by == nil || a.narrow() > by.narrow()) {
+				by = &a
+			}
+		}
+		if by == nil {
 			continue
 		}
-		g := Given{ServerID: srv.ID, Name: srv.Name}
-		for _, t := range srv.usable() {
-			g.Tools = append(g.Tools, t.Name)
-		}
+		g := Given{ServerID: srv.ID, Name: srv.Name, Tools: by.gives(srv)}
 		if len(g.Tools) == 0 || srv.Auth != None && !srv.HasSecret {
 			s.log.Warn("MCP server left out", "run", runID, "server", srv.Name)
 			continue
@@ -55,34 +58,35 @@ func (s *Service) Given(ctx context.Context, runID int64) ([]Given, error) {
 	return s.store.ListRunMCP(ctx, runID)
 }
 
-// RunTools are the tools a run may use of a server it was given: those the
-// person allows now.
+// RunTools are the tools a run may use of a server it was given: those it
+// was given that the person still allows.
 func (s *Service) RunTools(ctx context.Context, runID int64, server string) ([]Tool, error) {
-	srv, err := s.given(ctx, runID, server)
-	return srv.usable(), err
+	_, tools, err := s.given(ctx, runID, server)
+	return tools, err
 }
 
-func (s *Service) given(ctx context.Context, runID int64, server string) (Server, error) {
+func (s *Service) given(ctx context.Context, runID int64, server string) (Server, []Tool, error) {
 	given, err := s.store.ListRunMCP(ctx, runID)
 	if err != nil {
-		return Server{}, err
+		return Server{}, nil, err
 	}
 	for _, g := range given {
 		if g.Name == server && g.ServerID != 0 {
-			return s.store.GetMCPServer(ctx, g.ServerID)
+			srv, err := s.store.GetMCPServer(ctx, g.ServerID)
+			return srv, slices.DeleteFunc(srv.usable(), func(t Tool) bool { return !slices.Contains(g.Tools, t.Name) }), err
 		}
 	}
-	return Server{}, fmt.Errorf("run %d has no MCP server %q: %w", runID, server, core.ErrNotFound)
+	return Server{}, nil, fmt.Errorf("run %d has no MCP server %q: %w", runID, server, core.ErrNotFound)
 }
 
-// Call calls a tool of a server for a run, if the person allows it now.
+// Call calls a tool of a server for a run, if RunTools has it.
 func (s *Service) Call(ctx context.Context, runID int64, server, tool string, args json.RawMessage) (Result, error) {
-	srv, err := s.given(ctx, runID, server)
+	srv, tools, err := s.given(ctx, runID, server)
 	if err != nil {
 		return Result{}, err
 	}
-	if !slices.ContainsFunc(srv.usable(), func(t Tool) bool { return t.Name == tool }) {
-		return Result{}, fmt.Errorf("the person does not allow the tool %s of %s: %w", tool, server, core.ErrInvalid)
+	if !slices.ContainsFunc(tools, func(t Tool) bool { return t.Name == tool }) {
+		return Result{}, fmt.Errorf("the person does not allow you the tool %s of %s: %w", tool, server, core.ErrInvalid)
 	}
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
