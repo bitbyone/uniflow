@@ -18,6 +18,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
+	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
 	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
@@ -30,15 +31,16 @@ type Subscriber interface {
 }
 
 type Deps struct {
-	Config   *config.Service
-	Projects *projects.Service
-	Fleet    *fleet.Service
-	Tasks    *tasks.Service
-	Plans    *plans.Service
-	Runs     *runs.Service
-	Events   Subscriber
-	SPA      fs.FS
-	Log      *slog.Logger
+	Config    *config.Service
+	Projects  *projects.Service
+	Fleet     *fleet.Service
+	Tasks     *tasks.Service
+	Plans     *plans.Service
+	Runs      *runs.Service
+	Knowledge *knowledge.Service
+	Events    Subscriber
+	SPA       fs.FS
+	Log       *slog.Logger
 	// SlackManifest is the Slack app manifest, served for the web UI to
 	// create the app from.
 	SlackManifest []byte
@@ -189,6 +191,7 @@ func (a *API) configRoutes(mux *http.ServeMux) {
 		return map[string]any{"flow": def, "errors": append([]string{}, errs...)}, nil
 	}))
 	a.planRoutes(mux)
+	a.knowledgeRoutes(mux)
 	mux.HandleFunc("GET /api/flows/example", handle(func(*http.Request) (any, error) {
 		return map[string]string{"source": projects.ExampleFlow}, nil
 	}))

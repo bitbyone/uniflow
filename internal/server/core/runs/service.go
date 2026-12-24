@@ -14,6 +14,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
+	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
 	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
@@ -24,17 +25,18 @@ import (
 const startGrace = 30 * time.Second
 
 type Deps struct {
-	Store    Store
-	Tx       core.TxRunner
-	Pub      core.Publisher
-	Gateway  Gateway
-	Renderer Renderer
-	Tasks    *tasks.Service
-	Projects *projects.Service
-	Config   *config.Service
-	Fleet    *fleet.Service
-	Plans    *plans.Service
-	Log      *slog.Logger
+	Store     Store
+	Tx        core.TxRunner
+	Pub       core.Publisher
+	Gateway   Gateway
+	Renderer  Renderer
+	Tasks     *tasks.Service
+	Projects  *projects.Service
+	Config    *config.Service
+	Fleet     *fleet.Service
+	Plans     *plans.Service
+	Knowledge *knowledge.Service
+	Log       *slog.Logger
 }
 
 type Service struct {

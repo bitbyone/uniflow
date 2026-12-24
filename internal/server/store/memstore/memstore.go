@@ -16,6 +16,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
+	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
 	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
@@ -38,6 +39,11 @@ type data struct {
 	plans       map[int64]plans.Plan
 	runs        map[int64]runs.Run
 	logs        map[int64]runs.LogLine
+	sources     map[int64]knowledge.Source
+	items       map[int64]knowledge.Item
+	versions    map[int64]version
+	assignments map[int64]knowledge.Assignment
+	given       map[int64][]knowledge.Given // by run
 }
 
 func (d *data) clone() *data {
@@ -46,6 +52,8 @@ func (d *data) clone() *data {
 	c.tasks, c.messages, c.questions = maps.Clone(d.tasks), maps.Clone(d.messages), maps.Clone(d.questions)
 	c.attachments, c.runs, c.logs = maps.Clone(d.attachments), maps.Clone(d.runs), maps.Clone(d.logs)
 	c.events, c.flows, c.plans = maps.Clone(d.events), maps.Clone(d.flows), maps.Clone(d.plans)
+	c.sources, c.items, c.versions = maps.Clone(d.sources), maps.Clone(d.items), maps.Clone(d.versions)
+	c.assignments, c.given = maps.Clone(d.assignments), maps.Clone(d.given)
 	return &c
 }
 
@@ -62,6 +70,8 @@ func New() *Store {
 		messages: map[int64]tasks.Message{}, questions: map[int64]tasks.Question{},
 		attachments: map[int64]tasks.Attachment{}, runs: map[int64]runs.Run{}, logs: map[int64]runs.LogLine{},
 		events: map[int64]tasks.Event{}, flows: map[int64]tasks.FlowRun{}, plans: map[int64]plans.Plan{},
+		sources: map[int64]knowledge.Source{}, items: map[int64]knowledge.Item{}, versions: map[int64]version{},
+		assignments: map[int64]knowledge.Assignment{}, given: map[int64][]knowledge.Given{},
 	}}
 }
 

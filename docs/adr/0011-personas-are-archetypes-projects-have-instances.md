@@ -1,6 +1,6 @@
 # 0011. Personas are archetypes; each project has its own instances
 
-- Status: accepted in part by 0017
+- Status: accepted in part by 0017 and, for the knowledge base, by 0022
 - Date: 2026-12-18
 
 ## Context

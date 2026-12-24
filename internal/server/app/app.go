@@ -15,6 +15,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/bus"
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
+	"github.com/bitbyone/uniflow/internal/server/gitrepo"
 	"github.com/bitbyone/uniflow/internal/server/hub"
 	"github.com/bitbyone/uniflow/internal/server/render"
 	"github.com/bitbyone/uniflow/internal/server/slack"
@@ -37,7 +38,7 @@ func New(ctx context.Context, st Store, spa fs.FS, log *slog.Logger) (*Server, e
 	s := &Server{log: log, events: bus.New()}
 	h := hub.New(log)
 	kroki := render.NewKroki(func() string { return s.current().KrokiURL })
-	s.Domain = NewDomain(st, s.events, h, kroki, log)
+	s.Domain = NewDomain(st, s.events, h, kroki, gitrepo.Git{}, log)
 	h.SetHandler(s.Domain.Runs, s.Domain.Fleet)
 	if err := s.Domain.Config.EnsureDefaults(ctx); err != nil {
 		return nil, err
@@ -46,7 +47,7 @@ func New(ctx context.Context, st Store, spa fs.FS, log *slog.Logger) (*Server, e
 	mux.Handle("GET "+protocol.ConnectPath, h)
 	api.Routes(mux, api.Deps{
 		Config: s.Domain.Config, Projects: s.Domain.Projects, Fleet: s.Domain.Fleet,
-		Tasks: s.Domain.Tasks, Plans: s.Domain.Plans, Runs: s.Domain.Runs, Events: s.events, SPA: spa, Log: log,
+		Tasks: s.Domain.Tasks, Plans: s.Domain.Plans, Runs: s.Domain.Runs, Knowledge: s.Domain.Knowledge, Events: s.events, SPA: spa, Log: log,
 		SlackManifest: slack.Manifest,
 	})
 	s.Handler = mux
@@ -67,6 +68,7 @@ func (s *Server) Run(ctx context.Context, listen string) error {
 	}
 	go s.watchSettings(ctx)
 	go s.Domain.Runs.Run(ctx)
+	go s.Domain.Knowledge.Run(ctx)
 	defer s.stopSlack()
 	srv := &http.Server{Addr: listen, Handler: s.Handler, ReadHeaderTimeout: 10 * time.Second}
 	go func() {

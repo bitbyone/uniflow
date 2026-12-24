@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { LiveEvent, LogLine, Overview, Persona, Plan, PlanCheck, PlanSpec, Project, Settings, SettingsChange, SignIn, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
+import type { Assignment, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, LiveEvent, LogLine, Overview, Persona, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -62,6 +62,22 @@ export const api = {
 
   personas: () => call<Persona[] | null>('GET', '/api/personas'),
   savePersona: (p: Persona) => call<Persona>('PUT', `/api/personas/${encodeURIComponent(p.name)}`, p),
+
+  knowledge: () => call<Registry>('GET', '/api/knowledge'),
+  addSource: (s: Pick<Source, 'kind' | 'project_id' | 'url' | 'ref' | 'dir'>) => call<Source>('POST', '/api/knowledge/sources', s),
+  removeSource: (id: number) => call<void>('DELETE', `/api/knowledge/sources/${id}`),
+  checkSource: (id: number) => call<void>('POST', `/api/knowledge/sources/${id}/check`),
+  shareSource: (id: number) => call<void>('POST', `/api/knowledge/sources/${id}/share`),
+  sourceChanges: (id: number) => call<KnowledgeChange[] | null>('GET', `/api/knowledge/sources/${id}/changes`),
+  updateSource: (id: number, commit: string) => call<void>('POST', `/api/knowledge/sources/${id}/update`, { commit }),
+  item: (id: number) => call<ItemDetail>('GET', `/api/knowledge/items/${id}`),
+  writeItem: (i: { id: number; kind: KnowledgeKind; project_id: number; name: string; text: string }) =>
+    i.id ? call<Item>('PUT', `/api/knowledge/items/${i.id}`, i) : call<Item>('POST', '/api/knowledge/items', i),
+  removeItem: (id: number) => call<void>('DELETE', `/api/knowledge/items/${id}`),
+  shareItem: (id: number) => call<void>('POST', `/api/knowledge/items/${id}/share`),
+  assign: (a: Omit<Assignment, 'id'>) => call<Assignment>('PUT', '/api/knowledge/assignments', a),
+  unassign: (id: number) => call<void>('DELETE', `/api/knowledge/assignments/${id}`),
+  given: (run: number) => call<Given[]>('GET', `/api/runs/${run}/knowledge`),
 }
 
 // onEvents calls back with every live event until the returned function is

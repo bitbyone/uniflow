@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -349,7 +350,13 @@ func (b *Bridge) start(ctx context.Context, spec protocol.RunSpec) {
 	var session runner.Session
 	err := errors.New("this worker has no settings yet")
 	if rn != nil {
-		session, err = rn.Start(context.WithoutCancel(ctx), spec)
+		var files string
+		if files, err = b.fetchFiles(ctx, spec); err == nil {
+			if files != "" {
+				defer os.RemoveAll(files)
+			}
+			session, err = rn.Start(context.WithoutCancel(ctx), spec, files)
+		}
 	}
 	if err != nil {
 		log.Error("start run", "err", err)

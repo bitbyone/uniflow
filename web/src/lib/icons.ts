@@ -35,6 +35,11 @@ import gauge from '@fortawesome/fontawesome-free/svgs/solid/gauge.svg?raw'
 import users from '@fortawesome/fontawesome-free/svgs/solid/users.svg?raw'
 import codeBranch from '@fortawesome/fontawesome-free/svgs/solid/code-branch.svg?raw'
 import crown from '@fortawesome/fontawesome-free/svgs/solid/crown.svg?raw'
+import book from '@fortawesome/fontawesome-free/svgs/solid/book.svg?raw'
+import wandMagicSparkles from '@fortawesome/fontawesome-free/svgs/solid/wand-magic-sparkles.svg?raw'
+import gripVertical from '@fortawesome/fontawesome-free/svgs/solid/grip-vertical.svg?raw'
+import globe from '@fortawesome/fontawesome-free/svgs/solid/globe.svg?raw'
+import eye from '@fortawesome/fontawesome-free/svgs/solid/eye.svg?raw'
 import slack from '@fortawesome/fontawesome-free/svgs/brands/slack.svg?raw'
 
 const icons: Record<string, string> = {
@@ -71,6 +76,11 @@ const icons: Record<string, string> = {
   'users': users,
   'code-branch': codeBranch,
   'crown': crown,
+  'book': book,
+  'wand-magic-sparkles': wandMagicSparkles,
+  'grip-vertical': gripVertical,
+  'globe': globe,
+  'eye': eye,
   'slack': slack,
 }
 

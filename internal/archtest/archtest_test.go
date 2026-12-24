@@ -17,12 +17,13 @@ const module = "github.com/bitbyone/uniflow/"
 // sliceRank orders the domain slices: a slice may import only slices of a
 // lower rank.
 var sliceRank = map[string]int{
-	"config":   0,
-	"projects": 0,
-	"fleet":    0,
-	"tasks":    1,
-	"plans":    2,
-	"runs":     3,
+	"config":    0,
+	"projects":  0,
+	"fleet":     0,
+	"knowledge": 0,
+	"tasks":     1,
+	"plans":     2,
+	"runs":      3,
 }
 
 const (

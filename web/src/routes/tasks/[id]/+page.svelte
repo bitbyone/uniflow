@@ -28,6 +28,9 @@
     if (logs.data) void tick().then(() => logBox?.scrollTo({ top: logBox.scrollHeight }))
   })
 
+  // What the picked run was given to work with.
+  const given = createQuery(() => ({ ...q.given(logRun), enabled: logRun > 0 }))
+
   let reply = $state('')
   const post = createMutation(() => ({
     mutationFn: (text: string) => api.post(data.id, text),
@@ -168,6 +171,19 @@
           <p class="quiet">No runs.</p>
         {/each}
       </section>
+      {#if given.data?.length}
+        <section class="panel">
+          <h2>Skills and knowledge <span class="quiet">run #{logRun}</span></h2>
+          {#each given.data as g (g.path)}
+            <div class="given" title={g.description}>
+              <wa-icon name={g.kind === 'skill' ? 'wand-magic-sparkles' : 'book'}></wa-icon>
+              <span class="what grow">{g.name}</span>
+              {#if g.always}<span class="quiet">in the prompt</span>{/if}
+              {#if g.commit}<code>{g.commit.slice(0, 7)}</code>{/if}
+            </div>
+          {/each}
+        </section>
+      {/if}
       <section class="panel">
         <h2>Log {#if logRun}<span class="quiet">run #{logRun}</span>{/if}</h2>
         <pre class="log" bind:this={logBox}>{(logs.data ?? []).map((l) => l.line).join('\n') || 'Nothing yet.'}</pre>
@@ -340,6 +356,12 @@
   .attach code {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+  .given {
+    display: flex;
+    align-items: center;
+    gap: var(--wa-space-xs);
+    font-size: var(--wa-font-size-s);
   }
   .run {
     padding: var(--wa-space-xs) 0;

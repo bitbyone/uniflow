@@ -17,8 +17,8 @@ configuration.
 flowchart LR
     Slack -- Socket Mode --> Server
     Web[Web UI] -- REST + SSE --> Server
-    Server[uniflow] --- DB[(PostgreSQL: state)]
-    Server --- Cfg[(~/.config/uniflow: configuration)]
+    Server[uniflow] --- DB[(PostgreSQL: configuration and state)]
+    Server -- git, read-only --> Repos[repositories with skills and documents]
     Server -- Kroki --> PNG[diagrams]
     Server <== WebSocket + JSON, Tailscale ==> Worker[uniworker]
     Worker -- "ACP over unibox run --acp" --> Agent
@@ -34,7 +34,8 @@ flowchart LR
    `internal/server/core/` owns its types, its rules and the ports it
    needs. Slices never import adapters, and adapters never import each other.
    Only `internal/server/app` wires things together.
-3. **Slices form a DAG, lower to higher:** `config`, `projects`, `fleet` →
+3. **Slices form a DAG, lower to higher:** `config`, `projects`, `fleet`,
+   `knowledge` →
    `tasks` → `plans` → `runs`. A lower slice that has to trigger a higher one
    declares a hook interface, and the higher one implements it.
 4. **Configuration and state live in PostgreSQL.** Settings, personas,
@@ -43,7 +44,9 @@ flowchart LR
    which refer to them by foreign keys; one transaction changes both
    ([ADR 0021](adr/0021-configuration-lives-in-postgresql.md)). The
    machine keeps only `uniflow.yaml` and `token.key`. Git and unibox own repositories and
-   branches, and uniflow does not reach into either. A worker's machine
+   branches, and uniflow does not reach into either; it only reads the
+   repositories skills and documents come from, and keeps what it read
+   ([ADR 0022](adr/0022-skills-and-knowledge-are-given-to-personas-and-teams.md)). A worker's machine
    owns its envs; the worker reports them ([ADR 0008](adr/0008-envs-are-the-workers-machine.md)).
 5. **Nothing in a sandbox holds a real credential.** An agent gets only
    its job token, which is valid for its own run and for the uniflow tools
@@ -79,6 +82,7 @@ flowchart LR
 | `internal/server/core` | shared kernel: errors, live events, `Publisher`, transactions |
 | `core/config` | control plane settings (Slack, Kroki), personas |
 | `core/projects` | projects: Slack channel, repositories, unibox env, lead and team, flows |
+| `core/knowledge` | skills and documents: their sources and updates, who is given them, what each run got (ADR 0022) |
 | `core/plans` | uniflow's configuration as plans: checked, proposed, applied (ADR 0020) |
 | `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine; the tokens handed to the workers, the agents' sign-ins, what each machine lacks |
 | `core/tasks` | tasks, their thread (messages), open questions, closing |
@@ -88,6 +92,7 @@ flowchart LR
 | `internal/server/bus` | in-process live events (SSE, Slack) |
 | `internal/server/api` | REST, SSE, the embedded SPA |
 | `internal/server/slack` | Slack adapter: thread ↔ task, persona posts, buttons, status message |
+| `internal/server/gitrepo` | reads the repositories skills and documents come from, with the machine's git |
 | `internal/server/render` | Kroki client |
 | `internal/server/app` | wiring, lifecycle, applying settings changes |
 | `cmd/uniflow`, `cmd/uniworker` | the two binaries and their commands |
@@ -114,7 +119,10 @@ flowchart LR
    uniflow's kit. The worker runs `unibox run --spec … --acp`: a fresh
    unibox task, with the project's repositories cloned, in the project's
    env, whose agent the worker drives over ACP, the run's prompt its first
-   turn. The lead's runs work on the task's branch, `uniflow/task-<id>`,
+   turn. The skills and documents the persona and its team are given are
+   put beside the repositories first, and the prompt says where
+   ([ADR 0022](adr/0022-skills-and-knowledge-are-given-to-personas-and-teams.md)).
+   The lead's runs work on the task's branch, `uniflow/task-<id>`,
    another persona's on `uniflow/task-<id>-<persona>`; the worker makes
    one from the base branch when the forge has none yet (ADR 0015).
    The lead hands work to the project's team with `delegate`, each
@@ -151,8 +159,8 @@ reopens a `DONE` or `FAILED` task
 Kept here until each one gets an ADR: several agents in one thread, led
 by one of them, started by a project's orchestrator or by the person
 (proposed in [ADR 0010](adr/0010-agents-collaborate-in-a-thread.md));
-personas as archetypes with project instances, and a project's knowledge
-base (proposed in [ADR 0011](adr/0011-personas-are-archetypes-projects-have-instances.md));
+personas as archetypes with project instances, and agents adding to a
+project's knowledge base (proposed in [ADR 0011](adr/0011-personas-are-archetypes-projects-have-instances.md));
 an agent for managing projects; workflow graphs; routing by usage
 limits; resuming idle sessions; timeouts; web UI authentication (until
 then it is reachable over Tailscale only); a state store other than PostgreSQL (git); running as a service and

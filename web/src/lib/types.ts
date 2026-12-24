@@ -354,6 +354,79 @@ export interface TaskDetail {
   flow: FlowRun | null
 }
 
+// Skills and documents, and who works with them.
+export type KnowledgeKind = 'skill' | 'doc'
+
+// A repository they are read from. update is a later commit that changes
+// its skills, waiting for the person; error is why the last check failed.
+export interface Source {
+  id: number
+  kind: KnowledgeKind
+  // The one project that sees it, 0 for every project.
+  project_id: number
+  url: string
+  ref: string
+  dir: string
+  commit: string
+  update: string
+  skipped: string[] | null
+  checked_at: string
+  error: string
+}
+
+export interface Item {
+  id: number
+  kind: KnowledgeKind
+  // 0 when written in uniflow.
+  source_id: number
+  project_id: number
+  path: string
+  name: string
+  description: string
+  size: number
+  updated_at: string
+}
+
+export interface ItemDetail extends Item {
+  files: { path: string; text: string; size: number; executable: boolean }[]
+}
+
+// An item, or all of a source, given to a persona, a project's team, or a
+// persona in a project. always puts documents in the prompt itself.
+export interface Assignment {
+  id: number
+  item_id: number
+  source_id: number
+  persona: string
+  project_id: number
+  always: boolean
+}
+
+export interface Registry {
+  sources: Source[] | null
+  items: Item[] | null
+  assignments: Assignment[] | null
+}
+
+// What an update does to a skill, with the lines of its files that differ.
+export interface KnowledgeChange {
+  path: string
+  name: string
+  how: 'added' | 'changed' | 'removed'
+  files: { path: string; how: 'added' | 'changed' | 'removed'; diff: string[] | null }[] | null
+}
+
+// What a run got, where its agent finds it.
+export interface Given {
+  version_id: number
+  kind: KnowledgeKind
+  name: string
+  description: string
+  path: string
+  commit: string
+  always: boolean
+}
+
 export interface LiveEvent {
   kind: string
   task_id?: number

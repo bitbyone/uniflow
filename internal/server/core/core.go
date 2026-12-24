@@ -40,6 +40,8 @@ const (
 	LivePlanUpdated     = "plan.updated"
 	LiveWorkerUpdated   = "worker.updated"
 	LiveConfigUpdated   = "config.updated"
+
+	LiveKnowledgeUpdated = "knowledge.updated"
 )
 
 // Publisher fans live events out.

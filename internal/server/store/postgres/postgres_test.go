@@ -31,7 +31,7 @@ import (
 func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	ctx := context.Background()
 	st := open(t, ctx)
-	d := app.NewDomain(st, nop{}, nopGateway{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	d := app.NewDomain(st, nop{}, nopGateway{}, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	must(t, d.Config.EnsureDefaults(ctx))
 	must(t, st.UpsertPersona(ctx, config.Persona{Name: "reviewer", DisplayName: "Reviewer", Agent: "claude", PromptTemplate: "{{.Task}}"}))
 	p, err := d.Projects.Save(ctx, projects.Project{Name: "demo", Env: "dev", Persona: "engineer", SlackChannel: "C1",
