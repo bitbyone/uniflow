@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { Assignment, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, LiveEvent, LogLine, Overview, Persona, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
+import type { Assignment, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, LiveEvent, LogLine, MCPAssignment, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -78,6 +78,20 @@ export const api = {
   assign: (a: Omit<Assignment, 'id'>) => call<Assignment>('PUT', '/api/knowledge/assignments', a),
   unassign: (id: number) => call<void>('DELETE', `/api/knowledge/assignments/${id}`),
   given: (run: number) => call<Given[]>('GET', `/api/runs/${run}/knowledge`),
+
+  mcp: () => call<MCPRegistry>('GET', '/api/mcp'),
+  searchMCP: (query: string) => call<MCPFound[]>('GET', `/api/mcp/search?q=${encodeURIComponent(query)}`),
+  addMCP: (s: MCPServerChange) => call<MCPServer>('POST', '/api/mcp/servers', s),
+  changeMCP: (id: number, s: MCPServerChange) => call<void>('PUT', `/api/mcp/servers/${id}`, s),
+  removeMCP: (id: number) => call<void>('DELETE', `/api/mcp/servers/${id}`),
+  checkMCP: (id: number) => call<void>('POST', `/api/mcp/servers/${id}/check`),
+  shareMCP: (id: number) => call<void>('POST', `/api/mcp/servers/${id}/share`),
+  // By name, the hash of each tool agents may use.
+  allowMCP: (id: number, tools: Record<string, string>) => call<void>('PUT', `/api/mcp/servers/${id}/tools`, tools),
+  signInToMCP: (id: number) => call<{ url: string }>('POST', `/api/mcp/servers/${id}/sign-in`),
+  assignMCP: (a: Omit<MCPAssignment, 'id'>) => call<MCPAssignment>('PUT', '/api/mcp/assignments', a),
+  unassignMCP: (id: number) => call<void>('DELETE', `/api/mcp/assignments/${id}`),
+  givenMCP: (run: number) => call<MCPGiven[]>('GET', `/api/runs/${run}/mcp`),
 }
 
 // onEvents calls back with every live event until the returned function is

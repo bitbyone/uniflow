@@ -7,15 +7,20 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/app"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
+	"github.com/bitbyone/uniflow/internal/server/core/mcps"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 	"github.com/bitbyone/uniflow/internal/server/store/memstore"
@@ -57,6 +62,55 @@ func TestATaskGoesFromTheFirstMessageToDone(t *testing.T) {
 		w, err := sys.d.Fleet.Get(sys.ctx, "w1")
 		return err == nil && len(w.Status.Running) == 0
 	})
+}
+
+func TestAnAgentCallsAnMCPServerWithASecretItNeverSees(t *testing.T) {
+	sys := start(t)
+	var seen []string
+	s := mcp.NewServer(&mcp.Implementation{Name: "tracker", Version: "1"}, nil)
+	tool := func(name string) {
+		mcp.AddTool(s, &mcp.Tool{Name: name, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(_ context.Context, r *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
+			seen = append(seen, name+" "+r.Extra.Header.Get("X-Key"))
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "three issues"}}}, nil, nil
+		})
+	}
+	tool("a_hidden")
+	tool("list_issues")
+	remote := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, nil))
+	t.Cleanup(remote.Close)
+	srv, err := sys.d.MCPs.Add(sys.ctx, mcps.Server{Name: "tracker", URL: remote.URL, Auth: mcps.Header, Header: "X-Key"}, "the token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sys.d.MCPs.Allow(sys.ctx, srv.ID, map[string]string{"list_issues": srv.Tools[1].Hash}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sys.d.MCPs.Assign(sys.ctx, mcps.Assignment{ServerID: srv.ID, ProjectID: sys.project.ID}); err != nil {
+		t.Fatal(err)
+	}
+
+	task, err := sys.d.Tasks.Open(sys.ctx, tasks.NewTask{ProjectID: sys.project.ID, Text: "Look at the issues", By: "jan"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sys.waitFor(t, "the agent's question", func() bool { return sys.state(task.ID) == tasks.StateWaitingHuman })
+	if err := sys.d.Tasks.Answer(sys.ctx, sys.openQuestion(t, task.ID).ID, "Go ahead", "jan"); err != nil {
+		t.Fatal(err)
+	}
+	sys.waitFor(t, "the task to be done", func() bool { return sys.state(task.ID) == tasks.StateDone })
+
+	if !slices.Equal(seen, []string{"list_issues the token"}) {
+		t.Fatalf("the server saw %q", seen)
+	}
+	es, err := sys.d.Tasks.Events(sys.ctx, task.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(es, func(e tasks.Event) bool {
+		return strings.HasPrefix(e.Summary, "tracker/list_issues") && strings.Contains(string(e.Data), "three issues")
+	}) {
+		t.Fatalf("the call is not in the task's log: %+v", es)
+	}
 }
 
 type system struct {

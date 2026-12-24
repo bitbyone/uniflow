@@ -427,6 +427,73 @@ export interface Given {
   always: boolean
 }
 
+// How uniflow signs in to an MCP server: a token in a header, or in the
+// person's browser.
+export type MCPAuth = 'none' | 'header' | 'oauth'
+
+export interface MCPServer {
+  id: number
+  // The one project that sees it, 0 for every project.
+  project_id: number
+  name: string
+  url: string
+  auth: MCPAuth
+  header: string
+  // A token is set, or uniflow is signed in.
+  has_secret: boolean
+  tools: MCPTool[]
+  checked_at: string
+  error: string
+}
+
+// A tool and what the person said to it. Agents get it while allowed, the
+// hash of what the person saw, is still its hash.
+export interface MCPTool {
+  name: string
+  title: string
+  description: string
+  input_schema: unknown
+  read_only: boolean
+  hash: string
+  allowed: string
+  // The description that was allowed.
+  was: string
+  // The person has seen it, and allowed it or not.
+  decided: boolean
+}
+
+export interface MCPAssignment {
+  id: number
+  server_id: number
+  persona: string
+  project_id: number
+}
+
+export interface MCPRegistry {
+  servers: MCPServer[] | null
+  assignments: MCPAssignment[] | null
+}
+
+export type MCPServerChange = Pick<MCPServer, 'project_id' | 'name' | 'url' | 'auth' | 'header'> & { secret: string }
+
+// A server in the public registry. prefix goes before the token in header.
+export interface MCPFound {
+  name: string
+  title: string
+  description: string
+  website: string
+  url: string
+  header: string
+  prefix: string
+}
+
+// A server a run got; server_id is 0 once it is gone.
+export interface MCPGiven {
+  server_id: number
+  name: string
+  tools: string[] | null
+}
+
 export interface LiveEvent {
   kind: string
   task_id?: number

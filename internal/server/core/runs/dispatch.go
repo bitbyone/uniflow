@@ -139,6 +139,11 @@ func (s *Service) spec(ctx context.Context, r Run) (protocol.RunSpec, int64, err
 		return none, 0, err
 	}
 	prompt += about
+	servers, about, err := s.MCPs.Give(ctx, r.ID, r.Persona, p.ID)
+	if err != nil {
+		return none, 0, err
+	}
+	prompt += about
 	branchExists, err := s.branchStarted(ctx, t.ID, r)
 	if err != nil {
 		return none, 0, err
@@ -146,6 +151,9 @@ func (s *Service) spec(ctx context.Context, r Run) (protocol.RunSpec, int64, err
 	spec := protocol.RunSpec{
 		RunID: r.ID, TaskID: t.ID, Persona: persona.Name, Agent: r.Agent, Model: r.Model,
 		Effort: r.Effort, Env: r.Env, Prompt: prompt, JobToken: r.Token, Files: len(given) > 0,
+	}
+	for _, m := range servers {
+		spec.MCPServers = append(spec.MCPServers, m.Name)
 	}
 	for _, repo := range p.Repos {
 		// Another persona's branch starts from the lead's, which the

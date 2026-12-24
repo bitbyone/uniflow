@@ -19,6 +19,7 @@ flowchart LR
     Web[Web UI] -- REST + SSE --> Server
     Server[uniflow] --- DB[(PostgreSQL: configuration and state)]
     Server -- git, read-only --> Repos[repositories with skills and documents]
+    Server -- "MCP, with the person's sign-in" --> MCP[MCP servers]
     Server -- Kroki --> PNG[diagrams]
     Server <== WebSocket + JSON, Tailscale ==> Worker[uniworker]
     Worker -- "ACP over unibox run --acp" --> Agent
@@ -35,12 +36,12 @@ flowchart LR
    needs. Slices never import adapters, and adapters never import each other.
    Only `internal/server/app` wires things together.
 3. **Slices form a DAG, lower to higher:** `config`, `projects`, `fleet`,
-   `knowledge` →
+   `knowledge`, `mcps` →
    `tasks` → `plans` → `runs`. A lower slice that has to trigger a higher one
    declares a hook interface, and the higher one implements it.
 4. **Configuration and state live in PostgreSQL.** Settings, personas,
-   projects, the worker registry and the tokens handed to the workers
-   (sealed by `token.key`) are tables beside tasks, messages and runs,
+   projects, the worker registry, the tokens handed to the workers and the
+   sign-ins to MCP servers (both sealed by `token.key`) are tables beside tasks, messages and runs,
    which refer to them by foreign keys; one transaction changes both
    ([ADR 0021](adr/0021-configuration-lives-in-postgresql.md)). The
    machine keeps only `uniflow.yaml` and `token.key`. Git and unibox own repositories and
@@ -49,8 +50,11 @@ flowchart LR
    ([ADR 0022](adr/0022-skills-and-knowledge-are-given-to-personas-and-teams.md)). A worker's machine
    owns its envs; the worker reports them ([ADR 0008](adr/0008-envs-are-the-workers-machine.md)).
 5. **Nothing in a sandbox holds a real credential.** An agent gets only
-   its job token, which is valid for its own run and for the uniflow tools
-   alone. No agent changes uniflow's configuration: the agents of a
+   its job token, which is valid for its own run, for the uniflow tools
+   and for the MCP tools the person allowed that run. Calls to MCP servers
+   go through uniflow, which alone holds the sign-in to them and refuses
+   every other tool
+   ([ADR 0023](adr/0023-agents-use-mcp-servers-through-uniflow.md)). No agent changes uniflow's configuration: the agents of a
    control project propose plans, which the person applies
    ([ADR 0020](adr/0020-agents-plan-uniflows-configuration-the-person-applies.md)).
 6. **Everything is configured in the web UI** and takes effect without a
@@ -83,21 +87,23 @@ flowchart LR
 | `core/config` | control plane settings (Slack, Kroki), personas |
 | `core/projects` | projects: Slack channel, repositories, unibox env, lead and team, flows |
 | `core/knowledge` | skills and documents: their sources and updates, who is given them, what each run got (ADR 0022) |
+| `core/mcps` | MCP servers: the sign-in to each, which of their tools agents may use, who is given them (ADR 0023) |
 | `core/plans` | uniflow's configuration as plans: checked, proposed, applied (ADR 0020) |
 | `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine; the tokens handed to the workers, the agents' sign-ins, what each machine lacks |
 | `core/tasks` | tasks, their thread (messages), open questions, closing |
-| `core/runs` | agent runs: queue, dispatch, prompt, tool calls, message delivery |
+| `core/runs` | agent runs: queue, dispatch, prompt, tool calls, message delivery, the MCP servers each run got and its calls to them |
 | `internal/server/store` | `postgres` (configuration and state), `memstore` (both, in memory, for tests); `sealed` seals the secrets kept with `token.key`; `files` imports the YAML files of an earlier uniflow once; `localdb` starts a PostgreSQL container when no database is configured |
 | `internal/server/hub` | worker WebSocket connections |
 | `internal/server/bus` | in-process live events (SSE, Slack) |
 | `internal/server/api` | REST, SSE, the embedded SPA |
 | `internal/server/slack` | Slack adapter: thread ↔ task, persona posts, buttons, status message |
 | `internal/server/gitrepo` | reads the repositories skills and documents come from, with the machine's git |
+| `internal/server/mcpclient` | speaks to MCP servers, signs in to them with OAuth, searches the public MCP registry |
 | `internal/server/render` | Kroki client |
 | `internal/server/app` | wiring, lifecycle, applying settings changes |
 | `cmd/uniflow`, `cmd/uniworker` | the two binaries and their commands |
 | `internal/worker/bridge` | connection to the server, settings it pushes, heartbeat, run lifecycle |
-| `internal/worker/toolserver` | MCP endpoint for agents, job token check |
+| `internal/worker/toolserver` | MCP endpoint for agents: uniflow's tools and, passed on to the server, those of the run's MCP servers; job token check |
 | `internal/worker/runner` | `unibox` (an ACP session, [ADR 0012](adr/0012-agents-speak-acp.md)) and `demo` runners |
 | `internal/worker/acp` | a client of the Agent Client Protocol, as much as a run needs |
 | `internal/worker/machine` | what the machine has for runs: unibox and its envs with uniflow's kit, the tokens each needs; keeping a token through unibox |
@@ -122,6 +128,8 @@ flowchart LR
    turn. The skills and documents the persona and its team are given are
    put beside the repositories first, and the prompt says where
    ([ADR 0022](adr/0022-skills-and-knowledge-are-given-to-personas-and-teams.md)).
+   The MCP servers they are given are in the agent's session, as addresses
+   on the worker.
    The lead's runs work on the task's branch, `uniflow/task-<id>`,
    another persona's on `uniflow/task-<id>-<persona>`; the worker makes
    one from the base branch when the forge has none yet (ADR 0015).

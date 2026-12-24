@@ -31,6 +31,8 @@
   // What the picked run was given to work with.
   const given = createQuery(() => ({ ...q.given(logRun), enabled: logRun > 0 }))
 
+  const servers = createQuery(() => ({ ...q.givenMCP(logRun), enabled: logRun > 0 }))
+
   let reply = $state('')
   const post = createMutation(() => ({
     mutationFn: (text: string) => api.post(data.id, text),
@@ -180,6 +182,18 @@
               <span class="what grow">{g.name}</span>
               {#if g.always}<span class="quiet">in the prompt</span>{/if}
               {#if g.commit}<code>{g.commit.slice(0, 7)}</code>{/if}
+            </div>
+          {/each}
+        </section>
+      {/if}
+      {#if servers.data?.length}
+        <section class="panel">
+          <h2>MCP servers <span class="quiet">run #{logRun}</span></h2>
+          {#each servers.data as s (s.name)}
+            <div class="given" title={s.tools?.join(', ')}>
+              <wa-icon name="plug"></wa-icon>
+              <span class="what grow">{s.name}</span>
+              <span class="quiet">{s.tools?.length} tools</span>
             </div>
           {/each}
         </section>

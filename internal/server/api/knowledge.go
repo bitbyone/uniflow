@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"path"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
@@ -127,9 +126,8 @@ func (a *API) item(r *http.Request, id int64) (any, error) {
 
 // runFiles hands a worker the files of a run it was given, as a tar.
 func (a *API) runFiles(w http.ResponseWriter, r *http.Request) {
-	cred, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	worker, secret, _ := strings.Cut(cred, ":")
-	if approved, err := a.Runs.AuthenticateWorker(r.Context(), worker, secret); err != nil || !approved {
+	worker := a.worker(r)
+	if worker == "" {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}

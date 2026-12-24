@@ -66,7 +66,8 @@ func (s *Server) Revoke(token string) {
 	delete(s.tokens, token)
 }
 
-func (s *Server) run(token string) (int64, bool) {
+// Run is the run token was allowed for.
+func (s *Server) Run(token string) (int64, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	id, ok := s.tokens[token]
@@ -83,7 +84,7 @@ func (s *Server) Handler() http.Handler {
 func add[In any](s *Server, name, desc string, token func(In) string) {
 	mcp.AddTool(s.mcp, &mcp.Tool{Name: name, Description: desc},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-			runID, ok := s.run(token(in))
+			runID, ok := s.Run(token(in))
 			if !ok {
 				return failed("unknown or expired job_token; use the one from your instructions"), nil, nil
 			}

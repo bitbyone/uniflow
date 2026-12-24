@@ -320,6 +320,17 @@ func (s *acpSession) drive(ctx context.Context) {
 	}
 }
 
+// MCPServers are the MCP servers an agent's session has: uniflow's tools,
+// and those the run was given, which take its job token.
+func MCPServers(url string, spec protocol.RunSpec) []acp.MCPServer {
+	out := []acp.MCPServer{{Type: "http", Name: "uniflow", URL: url, Headers: []acp.HTTPHeader{}}}
+	for _, name := range spec.MCPServers {
+		out = append(out, acp.MCPServer{Type: "http", Name: name, URL: url + "/" + name,
+			Headers: []acp.HTTPHeader{{Name: "Authorization", Value: "Bearer " + spec.JobToken}}})
+	}
+	return out
+}
+
 func (s *acpSession) open(ctx context.Context) (string, error) {
 	var init acp.InitializeResponse
 	if err := s.conn.Call(ctx, "initialize", acp.InitializeRequest{ProtocolVersion: acp.ProtocolVersion,
@@ -327,9 +338,7 @@ func (s *acpSession) open(ctx context.Context) (string, error) {
 		return "", err
 	}
 	var ns acp.NewSessionResponse
-	if err := s.conn.Call(ctx, "session/new", acp.NewSessionRequest{Cwd: TaskDir(s.spec), MCPServers: []acp.MCPServer{
-		{Type: "http", Name: "uniflow", URL: s.u.MCPURL, Headers: []acp.HTTPHeader{}},
-	}}, &ns); err != nil {
+	if err := s.conn.Call(ctx, "session/new", acp.NewSessionRequest{Cwd: TaskDir(s.spec), MCPServers: MCPServers(s.u.MCPURL, s.spec)}, &ns); err != nil {
 		return "", err
 	}
 	s.mu.Lock()

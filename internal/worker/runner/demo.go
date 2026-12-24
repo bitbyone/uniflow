@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
+	"github.com/bitbyone/uniflow/internal/worker/acp"
 )
 
 // Demo is a scripted agent: it talks to the worker's MCP endpoint like a
@@ -32,7 +34,7 @@ func (d *Demo) Start(ctx context.Context, spec protocol.RunSpec, _ string) (Sess
 		cancel()
 		return nil, fmt.Errorf("demo agent: connect to %s: %w", d.MCPURL, err)
 	}
-	s.mcp = cs
+	s.mcp, s.url = cs, d.MCPURL
 	go func() {
 		defer cs.Close()
 		err := s.script(ctx)
@@ -49,6 +51,7 @@ type demoSession struct {
 	spec     protocol.RunSpec
 	step     time.Duration
 	mcp      *mcp.ClientSession
+	url      string
 	cancel   context.CancelFunc
 	done     chan struct{}
 	err      error
@@ -101,6 +104,11 @@ func (s *demoSession) script(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	for _, m := range MCPServers(s.url, s.spec)[1:] {
+		if err := s.look(ctx, m); err != nil {
+			return err
+		}
+	}
 	var notes []string
 	for i := 1; i <= 3; i++ {
 		if _, err := s.call(ctx, protocol.ToolUpdateStatus, map[string]any{"text": fmt.Sprintf("Working, step %d of 3", i)}); err != nil {
@@ -124,6 +132,40 @@ func (s *demoSession) script(ctx context.Context) error {
 	}
 	_, err = s.call(ctx, protocol.ToolFinish, map[string]any{"summary": summary})
 	return err
+}
+
+// look calls the first tool of an MCP server that only reads.
+func (s *demoSession) look(ctx context.Context, m acp.MCPServer) error {
+	client := mcp.NewClient(&mcp.Implementation{Name: "uniflow-demo-agent", Version: "0"}, nil)
+	cs, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: m.URL, HTTPClient: &http.Client{Transport: withHeaders(m.Headers)}}, nil)
+	if err != nil {
+		return fmt.Errorf("connect to %s: %w", m.Name, err)
+	}
+	defer cs.Close()
+	for t, err := range cs.Tools(ctx, nil) {
+		if err != nil {
+			return fmt.Errorf("tools of %s: %w", m.Name, err)
+		}
+		s.log(m.Name + " has " + t.Name)
+		if t.Annotations == nil || !t.Annotations.ReadOnlyHint {
+			continue
+		}
+		if _, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: t.Name, Arguments: map[string]any{}}); err != nil {
+			return fmt.Errorf("%s of %s: %w", t.Name, m.Name, err)
+		}
+		break
+	}
+	return nil
+}
+
+type withHeaders []acp.HTTPHeader
+
+func (hs withHeaders) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	for _, h := range hs {
+		r.Header.Set(h.Name, h.Value)
+	}
+	return http.DefaultTransport.RoundTrip(r)
 }
 
 func (s *demoSession) call(ctx context.Context, tool string, args map[string]any) (string, error) {

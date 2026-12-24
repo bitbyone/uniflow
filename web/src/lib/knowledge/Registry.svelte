@@ -1,14 +1,17 @@
 <script lang="ts">
-  // The skills and documents there are, and whom they are given to: drag
+  // The skills, documents and MCP servers there are, and whom they are given to: drag
   // one onto a persona or a team, or give it by its menu. For every project
   // (project 0), or as one project sees them.
   import { createMutation, createQuery } from '@tanstack/svelte-query'
+  import { page } from '$app/state'
   import { api } from '#lib/api.ts'
   import { value } from '#lib/dom.ts'
-  import { kindIcon, sourceName, thingKey, type Target, type Thing } from '#lib/knowledge.ts'
+  import { kindIcon, sourceName, thingKey, type Gift, type Target, type Thing } from '#lib/knowledge.ts'
+  import { waiting } from '#lib/mcp.ts'
   import { q } from '#lib/queries.ts'
   import type { Assignment, Item, KnowledgeKind, Source } from '#lib/types.ts'
   import ItemDialog from './ItemDialog.svelte'
+  import Servers from './Servers.svelte'
   import SourceDialog from './SourceDialog.svelte'
   import Targets from './Targets.svelte'
   import UpdateDialog from './UpdateDialog.svelte'
@@ -16,7 +19,10 @@
   let { project = 0, targets }: { project?: number; targets: Target[] } = $props()
 
   const registry = createQuery(() => q.knowledge())
-  let kind = $state<KnowledgeKind>('skill')
+  const servers = createQuery(() => q.mcp())
+  // The sign-in to an MCP server comes back to its tab.
+  let tab = $state<KnowledgeKind | 'mcp'>(page.url.searchParams.get('kind') === 'mcp' ? 'mcp' : 'skill')
+  const kind = $derived(tab === 'mcp' ? 'skill' : tab)
   let search = $state('')
 
   const visible = (p: number) => p === 0 || p === project
@@ -26,7 +32,8 @@
   // The project's own first.
   const shownSources = $derived(sources.filter((s) => s.kind === kind).sort((a, b) => b.project_id - a.project_id || a.id - b.id))
   const written = $derived(found.filter((i) => !i.source_id))
-  const updates = $derived((k: KnowledgeKind) => sources.filter((s) => s.kind === k && s.update).length)
+  const updates = $derived((k: KnowledgeKind | 'mcp') =>
+    k === 'mcp' ? (servers.data?.servers ?? []).filter((s) => visible(s.project_id) && waiting(s)).length : sources.filter((s) => s.kind === k && s.update).length)
 
   let adding = $state(false)
   let opened = $state<{ id: number; kind: KnowledgeKind } | null>(null)
@@ -56,6 +63,18 @@
     dragged = null
   }
   const given = (t: Thing): Assignment[] => (registry.data?.assignments ?? []).filter((a) => a.item_id === t.item_id && a.source_id === t.source_id)
+
+  const gifts = $derived((registry.data?.assignments ?? []).flatMap((a): Gift[] => {
+    const i = items.find((i) => i.id === a.item_id)
+    if (i) return i.kind === kind ? [{ ...a, name: i.name, about: i.description }] : []
+    const s = sources.find((s) => s.id === a.source_id)
+    if (s?.kind !== kind) return []
+    return [{ ...a, name: `all of ${sourceName(s)}`, about: `${items.filter((i) => i.source_id === s.id).length} items, and those added to it later` }]
+  }))
+  function always(g: Gift) {
+    const a = registry.data?.assignments?.find((a) => a.id === g.id)
+    if (a) act.mutate(() => api.assign({ ...a, always: !a.always }))
+  }
 
   // Giving by the menu, for a keyboard or a phone.
   function picked(t: Thing, e: Event) {
@@ -102,21 +121,28 @@
 
 <div class="bar">
   <nav>
-    {#each [['skill', 'Skills'], ['doc', 'Knowledge base']] as const as [k, label] (k)}
-      <button class:active={kind === k} onclick={() => (kind = k)}>
-        <wa-icon name={kindIcon[k]}></wa-icon> {label}
+    {#each [['skill', 'Skills', kindIcon.skill], ['doc', 'Knowledge base', kindIcon.doc], ['mcp', 'MCP servers', 'plug']] as const as [k, label, icon] (k)}
+      <button class:active={tab === k} onclick={() => (tab = k)}>
+        <wa-icon name={icon}></wa-icon> {label}
         {#if updates(k)}<wa-badge variant="warning" pill>{updates(k)}</wa-badge>{/if}
       </button>
     {/each}
   </nav>
   <wa-input size="s" class="search" placeholder="Search" with-clear value={search} oninput={(e: Event) => (search = value(e))}></wa-input>
   <span class="grow"></span>
+  {#if tab === 'mcp'}
+    <wa-button size="s" variant="brand" onclick={() => (adding = true)}><wa-icon slot="start" name="plus"></wa-icon> Add server</wa-button>
+  {:else}
   <wa-button size="s" onclick={() => (opened = { id: 0, kind })}><wa-icon slot="start" name="pen"></wa-icon> {kind === 'skill' ? 'Write a skill' : 'Write a document'}</wa-button>
   <wa-button size="s" variant="brand" onclick={() => (adding = true)}><wa-icon slot="start" name="plus"></wa-icon> Add repository</wa-button>
+  {/if}
 </div>
 
 {#if error}<wa-callout variant="danger" size="s">{error.message}</wa-callout>{/if}
 
+{#if tab === 'mcp'}
+<Servers {project} {targets} {search} bind:adding />
+{:else}
 <div class="layout">
   <div class="library">
     {#each shownSources as s (s.id)}
@@ -174,12 +200,12 @@
     {/if}
   </div>
 
-  <Targets {targets} {project} {kind} {sources} {items} assignments={registry.data?.assignments ?? []} dragging={!!dragged} ondrop={drop}
-    onremove={(a) => act.mutate(() => api.unassign(a.id))}
-    onalways={(a, always) => act.mutate(() => api.assign({ ...a, always }))} />
+  <Targets {targets} {project} {gifts} icon={kindIcon[kind]} hint={kind === 'skill' ? 'Drop skills here' : 'Drop documents here'} dragging={!!dragged} ondrop={drop}
+    onremove={(g) => act.mutate(() => api.unassign(g.id))} onalways={kind === 'doc' ? always : undefined} />
 </div>
+{/if}
 
-{#if adding}<SourceDialog {kind} {project} onclose={() => (adding = false)} />{/if}
+{#if adding && tab !== 'mcp'}<SourceDialog {kind} {project} onclose={() => (adding = false)} />{/if}
 {#if opened}<ItemDialog id={opened.id} kind={opened.kind} {project} onclose={() => (opened = null)} />{/if}
 {#if updatingSource}<UpdateDialog source={updatingSource} onclose={() => (updating = 0)} />{/if}
 
@@ -193,6 +219,7 @@
   }
   nav {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--wa-space-2xs);
   }
   nav button {
@@ -206,6 +233,9 @@
     border: none;
     border-radius: var(--wa-border-radius-m);
     cursor: pointer;
+  }
+  nav button > * {
+    margin: 0;
   }
   nav button.active {
     color: var(--wa-color-text-normal);

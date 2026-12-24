@@ -310,14 +310,15 @@ type fixture struct {
 	gw      *fakeGateway
 	render  *fakeRenderer
 	repos   *fakeRepositories
+	mcp     *fakeMCP
 	project projects.Project
 	calls   int
 }
 
 func newFixture(t *testing.T) *fixture {
-	f := &fixture{t: t, ctx: context.Background(), gw: &fakeGateway{}, render: &fakeRenderer{}, repos: &fakeRepositories{}}
+	f := &fixture{t: t, ctx: context.Background(), gw: &fakeGateway{}, render: &fakeRenderer{}, repos: &fakeRepositories{}, mcp: &fakeMCP{}}
 	st := memstore.New()
-	f.d = app.NewDomain(st, nopPublisher{}, f.gw, f.render, f.repos, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	f.d = app.NewDomain(st, nopPublisher{}, f.gw, f.render, f.repos, f.mcp, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	f.must(f.d.Config.EnsureDefaults(f.ctx))
 	p, err := f.d.Projects.Save(f.ctx, projects.Project{
 		Name: "demo", Env: "dev", Persona: config.DefaultPersona().Name,

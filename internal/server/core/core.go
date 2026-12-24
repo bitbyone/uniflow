@@ -42,6 +42,7 @@ const (
 	LiveConfigUpdated   = "config.updated"
 
 	LiveKnowledgeUpdated = "knowledge.updated"
+	LiveMCPUpdated       = "mcp.updated"
 )
 
 // Publisher fans live events out.
