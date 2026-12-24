@@ -5,9 +5,9 @@
   import { api } from '#lib/api.ts'
   import { onClosed, value } from '#lib/dom.ts'
   import { q } from '#lib/queries.ts'
-  import type { KnowledgeKind } from '#lib/types.ts'
+  import type { Item, KnowledgeKind } from '#lib/types.ts'
 
-  let { id, kind, project, onclose }: { id: number; kind: KnowledgeKind; project: number; onclose: () => void } = $props()
+  let { id, kind, project, onsaved, onclose }: { id: number; kind: KnowledgeKind; project: number; onsaved?: (i: Item) => void; onclose: () => void } = $props()
 
   const starter = '---\nname: my-skill\ndescription: What it does, and when to use it.\n---\n\n# My skill\n\n'
 
@@ -30,7 +30,10 @@
 
   const save = createMutation(() => ({
     mutationFn: () => api.writeItem({ id, kind, project_id: item.data?.project_id ?? project, name: name.trim(), text }),
-    onSuccess: () => (open = false),
+    onSuccess: (i) => {
+      open = false
+      onsaved?.(i)
+    },
   }))
 
   function submit(e: SubmitEvent) {

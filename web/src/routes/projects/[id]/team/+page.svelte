@@ -77,6 +77,9 @@
         <div slot="footer" class="row">
           <wa-checkbox checked={onTeam_} disabled={isLead} onchange={(e: Event) => onTeam(p.name, checked(e))}>On the team</wa-checkbox>
           <span class="grow"></span>
+          {#if project.persona === p.name || project.team?.includes(p.name)}
+            <wa-button size="s" href="/projects/{data.id}/team/{encodeURIComponent(p.name)}"><wa-icon slot="start" name="eye"></wa-icon> What it gets</wa-button>
+          {/if}
           {#if !isLead}<wa-button size="s" appearance="plain" onclick={() => makeLead(p.name)}><wa-icon slot="start" name="crown"></wa-icon> Make lead</wa-button>{/if}
         </div>
       </wa-card>

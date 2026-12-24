@@ -29,6 +29,7 @@ type data struct {
 	settings    config.Settings
 	personas    map[string]config.Persona
 	projects    map[int64]projects.Project
+	instructed  map[instructed]string
 	workers     map[string]fleet.Worker
 	tokens      map[string]fleet.Token
 	tasks       map[int64]tasks.Task
@@ -52,8 +53,15 @@ type data struct {
 	runMCP         map[int64][]mcps.Given // by run
 }
 
+// instructed is a persona told something only in a project.
+type instructed struct {
+	project int64
+	persona string
+}
+
 func (d *data) clone() *data {
 	c := *d
+	c.instructed = maps.Clone(d.instructed)
 	c.personas, c.projects, c.workers, c.tokens = maps.Clone(d.personas), maps.Clone(d.projects), maps.Clone(d.workers), maps.Clone(d.tokens)
 	c.tasks, c.messages, c.questions = maps.Clone(d.tasks), maps.Clone(d.messages), maps.Clone(d.questions)
 	c.attachments, c.runs, c.logs = maps.Clone(d.attachments), maps.Clone(d.runs), maps.Clone(d.logs)
@@ -73,7 +81,7 @@ type Store struct {
 
 func New() *Store {
 	return &Store{now: time.Now, d: &data{
-		personas: map[string]config.Persona{}, projects: map[int64]projects.Project{},
+		personas: map[string]config.Persona{}, projects: map[int64]projects.Project{}, instructed: map[instructed]string{},
 		workers: map[string]fleet.Worker{}, tokens: map[string]fleet.Token{}, tasks: map[int64]tasks.Task{},
 		messages: map[int64]tasks.Message{}, questions: map[int64]tasks.Question{},
 		attachments: map[int64]tasks.Attachment{}, runs: map[int64]runs.Run{}, logs: map[int64]runs.LogLine{},
@@ -186,6 +194,14 @@ func (s *Store) GetProject(ctx context.Context, id int64) (projects.Project, err
 
 func (s *Store) ListProjects(ctx context.Context) ([]projects.Project, error) {
 	return with(s, ctx, func(d *data) ([]projects.Project, error) { return sorted(d.projects, nil), nil })
+}
+
+func (s *Store) Instructions(ctx context.Context, projectID int64, persona string) (string, error) {
+	return with(s, ctx, func(d *data) (string, error) { return d.instructed[instructed{projectID, persona}], nil })
+}
+
+func (s *Store) PutInstructions(ctx context.Context, projectID int64, persona, text string) error {
+	return do(s, ctx, func(d *data) error { d.instructed[instructed{projectID, persona}] = text; return nil })
 }
 
 func (s *Store) ProjectBySlackChannel(ctx context.Context, channel string) (projects.Project, error) {
@@ -455,6 +471,18 @@ func (s *Store) UpdateRun(ctx context.Context, r runs.Run) error {
 func (s *Store) ListRuns(ctx context.Context, taskID int64) ([]runs.Run, error) {
 	return with(s, ctx, func(d *data) ([]runs.Run, error) {
 		return sorted(d.runs, func(r runs.Run) bool { return r.TaskID == taskID }), nil
+	})
+}
+
+func (s *Store) LastMeasured(ctx context.Context, agent, model string) (runs.Run, error) {
+	return with(s, ctx, func(d *data) (runs.Run, error) {
+		out := sorted(d.runs, func(r runs.Run) bool {
+			return r.Agent == agent && r.Model == model && r.GivenTokens > 0 && r.Usage.ContextStart > 0
+		})
+		if len(out) == 0 {
+			return runs.Run{}, fmt.Errorf("a measured run of %s: %w", agent, core.ErrNotFound)
+		}
+		return out[len(out)-1], nil
 	})
 }
 

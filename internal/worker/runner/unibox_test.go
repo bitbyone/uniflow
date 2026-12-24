@@ -199,7 +199,7 @@ func TestARunIsAnACPSessionWhoseTurnsAreItsPromptAndEachNotification(t *testing.
 			t.Errorf("no %q in %q", want, logs)
 		}
 	}
-	want := protocol.Usage{Turns: 2, ContextUsed: 25000, ContextSize: 1000000, InputTokens: 200, OutputTokens: 20, Cost: 0.25, Currency: "USD"}
+	want := protocol.Usage{Turns: 2, ContextStart: 25000, ContextUsed: 25000, ContextSize: 1000000, InputTokens: 200, OutputTokens: 20, Cost: 0.25, Currency: "USD"}
 	if usage != want {
 		t.Errorf("usage %+v, want %+v", usage, want)
 	}

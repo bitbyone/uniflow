@@ -7,6 +7,11 @@ export function tokens(n: number): string {
   return `${(n / 1_000_000).toFixed(1)}M`
 }
 
+// about says an estimate of tokens, finer where that says something.
+export function about(n: number): string {
+  return `≈ ${n >= 1000 && n < 10_000 ? `${(n / 1000).toFixed(1)}k` : tokens(n)}`
+}
+
 export function pct(used: number, total: number): number {
   return total ? Math.round((used / total) * 100) : 0
 }

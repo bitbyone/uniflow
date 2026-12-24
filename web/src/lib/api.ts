@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { Assignment, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, LiveEvent, LogLine, MCPAssignment, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
+import type { Assignment, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, LiveEvent, LogLine, MCPAssignment, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -61,6 +61,11 @@ export const api = {
   slackManifest: async () => (await fetch('/api/slack/manifest')).text(),
 
   personas: () => call<Persona[] | null>('GET', '/api/personas'),
+  // A persona in a project: all a run of it would be given now, and what
+  // it is told only there.
+  personaPreview: (project: number, name: string) => call<PersonaPreview>('GET', `/api/projects/${project}/personas/${encodeURIComponent(name)}`),
+  instruct: (project: number, name: string, text: string) =>
+    call<void>('PUT', `/api/projects/${project}/personas/${encodeURIComponent(name)}/instructions`, { text }),
   savePersona: (p: Persona) => call<Persona>('PUT', `/api/personas/${encodeURIComponent(p.name)}`, p),
 
   knowledge: () => call<Registry>('GET', '/api/knowledge'),

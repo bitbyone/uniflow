@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/bitbyone/uniflow/internal/server/core"
 )
 
 const (
@@ -30,19 +32,56 @@ func skillsDir(agent string) string {
 	return ".agents/skills"
 }
 
-// Give settles what a run of a persona in a project gets, keeps it as the
-// run's, and says what to add to its prompt.
-func (s *Service) Give(ctx context.Context, runID int64, persona, agent string, projectID int64) ([]Given, string, error) {
+// Choice is an item given to a persona in a project, and how it gets
+// there.
+type Choice struct {
+	Given
+	ItemID   int64 `json:"item_id"`
+	SourceID int64 `json:"source_id"`
+	// Assignments give it, the narrowest first.
+	Assignments []int64 `json:"assignments"`
+	// InsteadOf says which item of its name, given more narrowly, the
+	// persona gets and not this one; 0 is none.
+	InsteadOf int64 `json:"instead_of"`
+	// Prompt is what the prompt says of it: a line, or a whole document.
+	Prompt string `json:"prompt"`
+	// Tokens are about what that takes, and OnUse what reading it adds.
+	Tokens int64 `json:"tokens"`
+	OnUse  int64 `json:"on_use"`
+}
+
+// Brief is all a persona gets in a project.
+type Brief struct {
+	// Choices holds also those that lost to one given more narrowly.
+	Choices []Choice
+	// Skills and Docs are what to add to the prompt.
+	Skills, Docs string
+}
+
+// Given are the items it gets.
+func (b Brief) Given() []Given {
+	out := []Given{}
+	for _, c := range b.Choices {
+		if c.InsteadOf == 0 {
+			out = append(out, c.Given)
+		}
+	}
+	return out
+}
+
+// Brief settles what a run of a persona in a project would get now.
+func (s *Service) Brief(ctx context.Context, persona, agent string, projectID int64) (Brief, error) {
 	r, err := s.Registry(ctx)
 	if err != nil {
-		return nil, "", err
+		return Brief{}, err
 	}
-	given := choose(r, persona, agent, projectID)
-	if err := s.store.PutGiven(ctx, runID, given); err != nil {
-		return nil, "", err
-	}
-	text, err := s.brief(ctx, given)
-	return given, text, err
+	b := Brief{Choices: choose(r, persona, agent, projectID)}
+	return b, s.write(ctx, &b)
+}
+
+// Give keeps what a run gets.
+func (s *Service) Give(ctx context.Context, runID int64, b Brief) error {
+	return s.store.PutGiven(ctx, runID, b.Given())
 }
 
 // Given is what a run got.
@@ -76,8 +115,9 @@ func (s *Service) RunFiles(ctx context.Context, runID int64) ([]File, error) {
 
 // choose is the union of what is given to the persona, to the project's
 // team, and to the persona in the project. Of two skills of one name the
-// one given more narrowly wins: agents take one of a name.
-func choose(r Registry, persona, agent string, projectID int64) []Given {
+// one given more narrowly wins: agents take one of a name. The other comes
+// along, saying which it lost to.
+func choose(r Registry, persona, agent string, projectID int64) []Choice {
 	as := slices.DeleteFunc(slices.Clone(r.Assignments), func(a Assignment) bool {
 		return a.Persona != "" && a.Persona != persona || a.ProjectID != 0 && a.ProjectID != projectID
 	})
@@ -93,29 +133,39 @@ func choose(r Registry, persona, agent string, projectID int64) []Given {
 	}
 	slices.SortStableFunc(as, func(a, b Assignment) int { return cmp.Compare(narrow(a), narrow(b)) })
 	dirs := docDirs(r.Sources)
-	out := []Given{}
+	out := []Choice{}
 	taken := map[string]int{}
+	lost := map[int64]int{}
 	for _, a := range as {
 		for _, i := range r.Items {
 			if a.ItemID != i.ID && (a.SourceID == 0 || a.SourceID != i.SourceID) || i.VersionID == 0 {
 				continue
 			}
-			g := Given{VersionID: i.VersionID, Kind: i.Kind, Name: i.Name, Description: i.Description, Commit: i.Commit, Hash: i.Hash,
-				Always: a.Always, Size: i.Size, Path: path.Join(skillsDir(agent), i.Name)}
+			g := Choice{ItemID: i.ID, SourceID: i.SourceID, Assignments: []int64{a.ID}, Given: Given{VersionID: i.VersionID, Kind: i.Kind, Name: i.Name, Description: i.Description, Commit: i.Commit, Hash: i.Hash,
+				Always: a.Always, Size: i.Size, Path: path.Join(skillsDir(agent), i.Name)}}
 			if i.Kind == Doc {
 				g.Path = path.Join(docsDir, dirs[i.SourceID], i.Name)
 			}
-			if at, ok := taken[g.Path]; ok {
-				if out[at].VersionID == g.VersionID && a.Always {
-					out[at].Always = true
-				}
+			at, ok := taken[g.Path]
+			switch {
+			case !ok:
+				taken[g.Path] = len(out)
+			case out[at].ItemID == i.ID:
+				out[at].Always = out[at].Always || a.Always
+				out[at].Assignments = append(out[at].Assignments, a.ID)
 				continue
+			default:
+				if l, ok := lost[i.ID]; ok {
+					out[l].Assignments = append(out[l].Assignments, a.ID)
+					continue
+				}
+				lost[i.ID] = len(out)
+				g.InsteadOf = out[at].ItemID
 			}
-			taken[g.Path] = len(out)
 			out = append(out, g)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b Given) int { return cmp.Compare(a.Path, b.Path) })
+	slices.SortStableFunc(out, func(a, b Choice) int { return cmp.Compare(a.Path, b.Path) })
 	return out
 }
 
@@ -139,51 +189,70 @@ func docDirs(srcs []Source) map[int64]string {
 	return out
 }
 
-// brief tells an agent what it was given.
-func (s *Service) brief(ctx context.Context, given []Given) (string, error) {
-	var skills, read, whole []Given
+// write says what to tell an agent of what it is given, and what that
+// takes.
+func (s *Service) write(ctx context.Context, b *Brief) error {
+	var skills, read, whole []*Choice
 	room := int64(maxInPrompt)
-	for _, g := range given {
+	for i := range b.Choices {
+		c := &b.Choices[i]
 		switch {
-		case g.Kind == Skill:
-			skills = append(skills, g)
-		case g.Always && g.Size <= room:
-			room -= g.Size
-			whole = append(whole, g)
+		case c.InsteadOf != 0:
+		case c.Kind == Skill:
+			skills = append(skills, c)
+		case c.Always && c.Size <= room:
+			room -= c.Size
+			whole = append(whole, c)
 		default:
-			read = append(read, g)
+			read = append(read, c)
 		}
 	}
-	var b strings.Builder
+	var out strings.Builder
+	say := func(c *Choice, text string) {
+		c.Prompt, c.Tokens = text, core.Tokens(text)
+		out.WriteString(text)
+	}
 	if len(skills) > 0 {
-		b.WriteString("\n\n# Your skills\nThese are installed for you. When one fits what you do, use it: if you do not have it loaded, read its SKILL.md first.\n")
-		for _, g := range skills {
-			b.WriteString(listed(g, g.Path+"/"+skillFile))
-		}
+		out.WriteString("\n\n# Your skills\nThese are installed for you. When one fits what you do, use it: if you do not have it loaded, read its SKILL.md first.\n")
 	}
+	for _, c := range skills {
+		fs, err := s.store.Files(ctx, c.VersionID)
+		if err != nil {
+			return err
+		}
+		if i := slices.IndexFunc(fs, func(f File) bool { return f.Path == skillFile }); i >= 0 {
+			c.OnUse = core.TokensOf(int64(len(fs[i].Data)))
+		}
+		say(c, listed(c.Given, c.Path+"/"+skillFile))
+	}
+	b.Skills = strings.TrimRight(out.String(), "\n")
+	out.Reset()
 	if len(read) > 0 {
-		b.WriteString("\n\n# The knowledge base\nDocuments you were given, in the directory you started in. Read the ones that bear on the task before you work; they are for reading only.\n")
-		for i, g := range read {
-			if i == maxListed {
-				fmt.Fprintf(&b, "- and %d more under %s/\n", len(read)-i, docsDir)
-				break
-			}
-			b.WriteString(listed(g, g.Path))
+		out.WriteString("\n\n# The knowledge base\nDocuments you were given, in the directory you started in. Read the ones that bear on the task before you work; they are for reading only.\n")
+	}
+	for i, c := range read {
+		c.OnUse = core.TokensOf(c.Size)
+		switch {
+		case i < maxListed:
+			say(c, listed(c.Given, c.Path))
+		case i == maxListed:
+			fmt.Fprintf(&out, "- and %d more under %s/\n", len(read)-i, docsDir)
 		}
 	}
 	if len(whole) > 0 {
-		b.WriteString("\n\n# What you always go by\n")
+		out.WriteString("\n\n# What you always go by\n")
 	}
-	for _, g := range whole {
-		fs, err := s.store.Files(ctx, g.VersionID)
+	for _, c := range whole {
+		fs, err := s.store.Files(ctx, c.VersionID)
 		if err != nil {
-			return "", err
+			return err
 		}
 		for _, f := range fs {
-			fmt.Fprintf(&b, "\n<document path=%q>\n%s\n</document>\n", g.Path, strings.TrimSpace(strings.ToValidUTF8(string(f.Data), "")))
+			say(c, fmt.Sprintf("\n<document path=%q>\n%s\n</document>\n", c.Path, strings.TrimSpace(strings.ToValidUTF8(string(f.Data), ""))))
 		}
 	}
-	return strings.TrimRight(b.String(), "\n"), nil
+	b.Docs = strings.TrimRight(out.String(), "\n")
+	return nil
 }
 
 func listed(g Given, at string) string {

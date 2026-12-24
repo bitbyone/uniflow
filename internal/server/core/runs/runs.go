@@ -43,11 +43,14 @@ type Run struct {
 	Error         string `json:"error"`
 	AttachCommand string `json:"attach_command"`
 	// Usage is what the run used so far, as its agent reports it.
-	Usage      protocol.Usage `json:"usage"`
-	CreatedAt  time.Time      `json:"created_at"`
-	AssignedAt *time.Time     `json:"assigned_at"`
-	StartedAt  *time.Time     `json:"started_at"`
-	FinishedAt *time.Time     `json:"finished_at"`
+	Usage protocol.Usage `json:"usage"`
+	// GivenTokens is about how much uniflow gave it at its start: its
+	// prompt and the tools of its MCP servers.
+	GivenTokens int64      `json:"given_tokens"`
+	CreatedAt   time.Time  `json:"created_at"`
+	AssignedAt  *time.Time `json:"assigned_at"`
+	StartedAt   *time.Time `json:"started_at"`
+	FinishedAt  *time.Time `json:"finished_at"`
 }
 
 type LogLine struct {
@@ -68,6 +71,9 @@ type Store interface {
 	LockQueuedRuns(ctx context.Context, limit int) ([]Run, error)
 	// ActiveRuns lists runs that are queued or on a worker.
 	ActiveRuns(ctx context.Context) ([]Run, error)
+	// LastMeasured is the latest run of an agent with a model that said
+	// how full its context was at its start.
+	LastMeasured(ctx context.Context, agent, model string) (Run, error)
 	AppendLogs(ctx context.Context, runID int64, lines []string) error
 	SetRunUsage(ctx context.Context, runID int64, u protocol.Usage) error
 	ListLogs(ctx context.Context, runID, afterID int64, limit int) ([]LogLine, error)

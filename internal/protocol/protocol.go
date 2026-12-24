@@ -368,7 +368,9 @@ type RunUsage struct {
 // Usage of a run: its context now, and its tokens and cost so far. A
 // field the agent does not report is 0.
 type Usage struct {
-	Turns             int     `json:"turns"`
+	Turns int `json:"turns"`
+	// ContextStart is the first context the agent reported.
+	ContextStart      int64   `json:"context_start,omitempty"`
 	ContextUsed       int64   `json:"context_used"`
 	ContextSize       int64   `json:"context_size"`
 	InputTokens       int64   `json:"input_tokens"`

@@ -437,6 +437,9 @@ func (s *acpSession) Update(n acp.SessionNotification) {
 	case acp.UpdateUsage:
 		s.mu.Lock()
 		s.total.ContextUsed, s.total.ContextSize = u.Used, u.Size
+		if s.total.ContextStart == 0 {
+			s.total.ContextStart = u.Used
+		}
 		if u.Cost != nil {
 			s.total.Cost, s.total.Currency = u.Cost.Amount, u.Cost.Currency
 		}

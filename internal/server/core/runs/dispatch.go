@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
-	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
 
@@ -58,7 +57,7 @@ func (s *Service) DispatchOne(ctx context.Context) (bool, error) {
 func (s *Service) assign(ctx context.Context, r *Run, workerID string) (protocol.RunSpec, error) {
 	now := s.now()
 	r.State, r.WorkerID, r.AssignedAt, r.Token = StateAssigned, workerID, &now, newToken()
-	spec, cursor, err := s.spec(ctx, *r)
+	spec, cursor, err := s.spec(ctx, r)
 	if err != nil {
 		return spec, fmt.Errorf("run %d: %w", r.ID, err)
 	}
@@ -99,8 +98,8 @@ func (s *Service) start(ctx context.Context, r Run, spec protocol.RunSpec) {
 }
 
 // spec is what the worker needs to start r, and the last message of the
-// thread its prompt holds.
-func (s *Service) spec(ctx context.Context, r Run) (protocol.RunSpec, int64, error) {
+// thread its prompt holds. It notes on r how much that is.
+func (s *Service) spec(ctx context.Context, r *Run) (protocol.RunSpec, int64, error) {
 	none := protocol.RunSpec{}
 	tm, err := s.team(ctx, r.TaskID)
 	if err != nil {
@@ -115,44 +114,26 @@ func (s *Service) spec(ctx context.Context, r Run) (protocol.RunSpec, int64, err
 	if err != nil || len(thread) == 0 {
 		return none, 0, err
 	}
-	prompt, err := renderPrompt(promptData{Task: t, Project: p, Persona: persona, Thread: transcript(thread), JobToken: r.Token})
-	if err != nil {
-		return none, 0, fmt.Errorf("%w: %w", err, core.ErrInvalid)
-	}
-	more, err := s.teamwork(ctx, tm, r.Persona)
+	b, err := s.outset(ctx, tm, persona, r.Agent, transcript(thread), r.Token)
 	if err != nil {
 		return none, 0, err
 	}
-	prompt += more
-	if p.Operator {
-		prompt += operatorBrief
-	}
-	if tm.flow != nil && r.Persona == tm.lead {
-		brief, err := stepBrief(tm)
-		if err != nil {
-			return none, 0, fmt.Errorf("%w: %w", err, core.ErrInvalid)
-		}
-		prompt += brief
-	}
-	given, about, err := s.Knowledge.Give(ctx, r.ID, r.Persona, r.Agent, p.ID)
-	if err != nil {
+	if err := s.Knowledge.Give(ctx, r.ID, b.knowledge); err != nil {
 		return none, 0, err
 	}
-	prompt += about
-	servers, about, err := s.MCPs.Give(ctx, r.ID, r.Persona, p.ID)
-	if err != nil {
+	if err := s.MCPs.Give(ctx, r.ID, b.mcp); err != nil {
 		return none, 0, err
 	}
-	prompt += about
-	branchExists, err := s.branchStarted(ctx, t.ID, r)
+	r.GivenTokens = b.tokens()
+	branchExists, err := s.branchStarted(ctx, t.ID, *r)
 	if err != nil {
 		return none, 0, err
 	}
 	spec := protocol.RunSpec{
 		RunID: r.ID, TaskID: t.ID, Persona: persona.Name, Agent: r.Agent, Model: r.Model,
-		Effort: r.Effort, Env: r.Env, Prompt: prompt, JobToken: r.Token, Files: len(given) > 0,
+		Effort: r.Effort, Env: r.Env, Prompt: b.prompt(), JobToken: r.Token, Files: len(b.knowledge.Given()) > 0,
 	}
-	for _, m := range servers {
+	for _, m := range b.mcp.Given() {
 		spec.MCPServers = append(spec.MCPServers, m.Name)
 	}
 	for _, repo := range p.Repos {

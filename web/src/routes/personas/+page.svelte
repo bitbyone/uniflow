@@ -3,30 +3,17 @@
   import { api } from '#lib/api.ts'
   import { onClosed, value } from '#lib/dom.ts'
   import { emoji } from '#lib/format.ts'
-  import { label, offered, unoffered } from '#lib/offers.ts'
+  import { offered, unoffered } from '#lib/offers.ts'
   import { q } from '#lib/queries.ts'
-  import type { Offer, Persona } from '#lib/types.ts'
+  import AgentFields from '#lib/persona/AgentFields.svelte'
+  import type { Persona } from '#lib/types.ts'
 
   const personas = createQuery(() => q.personas())
   const workers = createQuery(() => q.workers())
   // What the workers' agents offer, by agent.
   const offers = $derived(offered(workers.data ?? []))
   let editing = $state<Persona | null>(null)
-  const agents = $derived([...new Set([...offers.keys(), ...(editing?.agent ? [editing.agent] : [])])].sort())
-  const offer = $derived(editing ? offers.get(editing.agent) : undefined)
   const problems = $derived(editing ? unoffered(editing, offers) : [])
-
-  // A persona's value its agent does not offer still shows, to be changed.
-  const withCurrent = (list: Offer[], current: string) =>
-    current && !list.some((o) => o.value === current) ? [...list, { value: current, name: `${current}, not offered` }] : list
-
-  function pickAgent(e: Event) {
-    if (!editing) return
-    editing.agent = value(e)
-    const o = offers.get(editing.agent)
-    if (o?.asked && !o.models.some((m) => m.value === editing!.model)) editing.model = ''
-    if (o?.asked && !o.efforts.some((m) => m.value === editing!.effort)) editing.effort = ''
-  }
 
   const save = createMutation(() => ({
     mutationFn: (p: Persona) => api.savePersona(p),
@@ -37,7 +24,7 @@
     save.reset()
     editing = p
       ? ($state.snapshot(p) as Persona)
-      : { name: '', display_name: '', icon: ':robot_face:', description: '', prompt_template: '', agent: agents[0] ?? 'claude', model: '', effort: '' }
+      : { name: '', display_name: '', icon: ':robot_face:', description: '', prompt_template: '', agent: [...offers.keys()].sort()[0] ?? 'claude', model: '', effort: '' }
   }
 
   function submit(e: SubmitEvent) {
@@ -45,7 +32,7 @@
     if (editing) save.mutate(editing)
   }
 
-  type Field = 'name' | 'display_name' | 'icon' | 'agent' | 'model' | 'effort' | 'description' | 'prompt_template'
+  type Field = 'name' | 'display_name' | 'icon' | 'description' | 'prompt_template'
   const set = (f: Field) => (e: Event) => {
     if (editing) editing[f] = value(e)
   }
@@ -87,27 +74,7 @@
         <wa-input label="Name" hint="its id; it cannot change" required readonly={!!editing.updated_at} value={editing.name} oninput={set('name')}></wa-input>
         <wa-input label="Display name" value={editing.display_name} oninput={set('display_name')}></wa-input>
         <wa-input label="Icon" hint="a Slack emoji" value={editing.icon} oninput={set('icon')}></wa-input>
-        {#if agents.length}
-          <wa-select label="Agent" required value={editing.agent} onchange={pickAgent}>
-            {#each agents as a (a)}<wa-option value={a}>{a}{offers.has(a) ? '' : ', on no worker'}</wa-option>{/each}
-          </wa-select>
-        {:else}
-          <wa-input label="Agent" required hint="no worker says yet which agents it has" value={editing.agent} oninput={set('agent')}></wa-input>
-        {/if}
-        {#if offer?.asked}
-          <wa-select label="Model" value={editing.model || '-'} onchange={(e: Event) => editing && (editing.model = value(e) === '-' ? '' : value(e))}>
-            <wa-option value="-">The agent's default{offer.model ? ` (${offer.model})` : ''}</wa-option>
-            {#each withCurrent(offer.models, editing.model) as m (m.value)}<wa-option value={m.value}>{label(m)}</wa-option>{/each}
-          </wa-select>
-          <wa-select label="Effort" value={editing.effort || '-'} onchange={(e: Event) => editing && (editing.effort = value(e) === '-' ? '' : value(e))}>
-            <wa-option value="-">The agent's default{offer.effort ? ` (${offer.effort})` : ''}</wa-option>
-            {#each withCurrent(offer.efforts, editing.effort) as m (m.value)}<wa-option value={m.value}>{label(m)}</wa-option>{/each}
-          </wa-select>
-        {:else}
-          <wa-input label="Model" placeholder="the agent's default" hint="Check the env on Workers to choose from what it offers"
-            value={editing.model} oninput={set('model')}></wa-input>
-          <wa-input label="Effort" placeholder="the agent's default" value={editing.effort} oninput={set('effort')}></wa-input>
-        {/if}
+        <AgentFields bind:agent={editing.agent} bind:model={editing.model} bind:effort={editing.effort} />
       </div>
       <wa-input label="Description" value={editing.description} oninput={set('description')}></wa-input>
       <wa-textarea label="Prompt template" hint="Who the persona is and how it works; Go text/template with .Task, .Project, .Persona, .Thread and .JobToken. What it leaves out of the task, the conversation and the job token's rules, uniflow adds, and the team it is on." rows="18"

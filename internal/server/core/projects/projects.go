@@ -72,6 +72,10 @@ type Store interface {
 	GetProject(ctx context.Context, id int64) (Project, error)
 	ListProjects(ctx context.Context) ([]Project, error)
 	ProjectBySlackChannel(ctx context.Context, channel string) (Project, error)
+	// Instructions are what a persona is told only in the project, "" when
+	// nothing.
+	Instructions(ctx context.Context, projectID int64, persona string) (string, error)
+	PutInstructions(ctx context.Context, projectID int64, persona, text string) error
 }
 
 type Service struct {
@@ -116,6 +120,27 @@ func (s *Service) Save(ctx context.Context, p Project) (Project, error) {
 		return err
 	})
 	return p, err
+}
+
+// Instructions are what a persona is told only in the project, after its
+// own.
+func (s *Service) Instructions(ctx context.Context, projectID int64, persona string) (string, error) {
+	return s.store.Instructions(ctx, projectID, persona)
+}
+
+// Instruct sets them; "" leaves the persona with its own.
+func (s *Service) Instruct(ctx context.Context, projectID int64, persona, text string) error {
+	return core.Commit(ctx, s.tx, s.pub, func(ctx context.Context) error {
+		p, err := s.store.GetProject(ctx, projectID)
+		if err != nil {
+			return err
+		}
+		if !p.Member(persona) {
+			return fmt.Errorf("%s is not on the team of %s: %w", persona, p.Name, core.ErrInvalid)
+		}
+		core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveConfigUpdated})
+		return s.store.PutInstructions(ctx, projectID, persona, strings.TrimSpace(text))
+	})
 }
 
 func normalize(p *Project) error {
