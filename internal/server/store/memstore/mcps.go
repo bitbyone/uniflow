@@ -90,6 +90,14 @@ func (s *Store) PutMCPTools(ctx context.Context, serverID int64, tools []mcps.To
 		v.Tools = slices.Clone(tools)
 		if err == nil {
 			d.mcpServers[serverID] = v
+			for id, a := range d.mcpAssignments {
+				if a.Tools != nil && a.ServerID == serverID {
+					a.Tools = slices.DeleteFunc(slices.Clone(a.Tools), func(name string) bool {
+						return !slices.ContainsFunc(tools, func(t mcps.Tool) bool { return t.Name == name })
+					})
+					d.mcpAssignments[id] = a
+				}
+			}
 		}
 		return err
 	})

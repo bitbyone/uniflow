@@ -467,6 +467,8 @@ export interface MCPAssignment {
   server_id: number
   persona: string
   project_id: number
+  // The only ones of the allowed tools it gives, null for all of them.
+  tools: string[] | null
 }
 
 export interface MCPRegistry {

@@ -66,6 +66,62 @@ func TestARunGetsTheServersOfItsPersonaTeamAndProject(t *testing.T) {
 	}
 }
 
+func TestAPersonaGetsOnlyTheToolsChosenForIt(t *testing.T) {
+	f := newFixture(t)
+	me := config.DefaultPersona().Name
+	f.mcp.tools = []mcps.Offer{offered("search"), offered("create"), offered("delete"), offered("comment")}
+	srv := f.tracker(mcps.Server{})
+	f.allow(srv, "search", "create", "comment")
+	give := func(persona string, project int64, tools ...string) error {
+		_, err := f.d.MCPs.Assign(f.ctx, mcps.Assignment{ServerID: srv.ID, Persona: persona, ProjectID: project, Tools: tools})
+		return err
+	}
+	// Given most narrowly wins: everywhere all, in the team one, here two,
+	// of which one is not allowed.
+	f.must(give(me, 0))
+	f.must(give("", f.project.ID, "search"))
+	f.must(give(me, f.project.ID, "create", "delete"))
+	f.worker("w1", 3)
+	f.open("Do it")
+	run := f.gw.lastStart(t)
+
+	given, err := f.d.MCPs.Given(f.ctx, run.RunID)
+	f.must(err)
+	if len(given) != 1 || !slices.Equal(given[0].Tools, []string{"create"}) || !strings.Contains(run.Prompt, "- `tracker`: create\n") && !strings.HasSuffix(run.Prompt, "- `tracker`: create") {
+		t.Fatalf("given %+v, prompt %s", given, run.Prompt)
+	}
+	if tools, err := f.d.Runs.MCPTools(f.ctx, "w1", run.RunID, "tracker"); err != nil || len(tools) != 1 || tools[0].Name != "create" {
+		t.Fatalf("tools %+v, %v", tools, err)
+	}
+	if _, err := f.d.Runs.MCPCall(f.ctx, "w1", run.RunID, "tracker", "search", nil); !errors.Is(err, core.ErrInvalid) {
+		t.Fatalf("a tool allowed, but not to this persona: %v", err)
+	}
+
+	for _, tools := range [][]string{{}, {"nothing"}} {
+		if _, err := f.d.MCPs.Assign(f.ctx, mcps.Assignment{ServerID: srv.ID, Persona: me, Tools: tools}); !errors.Is(err, core.ErrInvalid) {
+			t.Errorf("tools %v: %v", tools, err)
+		}
+	}
+}
+
+func TestChosenToolsThatAreGoneDoNotBecomeAll(t *testing.T) {
+	f := newFixture(t)
+	f.mcp.tools = []mcps.Offer{offered("search"), offered("create")}
+	srv := f.tracker(mcps.Server{})
+	f.allow(srv, "search", "create")
+	_, err := f.d.MCPs.Assign(f.ctx, mcps.Assignment{ServerID: srv.ID, ProjectID: f.project.ID, Tools: []string{"search"}})
+	f.must(err)
+	f.mcp.tools = f.mcp.tools[1:]
+	f.must(f.d.MCPs.Check(f.ctx, srv.ID))
+
+	f.worker("w1", 1)
+	f.open("Do it")
+
+	if got := f.gw.lastStart(t); len(got.MCPServers) != 0 {
+		t.Fatalf("the run got %v", got.MCPServers)
+	}
+}
+
 func TestARunCallsOnlyTheToolsThePersonAllows(t *testing.T) {
 	f := newFixture(t)
 	f.mcp.tools = []mcps.Offer{offered("search"), offered("delete")}

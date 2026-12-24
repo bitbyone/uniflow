@@ -87,7 +87,7 @@ flowchart LR
 | `core/config` | control plane settings (Slack, Kroki), personas |
 | `core/projects` | projects: Slack channel, repositories, unibox env, lead and team, flows |
 | `core/knowledge` | skills and documents: their sources and updates, who is given them, what each run got (ADR 0022) |
-| `core/mcps` | MCP servers: the sign-in to each, which of their tools agents may use, who is given them (ADR 0023) |
+| `core/mcps` | MCP servers: the sign-in to each, which of their tools agents may use, who is given them, and with which tools (ADR 0023, ADR 0024) |
 | `core/plans` | uniflow's configuration as plans: checked, proposed, applied (ADR 0020) |
 | `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine; the tokens handed to the workers, the agents' sign-ins, what each machine lacks |
 | `core/tasks` | tasks, their thread (messages), open questions, closing |
