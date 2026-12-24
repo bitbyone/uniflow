@@ -1,0 +1,240 @@
+/* The design tokens: the one place that says a colour, a size or a shadow.
+   Base styles, components and pages use them by what they mean (--uf-*), or
+   Web Awesome's own (--wa-*), which are set here to match. The first block
+   holds what is the same in both themes, the two after it the colours. */
+:root {
+  /* Type */
+  --wa-font-family-body: 'Inter Variable', system-ui, sans-serif;
+  --wa-font-family-heading: var(--wa-font-family-body);
+  --wa-font-family-code: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --wa-font-weight-heading: 600;
+  --wa-font-weight-semibold: 500;
+  /* Icons smaller than the words beside them. */
+  --uf-icon-s: 0.75rem;
+  --wa-font-size-2xs: 0.6875rem;
+  --wa-font-size-xs: 0.75rem;
+  --wa-font-size-s: 0.8125rem;
+  --wa-font-size-m: 0.875rem;
+  --wa-font-size-l: 0.9375rem;
+  --wa-font-size-xl: 1.25rem;
+  --wa-font-size-2xl: 1.375rem;
+  --wa-line-height-normal: 1.45;
+
+  /* Space */
+  --wa-space-3xs: 2px;
+  --wa-space-2xs: 4px;
+  --wa-space-xs: 6px;
+  --wa-space-s: 10px;
+  --wa-space-m: 14px;
+  --wa-space-l: 22px;
+  --wa-space-xl: 28px;
+  --uf-page-pad: var(--wa-space-l);
+  --uf-card-pad: var(--wa-space-m);
+  --uf-gap: var(--wa-space-m);
+  --uf-shell-gap: 10px;
+
+  /* Corners, from the smallest thing out */
+  --wa-border-radius-s: 5px;
+  --wa-border-radius-m: 9px;
+  --wa-border-radius-l: 13px;
+  --uf-radius-chip: var(--wa-border-radius-s);
+  --uf-radius-control: var(--wa-border-radius-m);
+  --uf-radius-tray: 11px;
+  --uf-radius-card: var(--wa-border-radius-l);
+  --uf-radius-panel: 18px;
+  --wa-form-control-border-radius: var(--uf-radius-control);
+  --wa-panel-border-radius: var(--uf-radius-card);
+
+  /* Sizes */
+  --uf-sidebar-width: 236px;
+  --uf-side-width: 23rem;
+  --uf-control: 34px;
+  --uf-control-s: 30px;
+  --uf-nav-item: 32px;
+  --uf-table-row: 37px;
+  --uf-table-head: 33px;
+  --uf-card-head: 42px;
+  --uf-avatar: 30px;
+  --uf-tabbar: 3.5rem;
+  --uf-form-max: 54rem;
+  --uf-dialog-s: 30rem;
+  --uf-dialog-m: 40rem;
+  --uf-dialog-l: 48rem;
+  --uf-dialog-xl: 62rem;
+  /* Where a sticky side or bar stops under the window's edge. */
+  --uf-sticky-top: var(--uf-shell-gap);
+  --wa-form-control-height: var(--uf-control);
+  --wa-form-control-padding-inline: 11px;
+  --wa-form-control-label-font-weight: 500;
+
+  /* What borders and backgrounds are made of */
+  --wa-form-control-border-color: transparent;
+  --wa-form-control-background-color: var(--uf-card);
+  --wa-color-surface-default: var(--uf-card);
+  --wa-color-surface-raised: var(--uf-card);
+  --wa-color-surface-lowered: var(--uf-sunken);
+  --wa-color-surface-border: var(--uf-line);
+  --wa-link-decoration-default: none;
+  --wa-link-decoration-hover: underline;
+
+  /* The accent: the logo and the one button that does the page's thing. */
+  --uf-accent: linear-gradient(135deg, var(--wa-color-brand-50), oklch(53% 0.22 280));
+  --uf-on-accent: white;
+
+  /* What a menu over the page dims it with. */
+  --uf-scrim: rgb(0 0 0 / 0.35);
+
+  /* The page's backdrop, and the light that falls on the main panel. */
+  --uf-backdrop:
+    radial-gradient(52vw 60vh at 0% 0%, var(--uf-glow-1), transparent 72%),
+    radial-gradient(46vw 60vh at 0% 100%, var(--uf-glow-2), transparent 72%),
+    radial-gradient(60vw 50vh at 100% 0%, var(--uf-glow-3), transparent 70%), var(--uf-page);
+  --uf-panel-wash:
+    radial-gradient(640px 210px at 12% 0%, color-mix(in oklab, var(--uf-glow-1) 38%, transparent), transparent),
+    radial-gradient(640px 210px at 62% 0%, color-mix(in oklab, var(--uf-glow-2) 34%, transparent), transparent), var(--uf-panel);
+
+  /* States, by what they say: a pill's or an icon tile's fill and text,
+     and its dot. */
+  --uf-done-fill: var(--wa-color-success-fill-quiet);
+  --uf-done-dot: var(--wa-color-success-50);
+  --uf-failed-fill: var(--wa-color-danger-fill-quiet);
+  --uf-failed-dot: var(--wa-color-danger-50);
+  --uf-active-fill: var(--wa-color-brand-fill-quiet);
+  --uf-active-dot: var(--wa-color-brand-50);
+  --uf-waiting-fill: var(--wa-color-warning-fill-quiet);
+  --uf-waiting-dot: var(--wa-color-warning-70);
+  --uf-idle-fill: var(--wa-color-neutral-fill-quiet);
+  --uf-idle-dot: var(--wa-color-neutral-60);
+  --uf-idle-text: var(--wa-color-text-quiet);
+}
+
+:root,
+.wa-light {
+  color-scheme: light;
+  --uf-page: oklch(96.5% 0.012 262);
+  --uf-panel: oklch(98.6% 0.004 262);
+  --uf-card: white;
+  /* A wash on a card: a table's head, code, a well. */
+  --uf-sunken: oklch(97.4% 0.005 262);
+  --uf-hover: oklch(97.8% 0.006 262);
+  --uf-tray: oklch(94.6% 0.009 262 / 0.85);
+  --uf-line: oklch(92.6% 0.007 262);
+  --uf-control-line: oklch(from var(--wa-color-text-quiet) l c h / 0.55);
+  --uf-nav-text: oklch(47% 0.02 262);
+
+  --uf-glow-1: oklch(92% 0.05 255);
+  --uf-glow-2: oklch(92.5% 0.05 300);
+  --uf-glow-3: oklch(95% 0.035 205);
+
+  --uf-shadow-card: 0 0 0 1px rgb(30 41 80 / 0.05), 0 1px 3px rgb(30 41 80 / 0.09), 0 8px 22px -4px rgb(30 41 80 / 0.17);
+  --uf-shadow-card-hover: 0 0 0 1px rgb(30 41 80 / 0.08), 0 2px 5px rgb(30 41 80 / 0.11), 0 14px 30px -6px rgb(30 41 80 / 0.24);
+  --uf-shadow-panel: 0 0 0 1px rgb(30 41 80 / 0.06), 0 2px 4px rgb(30 41 80 / 0.05), 0 14px 40px -8px rgb(30 41 80 / 0.2);
+  --uf-shadow-control: 0 0 0 1px rgb(30 41 80 / 0.09), 0 1px 2px rgb(30 41 80 / 0.08), 0 3px 8px -2px rgb(30 41 80 / 0.09);
+  --uf-shadow-tab: 0 0 0 1px rgb(30 41 80 / 0.05), 0 1px 3px rgb(30 41 80 / 0.16);
+  --uf-shadow-accent: 0 1px 2px rgb(30 41 80 / 0.2), 0 5px 14px -3px oklch(55% 0.2 268 / 0.5);
+  --uf-shadow-pop: 0 0 0 1px rgb(30 41 80 / 0.07), 0 4px 10px rgb(30 41 80 / 0.1), 0 20px 50px -10px rgb(30 41 80 / 0.32);
+
+  --uf-done-text: var(--wa-color-success-on-quiet);
+  --uf-failed-text: var(--wa-color-danger-on-quiet);
+  --uf-active-text: var(--wa-color-brand-on-quiet);
+  --uf-waiting-text: var(--wa-color-warning-on-quiet);
+
+  /* Charts: series told apart, in this order, and what is good or bad. */
+  --uf-series-1: #2a78d6;
+  --uf-series-2: #eb6834;
+  --uf-series-3: #1baf7a;
+  --uf-series-4: #eda100;
+  --uf-series-5: #e87ba4;
+  --uf-series-6: #008300;
+  --uf-series-7: #6250d6;
+  --uf-series-8: #e34948;
+  --uf-series-other: #8a8984;
+  --uf-good: #0b8a3e;
+  --uf-critical: #d03b3b;
+
+  /* What fills a persona's context, from the agent's own to the tools'. */
+  --uf-context-agent: #8a8984;
+  --uf-context-uniflow: #0d366b;
+  --uf-context-told: #1c5cab;
+  --uf-context-skills: #2a78d6;
+  --uf-context-docs: #5598e7;
+  --uf-context-mcp: #86b6ef;
+}
+
+.wa-dark {
+  color-scheme: dark;
+  /* Greys, a step up from black. */
+  --uf-page: oklch(26.5% 0.008 285);
+  --uf-panel: oklch(29% 0.008 285);
+  --uf-card: oklch(33.5% 0.009 285);
+  --uf-sunken: oklch(30.8% 0.008 285);
+  --uf-hover: oklch(33.5% 0.01 285);
+  --uf-tray: oklch(24.5% 0.008 285 / 0.75);
+  --uf-line: oklch(100% 0 0 / 0.085);
+  --uf-nav-text: oklch(76% 0.012 285);
+
+  /* Violet, and faint. */
+  --uf-glow-1: oklch(33% 0.045 300);
+  --uf-glow-2: oklch(32% 0.042 308);
+  --uf-glow-3: oklch(29% 0.022 298);
+
+  --uf-shadow-card: inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.25), 0 8px 20px -4px rgb(0 0 0 / 0.35);
+  --uf-shadow-card-hover: inset 0 0 0 1px rgb(255 255 255 / 0.12), 0 2px 4px rgb(0 0 0 / 0.3), 0 14px 28px -6px rgb(0 0 0 / 0.45);
+  --uf-shadow-panel: 0 0 0 1px rgb(255 255 255 / 0.05), 0 14px 40px -8px rgb(0 0 0 / 0.42);
+  --uf-shadow-control: 0 0 0 1px rgb(255 255 255 / 0.11), 0 3px 8px -2px rgb(0 0 0 / 0.28);
+  --uf-shadow-tab: 0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 3px rgb(0 0 0 / 0.35);
+  --uf-shadow-accent: 0 1px 2px rgb(0 0 0 / 0.3), 0 5px 14px -3px oklch(50% 0.18 285 / 0.45);
+  --uf-shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.1), 0 20px 50px -10px rgb(0 0 0 / 0.65);
+
+  --uf-accent: linear-gradient(135deg, oklch(56% 0.18 272), oklch(54% 0.2 298));
+
+  --uf-done-fill: color-mix(in oklab, var(--wa-color-success-50) 22%, transparent);
+  --uf-done-dot: var(--wa-color-success-60);
+  --uf-failed-fill: color-mix(in oklab, var(--wa-color-danger-50) 24%, transparent);
+  --uf-failed-dot: var(--wa-color-danger-60);
+  --uf-active-fill: color-mix(in oklab, var(--wa-color-brand-60) 22%, transparent);
+  --uf-active-dot: var(--wa-color-brand-60);
+  --uf-waiting-fill: color-mix(in oklab, var(--wa-color-warning-60) 22%, transparent);
+  --uf-idle-fill: oklch(100% 0 0 / 0.08);
+  --uf-done-text: oklch(80% 0.15 150);
+  --uf-failed-text: oklch(78% 0.13 20);
+  --uf-active-text: oklch(79% 0.11 262);
+  --uf-waiting-text: oklch(84% 0.13 80);
+
+  --uf-series-1: #3987e5;
+  --uf-series-2: #d95926;
+  --uf-series-3: #199e70;
+  --uf-series-4: #c98500;
+  --uf-series-5: #d55181;
+  --uf-series-6: #008300;
+  --uf-series-7: #9085e9;
+  --uf-series-8: #e66767;
+  --uf-series-other: #8f8e88;
+  --uf-good: #3fb46a;
+  --uf-critical: #e66767;
+
+  --uf-context-agent: #8f8e88;
+  --uf-context-uniflow: #cde2fb;
+  --uf-context-told: #86b6ef;
+  --uf-context-skills: #5598e7;
+  --uf-context-docs: #2a78d6;
+  --uf-context-mcp: #1c5cab;
+}
+
+/* Where a skill, a document or a tool comes from. */
+:root,
+.wa-light,
+.wa-dark {
+  --uf-scope-everywhere: var(--uf-series-7);
+  --uf-scope-team: var(--uf-series-2);
+  --uf-scope-here: var(--uf-series-3);
+  --uf-scope-builtin: var(--uf-series-other);
+}
+
+@media (max-width: 700px) {
+  :root {
+    --uf-page-pad: 14px;
+    --uf-gap: 12px;
+    --uf-control-s: 34px;
+  }
+}

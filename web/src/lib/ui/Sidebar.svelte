@@ -1,0 +1,354 @@
+<script lang="ts">
+  // The app's own navigation: the project one is in and its pages, then
+  // what all projects share, and who works. A phone opens it from its tab
+  // bar.
+  import { goto } from '$app/navigation'
+  import { page } from '$app/state'
+  import { createQuery } from '@tanstack/svelte-query'
+  import { envStatus } from '#lib/project.ts'
+  import { prefs, setProject, setTheme, toggleDevtools, type Theme } from '#lib/prefs.svelte.ts'
+  import { q } from '#lib/queries.ts'
+
+  let { open = $bindable(false) }: { open?: boolean } = $props()
+
+  const projects = createQuery(() => q.projects())
+  const workers = createQuery(() => q.workers())
+  const tasks = createQuery(() => q.tasks())
+  const plans = createQuery(() => q.plans())
+
+  const project = $derived(projects.data?.find((p) => p.id === prefs.project))
+  const env = $derived(project ? envStatus(workers.data ?? [], project.env) : undefined)
+  const online = $derived((workers.data ?? []).filter((w) => w.approved && w.status?.online))
+  const waiting = $derived((tasks.data ?? []).filter((t) => t.state === 'WAITING_HUMAN' && (!project || t.project_id === project.id)).length)
+  const proposed = $derived((plans.data ?? []).filter((p) => p.state === 'proposed').length)
+  const unapproved = $derived((workers.data ?? []).filter((w) => !w.approved).length)
+
+  interface Item {
+    href: string
+    label: string
+    icon: string
+    // How many things there wait for the person.
+    count?: number
+    // Whether the page at path is one of its own.
+    has?: (path: string) => boolean
+  }
+
+  const work = $derived<Item[]>(
+    project
+      ? [
+          { href: `/projects/${project.id}`, label: 'Project', icon: 'folder', has: (p) => under(p, `/projects/${project.id}`) && !under(p, `/projects/${project.id}/tasks`) },
+          { href: `/projects/${project.id}/tasks`, label: 'Tasks', icon: 'list-check', count: waiting, has: (p) => under(p, `/projects/${project.id}/tasks`) || under(p, '/tasks') },
+          { href: '/plans', label: 'Plans', icon: 'clipboard-list', count: proposed },
+        ]
+      : [
+          { href: '/tasks', label: 'Tasks', icon: 'list-check', count: waiting },
+          { href: '/plans', label: 'Plans', icon: 'clipboard-list', count: proposed },
+        ],
+  )
+  const shared = $derived<Item[]>([
+    { href: '/projects', label: 'Projects', icon: 'cubes', has: (p) => p === '/projects' },
+    { href: '/personas', label: 'Personas', icon: 'robot' },
+    { href: '/knowledge', label: 'Knowledge', icon: 'book' },
+    { href: '/workers', label: 'Workers', icon: 'server', count: unapproved },
+    { href: '/settings', label: 'Settings', icon: 'gear' },
+  ])
+
+  const under = (path: string, href: string) => path === href || path.startsWith(`${href}/`)
+  const on = (i: Item) => (i.has ? i.has(page.url.pathname) : under(page.url.pathname, i.href))
+
+  function pick(e: CustomEvent<{ item: { value: string } }>) {
+    const id = Number(e.detail.item.value)
+    setProject(id)
+    open = false
+    void goto(id ? `/projects/${id}` : '/tasks')
+  }
+
+  const themes: [Theme, string, string][] = [['system', 'As the system', 'circle-half-stroke'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']]
+  function setting(e: CustomEvent<{ item: { value: string } }>) {
+    const v = e.detail.item.value
+    if (v === 'devtools') toggleDevtools()
+    else setTheme(v as Theme)
+  }
+</script>
+
+{#snippet item(i: Item)}
+  <a href={i.href} class="item" class:on={on(i)} aria-current={on(i) ? 'page' : undefined} onclick={() => (open = false)}>
+    <wa-icon name={i.icon}></wa-icon>{i.label}{#if i.count}<span class="count">{i.count}</span>{/if}
+  </a>
+{/snippet}
+
+{#if open}<button type="button" class="shade" aria-label="Close the menu" onclick={() => (open = false)}></button>{/if}
+
+<aside class:open>
+  <a class="logo" href="/" onclick={() => (open = false)}><span class="mark"><wa-icon name="industry"></wa-icon></span> uniflow</a>
+
+  <wa-dropdown class="projects" onwa-select={pick}>
+    <button type="button" slot="trigger" class="switch">
+      <span class="mark"><wa-icon name={project ? 'folder' : 'cubes'}></wa-icon></span>
+      <span class="grow">
+        <b class="cut">{project?.name ?? 'All projects'}</b>
+        <small class="cut">{project && env ? `${project.env} · ${env.ok ? env.online.join(', ') : 'not ready'}` : projects.data?.length === 1 ? 'one project' : `${projects.data?.length ?? 0} projects`}</small>
+      </span>
+      <wa-icon name="chevron-down"></wa-icon>
+    </button>
+    {#each projects.data ?? [] as p (p.id)}
+      <wa-dropdown-item value={String(p.id)}><wa-icon slot="icon" name={p.id === project?.id ? 'check' : 'folder'}></wa-icon>{p.name}</wa-dropdown-item>
+    {/each}
+    <wa-divider></wa-divider>
+    <wa-dropdown-item value="0"><wa-icon slot="icon" name={project ? 'cubes' : 'check'}></wa-icon>All projects</wa-dropdown-item>
+  </wa-dropdown>
+
+  <nav>
+    {#each work as i (i.href)}{@render item(i)}{/each}
+    <span class="section">All projects</span>
+    {#each shared as i (i.href)}{@render item(i)}{/each}
+  </nav>
+
+  <div class="foot">
+    <span class={['dot', { online: online.length }]}></span>
+    <span class="grow">
+      <b class="cut">{online.length ? online.map((w) => w.id).join(', ') : 'No worker'}</b>
+      <small class="cut">{online.length ? `online · ${online.reduce((n, w) => n + (w.status.running?.length ?? 0), 0)} at work` : 'nothing runs until one is online'}</small>
+    </span>
+    <wa-dropdown placement="top-end" onwa-select={setting}>
+      <wa-button slot="trigger" size="s" appearance="plain"><wa-icon name="ellipsis" label="Theme and more"></wa-icon></wa-button>
+      {#each themes as [t, label, icon] (t)}
+        <wa-dropdown-item value={t}><wa-icon slot="icon" name={prefs.theme === t ? 'check' : icon}></wa-icon>{label}</wa-dropdown-item>
+      {/each}
+      <wa-divider></wa-divider>
+      <wa-dropdown-item value="devtools"><wa-icon slot="icon" name={prefs.devtools ? 'check' : 'bug'}></wa-icon>Query devtools</wa-dropdown-item>
+    </wa-dropdown>
+  </div>
+</aside>
+
+<div class="tabbar">
+  {#each work as i (i.href)}
+    <a href={i.href} class:on={on(i) && !open} onclick={() => (open = false)}><wa-icon name={i.icon}></wa-icon>{i.label}{#if i.count}<span class="count">{i.count}</span>{/if}</a>
+  {/each}
+  <button type="button" class:on={open} onclick={() => (open = !open)}><wa-icon name="bars"></wa-icon>Menu</button>
+</div>
+
+<style>
+  aside {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    height: 100dvh;
+    padding: 12px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  button {
+    min-height: 0;
+    margin: 0;
+    border: none;
+    font: inherit;
+    line-height: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  b {
+    display: block;
+    font-weight: var(--wa-font-weight-heading);
+    font-size: var(--wa-font-size-s);
+  }
+  small {
+    display: block;
+    color: var(--wa-color-text-quiet);
+    font-size: var(--wa-font-size-xs);
+    font-weight: var(--wa-font-weight-normal);
+  }
+  .logo {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    margin-bottom: 10px;
+    padding: 0 8px;
+    color: var(--wa-color-text-normal);
+    font-size: var(--wa-font-size-l);
+    font-weight: var(--wa-font-weight-heading);
+    text-decoration: none;
+  }
+  .mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: var(--uf-accent);
+    color: var(--uf-on-accent);
+    font-size: var(--uf-icon-s);
+  }
+  .projects {
+    display: block;
+    margin-bottom: 8px;
+  }
+  .switch {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: calc(var(--uf-sidebar-width) - 24px);
+    height: auto;
+    padding: 8px;
+    border-radius: var(--uf-radius-card);
+    background: var(--uf-card);
+    box-shadow: var(--uf-shadow-card);
+    color: var(--wa-color-text-normal);
+    white-space: normal;
+  }
+  .switch > wa-icon {
+    color: var(--wa-color-text-quiet);
+    font-size: var(--uf-icon-s);
+  }
+  .switch .mark {
+    background: var(--uf-active-fill);
+    color: var(--uf-active-text);
+  }
+  nav {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .section {
+    padding: 14px 10px 5px;
+    color: var(--wa-color-text-quiet);
+    font-size: var(--wa-font-size-xs);
+    font-weight: var(--wa-font-weight-semibold);
+  }
+  .item {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    height: var(--uf-nav-item);
+    padding: 0 10px;
+    border-radius: var(--uf-radius-control);
+    color: var(--uf-nav-text);
+    font-size: var(--wa-font-size-s);
+    font-weight: var(--wa-font-weight-semibold);
+    text-decoration: none;
+  }
+  .item wa-icon {
+    width: 16px;
+    font-size: 14px;
+  }
+  .item:hover {
+    color: var(--wa-color-text-normal);
+  }
+  .item.on {
+    background: var(--uf-card);
+    box-shadow: var(--uf-shadow-card);
+    color: var(--uf-active-text);
+  }
+  .count {
+    min-width: 18px;
+    margin-inline-start: auto;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--uf-waiting-fill);
+    color: var(--uf-waiting-text);
+    font-size: var(--wa-font-size-2xs);
+    line-height: 18px;
+    text-align: center;
+  }
+  .foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0 0 10px;
+  }
+  .dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--uf-idle-dot);
+  }
+  .dot.online {
+    background: var(--uf-done-dot);
+  }
+  .tabbar,
+  .shade {
+    display: none;
+  }
+
+  /* A phone: the work's pages in reach of a thumb, the rest behind Menu. */
+  @media (max-width: 700px) {
+    aside {
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 30;
+      width: calc(var(--uf-sidebar-width) + 24px);
+      padding: calc(12px + env(safe-area-inset-top)) 12px calc(var(--uf-tabbar) + 12px + env(safe-area-inset-bottom));
+      background: var(--uf-panel);
+      box-shadow: var(--uf-shadow-pop);
+      transform: translateX(-110%);
+      visibility: hidden;
+      transition: transform 0.2s, visibility 0.2s;
+    }
+    aside.open {
+      transform: none;
+      visibility: visible;
+    }
+    .switch {
+      width: var(--uf-sidebar-width);
+    }
+    .item {
+      height: 40px;
+    }
+    .shade {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      height: auto;
+      border-radius: 0;
+      background: var(--uf-scrim);
+    }
+    .tabbar {
+      position: fixed;
+      inset: auto 0 0;
+      z-index: 40;
+      display: flex;
+      height: calc(var(--uf-tabbar) + env(safe-area-inset-bottom));
+      padding: 0 var(--wa-space-xs) env(safe-area-inset-bottom);
+      background: var(--uf-card);
+      box-shadow: var(--uf-shadow-panel);
+    }
+    .tabbar > * {
+      position: relative;
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: auto;
+      padding: 0;
+      background: none;
+      color: var(--uf-nav-text);
+      font-size: var(--wa-font-size-2xs);
+      font-weight: var(--wa-font-weight-semibold);
+      text-decoration: none;
+    }
+    .tabbar .on {
+      color: var(--uf-active-text);
+    }
+    .tabbar wa-icon {
+      font-size: 17px;
+    }
+    .tabbar .count {
+      position: absolute;
+      top: 5px;
+      left: calc(50% + 6px);
+      margin: 0;
+    }
+  }
+</style>

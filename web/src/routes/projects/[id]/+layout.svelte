@@ -1,9 +1,14 @@
 <script lang="ts">
-  // A project's space: its name and how it stands, and its own pages.
+  // A project's space: its name and how it stands, and its own pages. Its
+  // tasks are a page of their own in the sidebar.
   import { page } from '$app/state'
   import { createQuery } from '@tanstack/svelte-query'
-  import { envStatus } from '#lib/project.ts'
+  import { envStatus, slackLink } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
+  import Card from '#lib/ui/Card.svelte'
+  import NewTask from '#lib/ui/NewTask.svelte'
+  import Page from '#lib/ui/Page.svelte'
+  import State from '#lib/ui/State.svelte'
 
   let { data, children } = $props()
 
@@ -11,100 +16,34 @@
   const workers = createQuery(() => q.workers())
   const project = $derived(projects.data?.find((p) => p.id === data.id))
   const env = $derived(project ? envStatus(workers.data ?? [], project.env) : undefined)
+  const slack = $derived(slackLink(project?.slack_channel ?? ''))
 
   const base = $derived(`/projects/${data.id}`)
   const tabs = $derived([
-    [base, 'Overview', 'gauge'],
-    [`${base}/tasks`, 'Tasks', 'list-check'],
-    [`${base}/team`, 'Team', 'users'],
-    [`${base}/knowledge`, 'Knowledge', 'book'],
-    [`${base}/flows`, 'Flows', 'code-branch'],
-    [`${base}/settings`, 'Settings', 'gear'],
+    { href: base, label: 'Overview' },
+    { href: `${base}/team`, label: 'Team' },
+    { href: `${base}/knowledge`, label: 'Knowledge' },
+    { href: `${base}/flows`, label: 'Flows' },
+    { href: `${base}/settings`, label: 'Settings' },
   ])
-  const current = (href: string) => (href === base ? page.url.pathname === base : page.url.pathname.startsWith(href))
 </script>
 
-{#if project}
-  <div class="head">
-    <wa-button size="s" appearance="plain" href="/projects"><wa-icon name="arrow-left" label="Projects"></wa-icon></wa-button>
-    <h1>{project.name}</h1>
-    <span class="facts">
-      {#if env}
-        <span class="fact"><wa-icon name="server"></wa-icon> {project.env}
-          <wa-badge variant={env.ok ? 'success' : 'warning'} appearance="outlined" pill>{env.ok ? 'ready' : 'not ready'}</wa-badge>
-          <span class="quiet">{env.text}</span></span>
-      {/if}
-      <span class="fact quiet"><wa-icon name="slack"></wa-icon> {project.slack_channel || 'no Slack channel'}</span>
-    </span>
-  </div>
-  <nav class="tabs">
-    {#each tabs as [href, label, icon] (href)}
-      <a {href} class:active={current(href)}><wa-icon name={icon}></wa-icon> {label}</a>
-    {/each}
-  </nav>
+{#if !project}
+  {#if projects.isSuccess}
+    <Page title="No such project"><Card>There is no project {data.id}. <a href="/projects">All projects</a></Card></Page>
+  {/if}
+{:else if page.route.id === '/projects/[id]/tasks'}
   {@render children()}
-{:else if projects.isSuccess}
-  <div class="panel">
-    <p>There is no project {data.id}. <a href="/projects">All projects</a></p>
-  </div>
+{:else}
+  <Page title={project.name} crumbs={[{ label: 'Projects', href: '/projects' }]} {tabs}>
+    {#snippet subtitle()}
+      {#if env}<span>{project.env} {env.text}</span><State tone={env.ok ? 'done' : 'waiting'} label={env.ok ? 'Ready' : 'Not ready'} />{/if}
+      <span><wa-icon name="slack"></wa-icon> {project.slack_channel || 'no Slack channel'}</span>
+    {/snippet}
+    {#snippet actions()}
+      {#if slack}<wa-button href={slack} target="_blank"><wa-icon slot="start" name="slack"></wa-icon> Open in Slack</wa-button>{/if}
+      <NewTask project={project.id} />
+    {/snippet}
+    {@render children()}
+  </Page>
 {/if}
-
-<style>
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--wa-space-xs) var(--wa-space-m);
-    margin-bottom: var(--wa-space-s);
-  }
-  h1 {
-    margin: 0;
-    font-size: var(--wa-font-size-xl);
-  }
-  .facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--wa-space-2xs) var(--wa-space-m);
-    font-size: var(--wa-font-size-s);
-  }
-  .fact {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--wa-space-2xs);
-  }
-  .tabs {
-    display: flex;
-    gap: var(--wa-space-2xs);
-    margin-bottom: var(--wa-space-m);
-    border-bottom: 1px solid var(--wa-color-surface-border);
-    overflow-x: auto;
-  }
-  .tabs a {
-    display: flex;
-    align-items: center;
-    gap: var(--wa-space-xs);
-    padding: var(--wa-space-xs) var(--wa-space-s);
-    color: var(--wa-color-text-quiet);
-    text-decoration: none;
-    white-space: nowrap;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
-  }
-  .tabs a:hover {
-    color: var(--wa-color-text-normal);
-  }
-  /* A phone: the words alone, so that every tab fits. */
-  @media (max-width: 700px) {
-    .tabs a {
-      padding-inline: var(--wa-space-xs);
-    }
-    .tabs wa-icon {
-      display: none;
-    }
-  }
-  .tabs a.active {
-    color: var(--wa-color-text-normal);
-    border-bottom-color: var(--wa-color-brand-border-loud);
-    font-weight: var(--wa-font-weight-semibold);
-  }
-</style>

@@ -3,8 +3,10 @@
   // a new one (id 0) written.
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
-  import { onClosed, value } from '#lib/dom.ts'
+  import { value } from '#lib/dom.ts'
   import { q } from '#lib/queries.ts'
+  import Dialog from '#lib/ui/Dialog.svelte'
+  import ErrorNote from '#lib/ui/ErrorNote.svelte'
   import type { Item, KnowledgeKind } from '#lib/types.ts'
 
   let { id, kind, project, onsaved, onclose }: { id: number; kind: KnowledgeKind; project: number; onsaved?: (i: Item) => void; onclose: () => void } = $props()
@@ -35,70 +37,32 @@
       onsaved?.(i)
     },
   }))
-
-  function submit(e: SubmitEvent) {
-    e.preventDefault()
-    save.mutate()
-  }
 </script>
 
-<wa-dialog label={item.data?.name ?? (kind === 'skill' ? 'Write a skill' : 'Write a document')} {open} onwa-after-hide={onClosed(onclose)} style="--width: 60rem">
-  {#if item.error}
-    <wa-callout variant="danger" size="s">{item.error.message}</wa-callout>
-  {:else if !loaded}
+<Dialog title={item.data?.name ?? (kind === 'skill' ? 'Write a skill' : 'Write a document')} size="xl" bind:open {onclose}
+  onsubmit={own && loaded ? () => save.mutate() : undefined} busy={save.isPending} error={save.error} note="New runs use it; running ones keep what they got.">
+  <ErrorNote error={item.error} />
+  {#if !loaded && !item.error}
     <wa-spinner></wa-spinner>
   {:else if own}
-    <form onsubmit={submit}>
-      {#if kind === 'doc'}
-        <wa-input label="Name" required placeholder="conventions.md" value={name} oninput={(e: Event) => (name = value(e))}></wa-input>
-      {/if}
-      <wa-textarea class="code" label={kind === 'skill' ? 'SKILL.md' : 'Text'} required rows="20" value={text} oninput={(e: Event) => (text = value(e))}
-        hint={kind === 'skill' ? 'Its name and description are in the front matter; the agent decides by the description when to use it.' : 'Markdown.'}></wa-textarea>
-      {#if save.error}<wa-callout variant="danger" size="s">{save.error.message}</wa-callout>{/if}
-      <div class="row">
-        <span class="quiet grow">New runs use it; running ones keep what they got.</span>
-        <wa-button onclick={() => (open = false)}>Cancel</wa-button>
-        <wa-button variant="brand" type="submit" loading={save.isPending}>Save</wa-button>
-      </div>
-    </form>
+    {#if kind === 'doc'}
+      <wa-input label="Name" required placeholder="conventions.md" value={name} oninput={(e: Event) => (name = value(e))}></wa-input>
+    {/if}
+    <wa-textarea class="code" label={kind === 'skill' ? 'SKILL.md' : 'Text'} required rows="20" value={text} oninput={(e: Event) => (text = value(e))}
+      hint={kind === 'skill' ? 'Its name and description are in the front matter; the agent decides by the description when to use it.' : 'Markdown.'}></wa-textarea>
   {:else if item.data}
     <p class="quiet">{item.data.description}</p>
     {#if item.data.files.length > 1}
-      <wa-select size="s" label="File" value={shown?.path} onchange={(e: Event) => (file = value(e))}>
+      <wa-select label="File" value={shown?.path} onchange={(e: Event) => (file = value(e))}>
         {#each item.data.files as f (f.path)}<wa-option value={f.path}>{f.path}</wa-option>{/each}
       </wa-select>
     {/if}
-    <pre>{shown?.text || (shown?.size ? `Not text, ${shown.size} bytes.` : 'Empty.')}</pre>
+    <pre class="wrap">{shown?.text || (shown?.size ? `Not text, ${shown.size} bytes.` : 'Empty.')}</pre>
   {/if}
-</wa-dialog>
+</Dialog>
 
 <style>
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--wa-space-s);
-  }
-  p {
-    margin-top: 0;
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--wa-space-xs);
-  }
-  .grow {
-    flex: 1;
-  }
-  .code::part(textarea) {
-    font-family: var(--wa-font-family-code);
-    font-size: var(--wa-font-size-s);
-  }
   pre {
     max-height: 60vh;
-    overflow: auto;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    font-size: var(--wa-font-size-s);
   }
 </style>

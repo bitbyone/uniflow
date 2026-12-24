@@ -112,7 +112,7 @@ flowchart LR
 | `internal/worker/metrics` | host CPU, memory, disk |
 | `internal/e2e` | the end-to-end test: server, worker, MCP and demo agent in one process |
 | `kit/` | uniflow's sbx kit: the ACP adapters for Claude Code and Codex, and the network policy that reaches the worker |
-| `web/` | the web UI: SvelteKit SPA with TanStack Query and Web Awesome ([ADR 0007](adr/0007-web-ui-stack.md)), embedded with `//go:embed` |
+| `web/` | the web UI: SvelteKit SPA with TanStack Query and Web Awesome ([ADR 0007](adr/0007-web-ui-stack.md)), with its own tokens and components ([ADR 0026](adr/0026-the-web-ui-has-a-design-system.md)), embedded with `//go:embed` |
 
 ## How a task goes
 

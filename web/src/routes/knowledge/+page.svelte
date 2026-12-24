@@ -5,6 +5,7 @@
   import { emoji } from '#lib/format.ts'
   import type { Target } from '#lib/knowledge.ts'
   import Registry from '#lib/knowledge/Registry.svelte'
+  import Page from '#lib/ui/Page.svelte'
   import { q } from '#lib/queries.ts'
 
   const personas = createQuery(() => q.personas())
@@ -15,5 +16,6 @@
   ])
 </script>
 
-<div class="page-title"><h1>Knowledge</h1></div>
-<Registry {targets} />
+<Page title="Knowledge" subtitle="Skills, documents and MCP servers for every project">
+  <Registry {targets} />
+</Page>

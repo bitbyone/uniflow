@@ -2,10 +2,13 @@
   // What a persona may be given: dragged onto its map, or taken with +.
   import { createQuery } from '@tanstack/svelte-query'
   import { value } from '#lib/dom.ts'
-  import { kindIcon, sourceName } from '#lib/knowledge.ts'
+  import { sourceName } from '#lib/knowledge.ts'
   import { usable } from '#lib/mcp.ts'
   import { q } from '#lib/queries.ts'
   import type { KnowledgeKind, PersonaPreview } from '#lib/types.ts'
+  import IconButton from '#lib/ui/IconButton.svelte'
+  import Side from '#lib/ui/Side.svelte'
+  import Tabs from '#lib/ui/Tabs.svelte'
   import type { Giving } from './give.ts'
 
   let { project, preview, tab = $bindable(), ondrag, onpick, onwrite, onclose }: {
@@ -42,27 +45,21 @@
 {#snippet row(g: Giving, about: string, head = false)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="item" class:head draggable="true" ondragstart={(e) => drag(e, g)} ondragend={() => ondrag(null)}>
-    <span class="grip"><wa-icon name="grip-vertical"></wa-icon></span>
-    <div class="about">
-      <b>{head ? about : g.name}</b>
-      {#if !head && about}<span class="quiet">{about}</span>{/if}
+    <span class="grip quiet"><wa-icon name="grip-vertical"></wa-icon></span>
+    <div class="grow">
+      <b class="cut">{head ? about : g.name}</b>
+      {#if !head && about}<span class="quiet tiny cut">{about}</span>{/if}
     </div>
-    {#if has(g)}<wa-icon class="has" name="check" label="It has it"></wa-icon>{/if}
-    <wa-button size="s" appearance="plain" onclick={() => onpick(g)}><wa-icon name="plus" label="Give {g.name}"></wa-icon></wa-button>
+    {#if has(g)}<wa-icon class="ok" name="check" label="It has it"></wa-icon>{/if}
+    <IconButton icon="plus" label="Give {g.name}" onclick={() => onpick(g)} />
   </div>
 {/snippet}
 
-<aside class="panel">
-  <div class="row">
-    <h2>Library</h2>
-    <wa-button size="s" appearance="plain" onclick={onclose}><wa-icon name="xmark" label="Close"></wa-icon></wa-button>
-  </div>
-  <nav>
-    {#each [['skill', 'Skills', kindIcon.skill], ['doc', 'Documents', kindIcon.doc], ['mcp', 'MCP', 'plug']] as const as [k, label, icon] (k)}
-      <button class:active={tab === k} onclick={() => (tab = k)}><wa-icon name={icon}></wa-icon> {label}</button>
-    {/each}
-  </nav>
-  <wa-input size="s" placeholder="Search" with-clear value={search} oninput={(e: Event) => (search = value(e))}></wa-input>
+<Side title="Library" {onclose}>
+  <Tabs small value={tab} onpick={(k) => (tab = k as typeof tab)} tabs={[{ label: 'Skills', value: 'skill' }, { label: 'Documents', value: 'doc' }, { label: 'MCP', value: 'mcp' }]} />
+  <wa-input size="s" placeholder="Search" with-clear value={search} oninput={(e: Event) => (search = value(e))}>
+    <wa-icon slot="start" name="magnifying-glass"></wa-icon>
+  </wa-input>
   <div class="items">
     {#if tab === 'mcp'}
       {#each shownServers as s (s.id)}
@@ -75,83 +72,39 @@
       {:else}<p class="quiet">{search ? 'Nothing matches.' : tab === 'skill' ? 'No skills yet.' : 'No documents yet.'}</p>{/each}
     {/if}
   </div>
-  <div class="row foot">
+  {#snippet foot()}
     {#if tab !== 'mcp'}<wa-button size="s" onclick={() => onwrite(tab as KnowledgeKind)}><wa-icon slot="start" name="pen"></wa-icon> Write one</wa-button>{/if}
     <wa-button size="s" appearance="plain" href="/projects/{project}/knowledge{tab === 'mcp' ? '?kind=mcp' : ''}">{tab === 'mcp' ? 'Add a server' : 'Add a repository'}</wa-button>
-  </div>
-</aside>
+  {/snippet}
+</Side>
 
 <style>
-  aside {
-    display: flex;
-    flex-direction: column;
-    gap: var(--wa-space-xs);
-  }
-  .row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--wa-space-xs);
-  }
-  h2 {
-    margin: 0;
-    font-size: var(--wa-font-size-m);
-  }
-  nav {
-    display: flex;
-    gap: var(--wa-space-2xs);
-  }
-  nav button {
-    display: flex;
-    align-items: center;
-    gap: var(--wa-space-2xs);
-    margin: 0;
-    padding: var(--wa-space-2xs) var(--wa-space-xs);
-    font: inherit;
-    font-size: var(--wa-font-size-s);
-    color: var(--wa-color-text-quiet);
-    background: none;
-    border: none;
-    border-radius: var(--wa-border-radius-m);
-    cursor: pointer;
-  }
-  nav button.active {
-    color: var(--wa-color-text-normal);
-    background: var(--wa-color-neutral-fill-quiet);
-  }
-  .items {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-  }
   .item {
     display: flex;
     align-items: center;
     gap: var(--wa-space-xs);
+    padding-block: 4px;
+    border-top: 1px solid var(--uf-line);
     font-size: var(--wa-font-size-s);
-    border-top: 1px solid var(--wa-color-surface-border);
   }
   .item[draggable] {
     cursor: grab;
   }
   .item.head {
-    min-height: 2rem;
-    background: var(--wa-color-surface-lowered);
+    min-height: var(--uf-control);
   }
-  .grip,
-  .has {
-    color: var(--wa-color-text-quiet);
+  .item.head b {
+    font-weight: var(--wa-font-weight-heading);
   }
-  .about {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-width: 0;
+  .cut {
+    display: block;
   }
-  .about > * {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  b {
+    font-weight: var(--wa-font-weight-semibold);
+  }
+  .grip {
+    font-size: var(--uf-icon-s);
+    opacity: 0.6;
   }
   @media (max-width: 1000px) {
     .grip {

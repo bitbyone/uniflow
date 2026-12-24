@@ -7,10 +7,14 @@
   import { value } from '#lib/dom.ts'
   import { q } from '#lib/queries.ts'
   import type { PlanCheck } from '#lib/types.ts'
+  import Card from '#lib/ui/Card.svelte'
+  import Empty from '#lib/ui/Empty.svelte'
+  import ErrorNote from '#lib/ui/ErrorNote.svelte'
+  import Page from '#lib/ui/Page.svelte'
+  import State from '#lib/ui/State.svelte'
   import PlanChanges from './PlanChanges.svelte'
 
   const plans = createQuery(() => q.plans())
-  const stateVariant: Record<string, string> = { proposed: 'warning', applied: 'success', rejected: 'neutral', failed: 'danger' }
 
   const example = `{
   "kind": "uniflow.plan/v1",
@@ -52,80 +56,54 @@
   }
 </script>
 
-<div class="page-title">
-  <h1>Plans</h1>
-  <wa-button size="s" variant="brand" onclick={() => { writing = !writing; text ||= example }}><wa-icon slot="start" name="plus"></wa-icon> Write a plan</wa-button>
-</div>
-<p class="quiet intro">
-  uniflow's configuration changes by plans: a <code>uniflow.plan/v1</code> spec of steps, each the state an object is to be in,
-  checked against uniflow as it is and applied once you say so. The agents of a control project propose them from its Slack
-  channel; <code>uniflow validate</code> and <code>uniflow apply</code> take them at a terminal.
-</p>
+<Page title="Plans" subtitle="Changes to uniflow's configuration, applied once you say so">
+  {#snippet actions()}
+    <wa-button variant="brand" onclick={() => { writing = !writing; text ||= example }}><wa-icon slot="start" name="plus"></wa-icon> Write a plan</wa-button>
+  {/snippet}
 
-{#if writing}
-  <section class="panel stack">
-    <wa-textarea class="code" rows="16" resize="vertical" spellcheck="false" value={text}
-      oninput={(e: Event) => { text = value(e); check = null }}></wa-textarea>
-    {#if error}<wa-callout variant="danger" size="s">{error}</wa-callout>{/if}
-    {#if check}<PlanChanges {check} />{/if}
-    <div class="row">
-      <wa-button size="s" onclick={loadState}>Load uniflow as it is</wa-button>
-      <span class="grow"></span>
-      <wa-button size="s" loading={checking.isPending} onclick={() => { const s = parsed(); if (s) checking.mutate(s) }}>Check</wa-button>
-      <wa-button size="s" variant="brand" loading={propose.isPending} disabled={!check || check.concerns.length > 0}
-        onclick={() => { const s = parsed(); if (s) propose.mutate(s) }}>Propose</wa-button>
-    </div>
-  </section>
-{/if}
+  <p class="quiet small">
+    A plan is a <code>uniflow.plan/v1</code> spec of steps, each the state an object is to be in, checked against uniflow as it
+    is. The agents of a control project propose them from its Slack channel; <code>uniflow validate</code> and
+    <code>uniflow apply</code> take them at a terminal.
+  </p>
 
-<div class="panel">
-  {#if plans.data?.length === 0}
-    <p class="quiet">No plans yet.</p>
-  {:else}
-    <table class="dense">
-      <thead><tr><th>#</th><th>Plan</th><th>By</th><th>State</th><th>When</th></tr></thead>
-      <tbody>
-        {#each plans.data ?? [] as p (p.id)}
-          <tr>
-            <td class="quiet">{p.id}</td>
-            <td class="summary"><a href="/plans/{p.id}">{p.summary || 'No summary'}</a> <span class="quiet">· {p.spec.steps?.length ?? 0} steps</span></td>
-            <td>{p.by}{#if p.task_id} <a class="quiet" href="/tasks/{p.task_id}">task #{p.task_id}</a>{/if}</td>
-            <td><wa-badge variant={stateVariant[p.state]} appearance="outlined" pill>{p.state}</wa-badge></td>
-            <td class="quiet"><wa-relative-time date={p.decided_at ?? p.created_at} sync></wa-relative-time></td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
+  {#if writing}
+    <Card title="New plan">
+      <div class="stack">
+        <wa-textarea class="code" aria-label="The plan's spec" rows="16" resize="vertical" spellcheck="false" value={text}
+          oninput={(e: Event) => { text = value(e); check = null }}></wa-textarea>
+        <ErrorNote {error} />
+        {#if check}<PlanChanges {check} />{/if}
+        <div class="row tight">
+          <wa-button onclick={loadState}>Load uniflow as it is</wa-button>
+          <span class="grow"></span>
+          <wa-button loading={checking.isPending} onclick={() => { const s = parsed(); if (s) checking.mutate(s) }}>Check</wa-button>
+          <wa-button variant="brand" loading={propose.isPending} disabled={!check || check.concerns.length > 0}
+            onclick={() => { const s = parsed(); if (s) propose.mutate(s) }}>Propose</wa-button>
+        </div>
+      </div>
+    </Card>
   {/if}
-</div>
 
-<style>
-  .intro {
-    margin: 0 0 var(--wa-space-m);
-  }
-  .stack {
-    display: flex;
-    flex-direction: column;
-    gap: var(--wa-space-s);
-    margin-bottom: var(--wa-space-m);
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--wa-space-xs);
-  }
-  .grow {
-    flex: 1;
-  }
-  table {
-    width: 100%;
-  }
-  .summary {
-    overflow-wrap: anywhere;
-  }
-  .code::part(textarea) {
-    font-family: var(--wa-font-family-code);
-    font-size: var(--wa-font-size-s);
-  }
-</style>
+  <Card flush>
+    {#if plans.data?.length === 0}
+      <Empty icon="clipboard-list">No plans yet.</Empty>
+    {:else}
+      <ul class="list">
+        {#each plans.data ?? [] as p (p.id)}
+          <li>
+            <span class="quiet num small">{p.id}</span>
+            <span class="grow anywhere">
+              <a class="name" href="/plans/{p.id}">{p.summary || 'No summary'}</a>
+              <small>
+                {p.spec.steps?.length ?? 0} steps · by {p.by}{#if p.task_id} in <a href="/tasks/{p.task_id}">task #{p.task_id}</a>{/if} ·
+                <wa-relative-time date={p.decided_at ?? p.created_at} sync></wa-relative-time>
+              </small>
+            </span>
+            <State state={p.state} />
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </Card>
+</Page>

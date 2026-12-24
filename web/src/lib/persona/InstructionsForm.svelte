@@ -5,6 +5,7 @@
   import { untrack } from 'svelte'
   import { value } from '#lib/dom.ts'
   import { about } from '#lib/format.ts'
+  import FormActions from '#lib/ui/FormActions.svelte'
 
   let { was, note, hint, required = false, save }: {
     was: string
@@ -20,33 +21,10 @@
   const changed = $derived(text.trim() !== was.trim())
 </script>
 
-<form onsubmit={(e) => { e.preventDefault(); keep.mutate() }}>
-  <p>{note}</p>
+<form class="stack tight" onsubmit={(e) => { e.preventDefault(); keep.mutate() }}>
+  <p class="small">{note}</p>
   <wa-textarea class="code" size="s" label="Text" {hint} {required} rows="18" value={text} oninput={(e: Event) => (text = value(e))}></wa-textarea>
-  {#if keep.error}<wa-callout variant="danger" size="s">{keep.error.message}</wa-callout>{/if}
-  <div class="row">
-    <span class="quiet">{about(Math.ceil(bytes / 4))} tokens</span>
-    <wa-button size="s" variant="brand" type="submit" disabled={!changed} loading={keep.isPending}>Save</wa-button>
-  </div>
+  <FormActions busy={keep.isPending} disabled={!changed} error={keep.error}>
+    <span class="quiet small">{about(Math.ceil(bytes / 4))} tokens</span>
+  </FormActions>
 </form>
-
-<style>
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--wa-space-s);
-  }
-  p {
-    margin: var(--wa-space-2xs) 0 0;
-    font-size: var(--wa-font-size-s);
-  }
-  .row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .code::part(textarea) {
-    font-family: var(--wa-font-family-code);
-    font-size: var(--wa-font-size-s);
-  }
-</style>

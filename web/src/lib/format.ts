@@ -16,13 +16,19 @@ export function pct(used: number, total: number): number {
   return total ? Math.round((used / total) * 100) : 0
 }
 
-// Task and run states as badges show them.
-export const stateVariant: Record<string, string> = {
-  QUEUED: 'neutral', RUNNING: 'brand', WAITING_HUMAN: 'warning', DONE: 'success', FAILED: 'danger',
-  queued: 'neutral', assigned: 'neutral', running: 'brand', finished: 'success', failed: 'danger', stopped: 'neutral',
+// What a state says, whatever has it: a task, a run, a plan, a machine.
+// Its colours are the tokens --uf-<tone>-*.
+export type Tone = 'done' | 'failed' | 'active' | 'waiting' | 'idle'
+
+const states: Record<string, [Tone, string]> = {
+  QUEUED: ['idle', 'Queued'], RUNNING: ['active', 'Working'], WAITING_HUMAN: ['waiting', 'Needs you'], DONE: ['done', 'Done'], FAILED: ['failed', 'Failed'],
+  queued: ['idle', 'Queued'], assigned: ['idle', 'Assigned'], running: ['active', 'Working'], finished: ['done', 'Finished'], failed: ['failed', 'Failed'], stopped: ['idle', 'Stopped'],
+  proposed: ['waiting', 'Proposed'], applied: ['done', 'Applied'], rejected: ['idle', 'Rejected'],
+  online: ['done', 'Online'], offline: ['idle', 'Offline'],
 }
 
-export const stateLabel = (s: TaskState | string) => s.replace('_', ' ').toLowerCase()
+export const stateTone = (s: TaskState | string): Tone => states[s]?.[0] ?? 'idle'
+export const stateLabel = (s: TaskState | string) => states[s]?.[1] ?? s.replaceAll('_', ' ').toLowerCase()
 
 // emoji turns the few Slack shortcodes personas use into characters.
 const shortcodes: Record<string, string> = {

@@ -14,6 +14,9 @@
   import TokenBar from '#lib/persona/TokenBar.svelte'
   import { members } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
+  import Card from '#lib/ui/Card.svelte'
+  import ErrorNote from '#lib/ui/ErrorNote.svelte'
+  import Tabs from '#lib/ui/Tabs.svelte'
   import type { Assignment, KnowledgeKind, MCPAssignment } from '#lib/types.ts'
 
   let { data } = $props()
@@ -65,40 +68,29 @@
   })
 </script>
 
-<div class="head">
-  <wa-button size="s" appearance="plain" href="/projects/{data.id}/team"><wa-icon name="arrow-left" label="Team"></wa-icon></wa-button>
-  <nav>
-    {#each team as m (m.name)}
-      <a href="/projects/{data.id}/team/{encodeURIComponent(m.name)}" class:active={m.name === data.name}>
-        {emoji(m.persona?.icon ?? '')} {m.persona?.display_name ?? m.name}{#if m.lead} <wa-icon name="crown" label="lead"></wa-icon>{/if}
-      </a>
-    {/each}
-  </nav>
+<div class="row tight">
+  <Tabs tabs={team.map((m) => ({ label: `${emoji(m.persona?.icon ?? '')} ${m.persona?.display_name ?? m.name}`, href: `/projects/${data.id}/team/${encodeURIComponent(m.name)}` }))} />
   <span class="grow"></span>
-  <wa-button size="s" onclick={() => (brief = true)} disabled={!preview.data}><wa-icon slot="start" name="eye"></wa-icon> What it gets exactly</wa-button>
-  <wa-button size="s" variant="brand" onclick={() => (library ? (library = false) : add(tab))} disabled={!preview.data}><wa-icon slot="start" name="plus"></wa-icon> Add</wa-button>
+  <wa-button onclick={() => (brief = true)} disabled={!preview.data}><wa-icon slot="start" name="eye"></wa-icon> What it gets exactly</wa-button>
+  <wa-button variant="brand" onclick={() => (library ? (library = false) : add(tab))} disabled={!preview.data}><wa-icon slot="start" name="plus"></wa-icon> Add</wa-button>
 </div>
 
 {#if preview.error}
-  <wa-callout variant="danger" size="s">{preview.error.message}</wa-callout>
+  <ErrorNote error={preview.error} />
 {:else if preview.data && map && project}
   <TokenBar preview={preview.data} />
   <div class="layout" class:library class:detail={!!selected}>
     {#if library}
-      <div class="side">
-        <Library project={data.id} preview={preview.data} bind:tab ondrag={(g) => (dragged = g)} onpick={(thing) => (giving = { thing })} onwrite={(k) => (writing = k)} onclose={() => (library = false)} />
-      </div>
+      <Library project={data.id} preview={preview.data} bind:tab ondrag={(g) => (dragged = g)} onpick={(thing) => (giving = { thing })} onwrite={(k) => (writing = k)} onclose={() => (library = false)} />
     {/if}
-    <section class="panel">
+    <Card flush>
       <PersonaMap {map} {who} {selected} dragging={!!dragged} onselect={select} onadd={add}
         ondrop={() => { if (dragged) giving = { thing: dragged }; dragged = null }} />
-    </section>
+    </Card>
     {#if selected}
-      <div class="side">
-        {#key `${data.name}/${selected}`}
-          <Detail id={selected} preview={preview.data} {project} projects={projects.data ?? []} onselect={(id) => (selected = id)} onmove={(thing, from) => (giving = { thing, from })} onclose={() => (selected = '')} />
-        {/key}
-      </div>
+      {#key `${data.name}/${selected}`}
+        <Detail id={selected} preview={preview.data} {project} projects={projects.data ?? []} onselect={(id) => (selected = id)} onmove={(thing, from) => (giving = { thing, from })} onclose={() => (selected = '')} />
+      {/key}
     {/if}
   </div>
   {#if brief}<BriefDialog preview={preview.data} onclose={() => (brief = false)} />{/if}
@@ -114,39 +106,10 @@
 {/if}
 
 <style>
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--wa-space-xs);
-    margin-bottom: var(--wa-space-m);
-  }
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--wa-space-2xs);
-  }
-  nav a {
-    display: flex;
-    align-items: center;
-    gap: var(--wa-space-2xs);
-    padding: var(--wa-space-2xs) var(--wa-space-s);
-    color: var(--wa-color-text-quiet);
-    text-decoration: none;
-    border-radius: var(--wa-border-radius-m);
-  }
-  nav a.active {
-    color: var(--wa-color-text-normal);
-    background: var(--wa-color-neutral-fill-quiet);
-    font-weight: var(--wa-font-weight-semibold);
-  }
-  .grow {
-    flex: 1;
-  }
   .layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--wa-space-m);
+    gap: var(--uf-gap);
     align-items: start;
   }
   .layout.library {
@@ -155,31 +118,10 @@
   .layout.detail {
     grid-template-columns: minmax(0, 1fr) 26rem;
   }
-  .side {
-    position: sticky;
-    top: calc(3rem + var(--wa-space-m));
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    max-height: calc(100vh - 3rem - 2 * var(--wa-space-m));
-  }
-  .side > :global(*) {
-    min-height: 0;
-    box-sizing: border-box;
-  }
-  /* No room beside the map: the side covers it. */
   @media (max-width: 1000px) {
     .layout.library,
     .layout.detail {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .side {
-      position: fixed;
-      inset: 0;
-      z-index: 100;
-      max-height: none;
-    }
-    .side > :global(*) {
-      border-radius: 0;
     }
   }
 </style>

@@ -5,97 +5,58 @@
   let { check, results }: { check?: PlanCheck; results?: Plan['results'] } = $props()
 
   const word: Record<string, string> = { add: 'add', change: 'change', none: 'as it is', do: 'do' }
+  const tone: Record<string, string> = { add: 'ok', change: 'warn', do: 'brand' }
   const kind = (k: string) => k.replace(/^uniflow\./, '').replace(/\/v1$/, '')
 </script>
 
+{#snippet what(action: string, k: string, name: string)}
+  <span class={['tag', tone[action]]}>{word[action] ?? action}</span>
+  <span class="quiet">{kind(k)}</span>
+  <b class="anywhere">{name}</b>
+{/snippet}
+
 {#if check}
-  <ol class="changes">
-    {#each check.changes as c (c.step)}
-      <li>
-        <span class="action {c.action}">{word[c.action] ?? c.action}</span>
-        <span class="quiet">{kind(c.kind)}</span>
-        <b>{c.name}</b>
-        {#if c.fields?.length}
-          <ul class="fields">
-            {#each c.fields as f (f.name)}
-              <li><span class="quiet">{f.name}</span> {#if f.from}<s>{f.from}</s> → {/if}<code>{f.to || '—'}</code></li>
-            {/each}
-          </ul>
-        {/if}
-      </li>
-    {/each}
-  </ol>
-  {#if check.concerns.length}
-    <wa-callout variant="warning" size="s">
-      <wa-icon slot="icon" name="triangle-exclamation"></wa-icon>
-      <ul class="concerns">{#each check.concerns as c (c)}<li>{c}</li>{/each}</ul>
-    </wa-callout>
-  {/if}
+  <div class="stack">
+    <ol class="plain stack tight small">
+      {#each check.changes as c (c.step)}
+        <li>
+          <div class="row tight">{@render what(c.action, c.kind, c.name)}</div>
+          {#if c.fields?.length}
+            <ul class="plain changed">
+              {#each c.fields as f (f.name)}
+                <li class="anywhere"><span class="quiet">{f.name}</span> {#if f.from}<s>{f.from}</s> → {/if}<code>{f.to || '—'}</code></li>
+              {/each}
+            </ul>
+          {/if}
+        </li>
+      {/each}
+    </ol>
+    {#if check.concerns.length}
+      <wa-callout variant="warning" size="s">
+        <wa-icon slot="icon" name="triangle-exclamation"></wa-icon>
+        <ul class="plain">{#each check.concerns as c (c)}<li>{c}</li>{/each}</ul>
+      </wa-callout>
+    {/if}
+  </div>
 {:else if results}
-  <ol class="changes">
+  <ol class="plain stack tight small">
     {#each results as r (r.step)}
       <li>
-        <wa-icon name={r.error ? 'triangle-exclamation' : 'circle-check'} class={r.error ? 'bad' : 'good'} label={r.error ? 'Failed' : 'Done'}></wa-icon>
-        <span class="action {r.action}">{word[r.action] ?? r.action}</span>
-        <span class="quiet">{kind(r.kind)}</span>
-        <b>{r.name}</b>
-        {#if r.id}<span class="quiet">({r.id})</span>{/if}
-        {#if r.error}<div class="error">{r.error}</div>{/if}
+        <div class="row tight">
+          <wa-icon name={r.error ? 'triangle-exclamation' : 'circle-check'} class={r.error ? 'bad' : 'ok'} label={r.error ? 'Failed' : 'Done'}></wa-icon>
+          {@render what(r.action, r.kind, r.name)}
+          {#if r.id}<span class="quiet">({r.id})</span>{/if}
+        </div>
+        {#if r.error}<div class="bad anywhere">{r.error}</div>{/if}
       </li>
     {/each}
   </ol>
 {/if}
 
 <style>
-  .changes {
-    margin: 0;
-    padding-left: var(--wa-space-l);
-    display: flex;
-    flex-direction: column;
-    gap: var(--wa-space-xs);
-  }
-  .action {
-    font-weight: var(--wa-font-weight-semibold);
-    text-transform: uppercase;
-    font-size: var(--wa-font-size-xs);
-    letter-spacing: 0.04em;
-    padding: 1px 6px;
-    border-radius: var(--wa-border-radius-s);
-    border: 1px solid var(--wa-color-surface-border);
-  }
-  .action.add {
-    color: var(--wa-color-success-on-quiet);
-    border-color: var(--wa-color-success-border-normal);
-  }
-  .action.change {
-    color: var(--wa-color-warning-on-quiet);
-    border-color: var(--wa-color-warning-border-normal);
-  }
-  .action.do {
-    color: var(--wa-color-brand-on-quiet);
-    border-color: var(--wa-color-brand-border-normal);
-  }
-  .fields {
-    margin: var(--wa-space-3xs) 0 0;
-    padding-left: var(--wa-space-m);
-    font-size: var(--wa-font-size-s);
-    list-style: none;
-  }
-  .fields code {
-    overflow-wrap: anywhere;
-  }
-  .concerns {
-    margin: 0;
-    padding-left: var(--wa-space-m);
-  }
-  .good {
-    color: var(--wa-color-success-on-quiet);
-  }
-  .bad,
-  .error {
-    color: var(--wa-color-danger-on-quiet);
-  }
-  .error {
-    font-size: var(--wa-font-size-s);
+  .changed {
+    margin-top: var(--wa-space-2xs);
+    padding-inline-start: var(--wa-space-m);
+    border-inline-start: 2px solid var(--uf-line);
   }
 </style>

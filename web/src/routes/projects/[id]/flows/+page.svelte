@@ -4,6 +4,9 @@
   import { api } from '#lib/api.ts'
   import { read } from '#lib/flow.ts'
   import { q } from '#lib/queries.ts'
+  import Card from '#lib/ui/Card.svelte'
+  import ErrorNote from '#lib/ui/ErrorNote.svelte'
+  import IconButton from '#lib/ui/IconButton.svelte'
 
   let { data } = $props()
 
@@ -16,88 +19,47 @@
   }))
 </script>
 
+{#snippet choice(name: string)}
+  {@const chosen = project?.default_flow === name}
+  {#if chosen}
+    <span class="tag brand">Default</span>
+  {:else}
+    <wa-button size="s" appearance="plain" loading={setDefault.isPending && setDefault.variables === name} onclick={() => setDefault.mutate(name)}>Make default</wa-button>
+  {/if}
+{/snippet}
+
 {#if project}
-  <p class="quiet intro">
-    A flow sets how a task goes, step by step: which persona does what, where each outcome leads, how often a step may loop.
-    A task runs the default flow, or the one its first message names (<code>flow:review …</code>); one that names a persona
-    (<code>architect: …</code>) is led freely by it.
-  </p>
-
-  <div class="grid">
-    <label class="card" class:chosen={!project.default_flow}>
-      <div class="row">
-        <input type="radio" name="default" checked={!project.default_flow} onchange={() => setDefault.mutate('')} />
-        <b>Free</b>
-        <span class="grow"></span>
-        {#if !project.default_flow}<wa-tag size="s" variant="brand">default</wa-tag>{/if}
-      </div>
-      <p class="quiet">The lead, {project.persona}, decides whom to bring in and when.</p>
-    </label>
-    {#each flows as f (f.name)}
-      <div class="card" class:chosen={project.default_flow === f.name}>
-        <div class="row">
-          <input type="radio" name="default" checked={project.default_flow === f.name} onchange={() => setDefault.mutate(f.name)} aria-label="Run {f.name} by default" />
-          <a href="/projects/{data.id}/flows/{encodeURIComponent(f.name)}"><b>{f.name}</b></a>
-          <span class="grow"></span>
-          {#if project.default_flow === f.name}<wa-tag size="s" variant="brand">default</wa-tag>{/if}
-        </div>
-        <p class="quiet">{f.def?.description || 'No description.'}</p>
-        <div class="row quiet small">
-          {Object.keys(f.def?.steps ?? {}).length} steps · starts at {f.def?.start ?? '?'}
-          <span class="grow"></span>
-          <wa-button size="s" appearance="plain" href="/projects/{data.id}/flows/{encodeURIComponent(f.name)}"><wa-icon slot="start" name="pen"></wa-icon> Edit</wa-button>
-        </div>
-      </div>
-    {/each}
-    <a class="card new" href="/projects/{data.id}/flows/new"><wa-icon name="plus"></wa-icon> New flow</a>
+  <div class="row">
+    <p class="quiet small grow">
+      A flow sets how a task goes, step by step: which persona does what, where each outcome leads, how often a step may loop.
+      A task runs the default flow, or the one its first message names (<code>flow:review …</code>); one that names a persona
+      (<code>architect: …</code>) is led freely by it.
+    </p>
+    <wa-button href="/projects/{data.id}/flows/new"><wa-icon slot="start" name="plus"></wa-icon> New flow</wa-button>
   </div>
-  {#if setDefault.error}<wa-callout variant="danger" size="s">{setDefault.error.message}</wa-callout>{/if}
-{/if}
+  <ErrorNote error={setDefault.error} />
 
-<style>
-  .intro {
-    margin: 0 0 var(--wa-space-m);
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr));
-    gap: var(--wa-space-m);
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--wa-space-xs);
-    padding: var(--wa-space-m);
-    background: var(--wa-color-surface-default);
-    border: 1px solid var(--wa-color-surface-border);
-    border-radius: var(--wa-border-radius-l);
-    color: inherit;
-  }
-  .card.chosen {
-    border-color: var(--wa-color-brand-border-normal);
-  }
-  .card p {
-    margin: 0;
-  }
-  .new {
-    align-items: center;
-    justify-content: center;
-    flex-direction: row;
-    text-decoration: none;
-    color: var(--wa-color-brand-on-quiet);
-    border-style: dashed;
-    min-height: 6rem;
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--wa-space-xs);
-  }
-  .grow {
-    flex: 1;
-  }
-  .small {
-    font-size: var(--wa-font-size-s);
-  }
-</style>
+  <div class="cards">
+    <Card title="Free">
+      <div class="stack tight">
+        <p class="quiet small">The lead, {project.persona}, decides whom to bring in and when.</p>
+        <div class="row tight">{@render choice('')}</div>
+      </div>
+    </Card>
+    {#each flows as f (f.name)}
+      {@const href = `/projects/${data.id}/flows/${encodeURIComponent(f.name)}`}
+      <Card>
+        {#snippet head()}<h2><a class="name" {href}>{f.name}</a></h2>{/snippet}
+        {#snippet actions()}<IconButton icon="pen" label="Edit {f.name}" {href} />{/snippet}
+        <div class="stack tight">
+          <p class="quiet small">{f.def?.description || 'No description.'}</p>
+          <div class="row tight">
+            {@render choice(f.name)}
+            <span class="grow"></span>
+            <span class="quiet small">{Object.keys(f.def?.steps ?? {}).length} steps · starts at {f.def?.start ?? '?'}</span>
+          </div>
+        </div>
+      </Card>
+    {/each}
+  </div>
+{/if}

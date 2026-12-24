@@ -1,0 +1,107 @@
+<script lang="ts">
+  // The frame of every page: where it is, its name with what one can do,
+  // its tabs, and its body.
+  import type { Snippet } from 'svelte'
+  import Search from './Search.svelte'
+  import Tabs, { type Tab } from './Tabs.svelte'
+
+  let { title, name = title, subtitle, crumbs = [], tabs, tab, ontab, actions, children }: {
+    title: string
+    // What the path to it says, when shorter.
+    name?: string
+    subtitle?: string | Snippet
+    // The pages above this one.
+    crumbs?: { label: string; href: string }[]
+    tabs?: Tab[]
+    tab?: string
+    ontab?: (value: string) => void
+    actions?: Snippet
+    children: Snippet
+  } = $props()
+</script>
+
+<svelte:head><title>{name} · uniflow</title></svelte:head>
+
+<nav class="crumbs">
+  {#each crumbs as c (c.href)}
+    <a href={c.href} class="cut">{c.label}</a><wa-icon name="chevron-right"></wa-icon>
+  {/each}
+  <b class="cut">{name}</b>
+  <Search />
+</nav>
+
+<header>
+  <div class="grow">
+    <h1 title={title}>{title}</h1>
+    {#if typeof subtitle === 'string'}
+      <p class="subtitle">{subtitle}</p>
+    {:else if subtitle}
+      <div class="subtitle row tight">{@render subtitle()}</div>
+    {/if}
+  </div>
+  {#if actions}<div class="row tight">{@render actions()}</div>{/if}
+</header>
+
+{#if tabs}<div class="tabs"><Tabs {tabs} value={tab} onpick={ontab} /></div>{/if}
+
+<div class="stack body">{@render children()}</div>
+
+<style>
+  .crumbs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    padding: 0 var(--uf-page-pad);
+    color: var(--wa-color-text-quiet);
+    font-size: var(--wa-font-size-s);
+  }
+  .crumbs a {
+    color: inherit;
+  }
+  .crumbs b {
+    font-weight: var(--wa-font-weight-semibold);
+    color: var(--wa-color-text-normal);
+  }
+  .crumbs wa-icon {
+    flex: none;
+    font-size: 9px;
+    opacity: 0.6;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--wa-space-s) var(--wa-space-m);
+    padding: 4px var(--uf-page-pad) 0;
+  }
+  header > .grow {
+    flex: 1 1 18rem;
+  }
+  /* A task's title may be all its first message said. */
+  h1 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .subtitle {
+    margin-top: 1px;
+    color: var(--wa-color-text-quiet);
+    font-size: var(--wa-font-size-s);
+  }
+  .tabs {
+    padding: 12px var(--uf-page-pad) 0;
+  }
+  .body {
+    padding: 14px var(--uf-page-pad) var(--uf-page-pad);
+  }
+  /* A phone's bar on top already says where one is and searches. */
+  @media (max-width: 700px) {
+    .crumbs {
+      height: 36px;
+    }
+  }
+</style>

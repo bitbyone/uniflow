@@ -50,8 +50,8 @@
 </script>
 
 <div class="stack">
-  <div class="row">
-    <wa-input size="s" label="Step" class="grow" value={name}
+  <div class="row tight ends">
+    <wa-input size="s" label="Step" class="wide" value={name}
       onchange={(e: Event) => { const to = value(e).trim(); edit((d) => renameStep(d, name, to)); onrename(to) }}></wa-input>
     <wa-select size="s" label="Kind" value={kind} onchange={(e: Event) => edit((d) => setKind(d, name, value(e) as StepKind, team[0] ?? ''))}>
       <wa-option value="agent">A persona does it</wa-option>
@@ -64,8 +64,8 @@
     <wa-input size="s" label="Question" value={step.ask ?? ''} onchange={field('ask')}></wa-input>
     <wa-input size="s" label="Answers" hint="comma-separated; each can go elsewhere below" value={(step.options ?? []).join(', ')} onchange={listField('options')}></wa-input>
   {:else}
-    <div class="row">
-      <wa-select size="s" label="Persona" class="grow" value={step.persona ?? ''} onchange={field('persona')}>
+    <div class="row tight ends">
+      <wa-select size="s" label="Persona" class="wide" value={step.persona ?? ''} onchange={field('persona')}>
         {#each team as m (m)}<wa-option value={m}>{personas.find((p) => p.name === m)?.display_name ?? m}</wa-option>{/each}
       </wa-select>
       {#if offer?.asked}
@@ -85,7 +85,7 @@
       value={(step.outcomes ?? []).join(', ')} onchange={listField('outcomes')}></wa-input>
   {/if}
 
-  <fieldset>
+  <fieldset class="stack tight">
     <legend>Then</legend>
     {#each ways as o (o)}
       <wa-select size="s" label="On {o}" value={step.on?.[o] ?? '-'} onchange={(e: Event) => edit((d) => setOn(d, name, o, value(e) === '-' ? '' : value(e)))}>
@@ -98,11 +98,11 @@
     </wa-select>
   </fieldset>
 
-  <fieldset>
+  <fieldset class="stack tight">
     <legend>Loop</legend>
-    <div class="row">
+    <div class="row tight ends">
       <wa-input size="s" type="number" min="0" label="At most, times" hint="0: no limit" value={String(step.max_visits ?? 0)} onchange={number('max_visits')}></wa-input>
-      <wa-select size="s" label="Then" class="grow" value={step.on_max || '-'} disabled={!step.max_visits}
+      <wa-select size="s" label="Then" class="wide" value={step.on_max || '-'} disabled={!step.max_visits}
         onchange={(e: Event) => edit((d) => setField(d, name, 'on_max', value(e) === '-' ? '' : value(e)))}>
         <wa-option value="-">the task fails</wa-option>
         <wa-option value={ASK}>ask you how to go on</wa-option>
@@ -111,46 +111,31 @@
     </div>
   </fieldset>
 
-  <div class="row">
+  <div class="row tight ends">
     {#if def.start !== name}<wa-button size="s" onclick={() => edit((d) => d.set('start', name))}>Make it the start</wa-button>{/if}
     <span class="grow"></span>
-    <wa-button size="s" variant="danger" appearance="outlined" onclick={() => { edit((d) => removeStep(d, name)); onrename(null) }}>
+    <wa-button size="s" variant="danger" appearance="plain" onclick={() => { edit((d) => removeStep(d, name)); onrename(null) }}>
       <wa-icon slot="start" name="trash"></wa-icon> Remove step
     </wa-button>
   </div>
 </div>
 
 <style>
-  .stack {
-    display: flex;
-    flex-direction: column;
-    gap: var(--wa-space-s);
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
+  .ends {
     align-items: end;
-    gap: var(--wa-space-xs);
   }
-  .grow {
+  .wide {
     flex: 1;
     min-width: 10rem;
   }
   fieldset {
-    display: flex;
-    flex-direction: column;
-    gap: var(--wa-space-xs);
-    border: 1px solid var(--wa-color-surface-border);
-    border-radius: var(--wa-border-radius-m);
-    padding: var(--wa-space-s);
     margin: 0;
+    padding: var(--uf-card-pad);
+    border: 1px solid var(--uf-line);
+    border-radius: var(--uf-radius-control);
   }
   legend {
-    font-weight: var(--wa-font-weight-semibold);
     padding: 0 var(--wa-space-2xs);
-  }
-  .code::part(textarea) {
-    font-family: var(--wa-font-family-code);
-    font-size: var(--wa-font-size-s);
+    font-weight: var(--wa-font-weight-semibold);
   }
 </style>

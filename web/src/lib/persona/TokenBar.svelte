@@ -3,6 +3,7 @@
   // the context window that takes.
   import { about, tokens } from '#lib/format.ts'
   import type { PersonaPreview } from '#lib/types.ts'
+  import Card from '#lib/ui/Card.svelte'
   import { builtin, sum, tokensOf } from './map.ts'
 
   let { preview }: { preview: PersonaPreview } = $props()
@@ -21,8 +22,8 @@
   const share = $derived(m?.size ? (total / m.size) * 100 : 0)
 </script>
 
-<section class="panel">
-  <div class="row">
+<Card>
+  <div class="row tight">
     <b class="total">{about(total)} tokens</b>
     <span>
       {#if m}at the start of each run{:else}from uniflow at the start of each run{/if}{#if m?.size}, <b>{share < 0.1 ? 'under 0.1' : share.toFixed(1)} %</b> of the window of {tokens(m.size)}{/if}
@@ -40,7 +41,7 @@
   <div class="legend">
     {#each parts as p (p.id)}<span><i class={p.id}></i> {p.name} <span class="quiet">{about(p.tokens)}</span></span>{/each}
   </div>
-  <p class="quiet">
+  <p class="quiet small">
     {#if m}
       Last measured {tokens(m.start)} at the start of a run of <a href="/tasks/{m.task_id}">task {m.task_id}</a>, <wa-relative-time date={m.at} sync></wa-relative-time>. The rest is estimated from its length.
     {:else}
@@ -48,47 +49,23 @@
     {/if}
     The task and its conversation come on top.
   </p>
-</section>
+</Card>
 
 <style>
-  .panel {
-    --agent: #8a8984;
-    --uniflow: #0d366b;
-    --told: #1c5cab;
-    --skills: #2a78d6;
-    --docs: #5598e7;
-    --mcp: #86b6ef;
-    margin-bottom: var(--wa-space-m);
-  }
-  :global(html.wa-dark) .panel {
-    --agent: #8f8e88;
-    --uniflow: #cde2fb;
-    --told: #86b6ef;
-    --skills: #5598e7;
-    --docs: #2a78d6;
-    --mcp: #1c5cab;
-  }
-  .row,
-  .legend {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--wa-space-2xs) var(--wa-space-s);
-  }
   .total {
     font-size: var(--wa-font-size-l);
   }
   .window {
     height: 4px;
     margin-top: var(--wa-space-xs);
-    background: var(--wa-color-neutral-fill-normal);
-    border-radius: 2px;
+    background: var(--uf-tray);
+    border-radius: var(--uf-radius-chip);
   }
   .taken {
     min-width: 3px;
     height: 100%;
     background: var(--wa-color-text-normal);
-    border-radius: 2px;
+    border-radius: inherit;
   }
   .bar {
     display: flex;
@@ -101,9 +78,11 @@
     min-width: 3px;
     border-radius: 3px;
   }
-  .legend,
-  p {
-    font-size: var(--wa-font-size-s);
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--wa-space-2xs) var(--wa-space-m);
+    font-size: var(--wa-font-size-xs);
   }
   .legend i {
     display: inline-block;
@@ -111,13 +90,13 @@
     height: 10px;
     border-radius: 2px;
   }
-  .agent { background: var(--agent); }
-  .uniflow { background: var(--uniflow); }
-  .told { background: var(--told); }
-  .skills { background: var(--skills); }
-  .docs { background: var(--docs); }
-  .mcp { background: var(--mcp); }
+  .agent { background: var(--uf-context-agent); }
+  .uniflow { background: var(--uf-context-uniflow); }
+  .told { background: var(--uf-context-told); }
+  .skills { background: var(--uf-context-skills); }
+  .docs { background: var(--uf-context-docs); }
+  .mcp { background: var(--uf-context-mcp); }
   p {
-    margin: var(--wa-space-xs) 0 0;
+    margin-top: var(--wa-space-xs);
   }
 </style>

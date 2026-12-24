@@ -4,6 +4,7 @@
   import { untrack } from 'svelte'
   import { api } from '#lib/api.ts'
   import type { Persona } from '#lib/types.ts'
+  import FormActions from '#lib/ui/FormActions.svelte'
   import AgentFields from './AgentFields.svelte'
 
   let { persona, note }: { persona: Persona; note: string } = $props()
@@ -16,21 +17,8 @@
   const save = createMutation(() => ({ mutationFn: () => api.savePersona({ ...persona, agent, model, effort }) }))
 </script>
 
-<form onsubmit={(e) => { e.preventDefault(); save.mutate() }}>
-  <p>{note}</p>
+<form class="stack tight" onsubmit={(e) => { e.preventDefault(); save.mutate() }}>
+  <p class="small">{note}</p>
   <AgentFields bind:agent bind:model bind:effort />
-  {#if save.error}<wa-callout variant="danger" size="s">{save.error.message}</wa-callout>{/if}
-  <wa-button size="s" variant="brand" type="submit" disabled={!changed} loading={save.isPending}>Save</wa-button>
+  <FormActions busy={save.isPending} disabled={!changed} error={save.error} />
 </form>
-
-<style>
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--wa-space-s);
-  }
-  p {
-    margin: var(--wa-space-2xs) 0 0;
-    font-size: var(--wa-font-size-s);
-  }
-</style>

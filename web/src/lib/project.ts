@@ -17,6 +17,12 @@ export function envStatus(workers: Worker[], env: string): EnvStatus {
   return { workers: has.map((w) => w.id), online, ok: online.length > 0, text }
 }
 
+// envNames are the envs runs can go to: those the workers' machines have
+// with uniflow's kit.
+export function envNames(workers: Worker[]): string[] {
+  return [...new Set(workers.filter((w) => w.approved).flatMap((w) => (w.status?.machine?.envs ?? []).filter((e) => e.kit).map((e) => e.name)))].sort()
+}
+
 // notSignedIn says of each agent of an env signed in on no worker that has
 // it why: not signed in, or not checked yet.
 export function notSignedIn(workers: Worker[], env: string): Map<string, string> {
@@ -48,4 +54,11 @@ export function notSignedIn(workers: Worker[], env: string): Map<string, string>
 // members are the lead and its team, with their personas where known.
 export function members(p: Project, personas: Persona[]): { name: string; lead: boolean; persona?: Persona }[] {
   return [p.persona, ...(p.team ?? [])].map((name, i) => ({ name, lead: i === 0, persona: personas.find((x) => x.name === name) }))
+}
+
+// slackLink opens a channel, or a thread in it, in Slack; '' when the
+// channel is known by its name only.
+export function slackLink(channel: string, thread = ''): string {
+  if (!/^[CGD][A-Z0-9]{6,}$/.test(channel)) return ''
+  return `https://slack.com/app_redirect?channel=${channel}${thread ? `&message_ts=${thread}` : ''}`
 }

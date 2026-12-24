@@ -33,18 +33,25 @@ The stack is described in [ADR 0007](adr/0007-web-ui-stack.md).
   option is in `#lib/queries.ts`. Writes use `createMutation`, and the
   live events in `#lib/live.ts` invalidate what changed. Nothing is cached
   outside TanStack Query.
-- **Components:** use Web Awesome first (`<wa-button>`, `<wa-input>`,
-  `<wa-select>`, `<wa-dialog>`, `<wa-badge>`, `<wa-card>`…), imported in
-  `#lib/webawesome.ts`. Read their values with `#lib/dom.ts`
-  (`value(e)`, `checked(e)`) in `oninput` / `onchange` handlers, and
-  close a dialog with `onClosed(…)`: its selects send the same
-  `wa-after-hide` up. Write a
-  Svelte component only for an app-specific composition that repeats.
-- **Look:** Web Awesome's default theme in light and dark. Use its
-  tokens (`--wa-color-*`, `--wa-space-*`, `--wa-font-size-*`) and never a
-  colour of our own. Keep it dense: `size="s"` on controls in toolbars and
-  tables, panels (`.panel`) on the lowered page background, and edit forms
-  in a `<wa-dialog>`.
+- **Components:** pages compose shared components and hold the page's
+  own logic. Look in `#lib/ui` first: `Page` (title, crumbs, actions),
+  `Tabs`, `Card`, `Side`, `Stats` and `Stat`, `State`, `Avatar`, `Meter`,
+  `TaskTable`, `Dialog`, `FormActions`, `IconButton`, `Empty`,
+  `ErrorNote`. Then Web Awesome (`<wa-button>`, `<wa-input>`,
+  `<wa-select>`…), imported in `#lib/webawesome.ts`. Write a component
+  only for what neither has, and put it in `#lib/ui` once a second page
+  needs it.
+- **Forms:** read Web Awesome's values with `#lib/dom.ts` (`value(e)`,
+  `checked(e)`) in `oninput` / `onchange` handlers. A form over the page is
+  a `Dialog`; it closes by `open`, and `onclose` runs once it is gone.
+- **Look:** `web/src/styles/tokens.css` is the one place that says a
+  colour, a shadow, a radius or a size, for light and dark
+  ([ADR 0026](adr/0026-the-web-ui-has-a-design-system.md)). Use a token by
+  what it means (`--uf-card`, `--uf-line`, `--uf-failed-text`), or Web
+  Awesome's (`--wa-space-*`, `--wa-font-size-*`); never a colour in a page.
+  `styles/base.css` dresses the elements and Web Awesome's parts and has
+  the few layout classes (`.stack`, `.row`, `.cards`, `.fields`, `.list`,
+  `.beside`). A component's `<style>` is for its own layout only.
 - **Icons:** `<wa-icon name="…">` with a name registered in
   `#lib/icons.ts`. Add new ones there; nothing is loaded from a CDN.
 - **Copy:** short labels in sentence case, and quiet hints under fields
