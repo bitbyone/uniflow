@@ -26,3 +26,13 @@ export interface Thing {
 }
 
 export const thingKey = (t: Thing) => (t.item_id ? `i${t.item_id}` : `s${t.source_id}`)
+
+// Gift is something given to a target, as its chip says it.
+export interface Gift {
+  id: number
+  persona: string
+  project_id: number
+  name: string
+  about: string
+  always?: boolean
+}

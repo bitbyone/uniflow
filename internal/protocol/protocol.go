@@ -64,6 +64,8 @@ const (
 	ConnectPath  = "/api/workers/connect"
 	// RunFilesPath is a tar of the files a run given to the worker has.
 	RunFilesPath = "/api/runs/{id}/files"
+	// RunMCPPath is an MCP server a run given to the worker has.
+	RunMCPPath = "/api/runs/{id}/mcp/{server}"
 )
 
 // Register announces a worker; it waits for the person's approval. The
@@ -308,6 +310,9 @@ type RunSpec struct {
 	// Files says the run has files, its skills and documents, to fetch
 	// from RunFilesPath into the directory its agent starts in.
 	Files bool `json:"files,omitempty"`
+	// MCPServers are the MCP servers the run has besides uniflow's tools,
+	// by name, each at RunMCPPath.
+	MCPServers []string `json:"mcp_servers,omitempty"`
 }
 
 // Repo is a repository a run holds, as unibox takes it.

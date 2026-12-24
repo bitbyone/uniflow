@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The skills and documents every project sees, given to personas wherever
+  // The skills, documents and MCP servers every project sees, given to personas wherever
   // they work or to a project's team.
   import { createQuery } from '@tanstack/svelte-query'
   import { emoji } from '#lib/format.ts'

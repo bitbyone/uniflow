@@ -21,6 +21,7 @@ var sliceRank = map[string]int{
 	"projects":  0,
 	"fleet":     0,
 	"knowledge": 0,
+	"mcps":      0,
 	"tasks":     1,
 	"plans":     2,
 	"runs":      3,

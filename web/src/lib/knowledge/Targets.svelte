@@ -1,36 +1,25 @@
 <script lang="ts">
-  // Whom skills and documents are given to, each a place to drop one on.
-  import { kindIcon, sourceName, type Target } from '#lib/knowledge.ts'
-  import type { Assignment, Item, KnowledgeKind, Source } from '#lib/types.ts'
+  // Whom skills, documents and MCP servers are given to, each a place to
+  // drop one on.
+  import type { Gift, Target } from '#lib/knowledge.ts'
 
-  let { targets, project, kind, sources, items, assignments, dragging, ondrop, onremove, onalways }: {
+  let { targets, project, icon, hint, gifts, dragging, ondrop, onremove, onalways }: {
     targets: Target[]
     project: number
-    kind: KnowledgeKind
-    sources: Source[]
-    items: Item[]
-    assignments: Assignment[]
+    icon: string
+    hint: string
+    gifts: Gift[]
     dragging: boolean
     ondrop: (t: Target) => void
-    onremove: (a: Assignment) => void
-    onalways: (a: Assignment, always: boolean) => void
+    onremove: (g: Gift) => void
+    // For what may be in every prompt.
+    onalways?: (g: Gift) => void
   } = $props()
 
   let over = $state('')
   const key = (t: Target) => `${t.persona}/${t.project_id}`
 
-  // What an assignment gives, as its chip says it.
-  function thing(a: Assignment): { name: string; kind: KnowledgeKind; about: string } | undefined {
-    if (a.item_id) {
-      const i = items.find((i) => i.id === a.item_id)
-      return i && { name: i.name, kind: i.kind, about: i.description }
-    }
-    const s = sources.find((s) => s.id === a.source_id)
-    return s && { name: `all of ${sourceName(s)}`, kind: s.kind, about: `${items.filter((i) => i.source_id === s.id).length} items, and those added to it later` }
-  }
-  const of = (persona: string, project_id: number) =>
-    assignments.filter((a) => a.persona === persona && a.project_id === project_id)
-      .map((a) => ({ a, t: thing(a) })).filter(({ t }) => t?.kind === kind)
+  const of = (persona: string, project_id: number) => gifts.filter((g) => g.persona === persona && g.project_id === project_id)
   // In a project, a persona has what it has everywhere too.
   const inherited = (t: Target) => (project && t.persona ? of(t.persona, 0) : [])
 </script>
@@ -45,27 +34,27 @@
       ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) over = '' }}
       ondrop={(e) => { e.preventDefault(); over = ''; ondrop(t) }}>
       <h2><span>{t.icon}</span> {t.name}</h2>
-      {#each own as { a, t: th } (a.id)}
-        <div class="chip" title={th?.about}>
-          <wa-icon name={kindIcon[kind]}></wa-icon>
-          <span class="name">{th?.name}</span>
-          {#if kind === 'doc'}
-            <wa-button size="s" appearance={a.always ? 'filled' : 'plain'} onclick={() => onalways(a, !a.always)}
-              title={a.always ? 'Its whole text is in every prompt' : 'The agent is told of it and reads it when it needs to'}>
-              {a.always ? 'always in the prompt' : 'read as needed'}
+      {#each own as g (g.id)}
+        <div class="chip" title={g.about}>
+          <wa-icon name={icon}></wa-icon>
+          <span class="name">{g.name}</span>
+          {#if onalways}
+            <wa-button size="s" appearance={g.always ? 'filled' : 'plain'} onclick={() => onalways(g)}
+              title={g.always ? 'Its whole text is in every prompt' : 'The agent is told of it and reads it when it needs to'}>
+              {g.always ? 'always in the prompt' : 'read as needed'}
             </wa-button>
           {/if}
-          <wa-button size="s" appearance="plain" onclick={() => onremove(a)}><wa-icon name="xmark" label="Take away"></wa-icon></wa-button>
+          <wa-button size="s" appearance="plain" onclick={() => onremove(g)}><wa-icon name="xmark" label="Take away"></wa-icon></wa-button>
         </div>
       {/each}
-      {#each more as { a, t: th } (a.id)}
-        <div class="chip quiet" title={th?.about}>
-          <wa-icon name={kindIcon[kind]}></wa-icon>
-          <span class="name">{th?.name}</span>
+      {#each more as g (g.id)}
+        <div class="chip quiet" title={g.about}>
+          <wa-icon name={icon}></wa-icon>
+          <span class="name">{g.name}</span>
           <a href="/knowledge">in every project</a>
         </div>
       {/each}
-      {#if !own.length && !more.length}<div class="quiet hint">{kind === 'skill' ? 'Drop skills here' : 'Drop documents here'}</div>{/if}
+      {#if !own.length && !more.length}<div class="quiet hint">{hint}</div>{/if}
     </section>
   {/each}
 </div>

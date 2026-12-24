@@ -248,6 +248,10 @@ func (b *Bridge) configure(s protocol.WorkerSettings) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.mcp == nil || b.mcp.listen != s.MCPListen {
+		servers, err := b.proxyMCP()
+		if err != nil {
+			return err
+		}
 		ln, err := net.Listen("tcp", s.MCPListen)
 		if err != nil {
 			return fmt.Errorf("MCP endpoint on %s: %w", s.MCPListen, err)
@@ -257,6 +261,7 @@ func (b *Bridge) configure(s protocol.WorkerSettings) error {
 		}
 		mux := http.NewServeMux()
 		mux.Handle("/mcp", b.tools.Handler())
+		mux.Handle("/mcp/{server}", servers)
 		srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 		go func() { _ = srv.Serve(ln) }()
 		b.mcp = &mcpServer{listen: s.MCPListen, addr: ln.Addr().String(), srv: srv}

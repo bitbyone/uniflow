@@ -15,6 +15,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
 	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
+	"github.com/bitbyone/uniflow/internal/server/core/mcps"
 	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
@@ -36,6 +37,7 @@ type Deps struct {
 	Fleet     *fleet.Service
 	Plans     *plans.Service
 	Knowledge *knowledge.Service
+	MCPs      *mcps.Service
 	Log       *slog.Logger
 }
 

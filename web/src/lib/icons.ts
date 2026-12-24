@@ -40,6 +40,7 @@ import wandMagicSparkles from '@fortawesome/fontawesome-free/svgs/solid/wand-mag
 import gripVertical from '@fortawesome/fontawesome-free/svgs/solid/grip-vertical.svg?raw'
 import globe from '@fortawesome/fontawesome-free/svgs/solid/globe.svg?raw'
 import eye from '@fortawesome/fontawesome-free/svgs/solid/eye.svg?raw'
+import plug from '@fortawesome/fontawesome-free/svgs/solid/plug.svg?raw'
 import slack from '@fortawesome/fontawesome-free/svgs/brands/slack.svg?raw'
 
 const icons: Record<string, string> = {
@@ -81,6 +82,7 @@ const icons: Record<string, string> = {
   'grip-vertical': gripVertical,
   'globe': globe,
   'eye': eye,
+  'plug': plug,
   'slack': slack,
 }
 
