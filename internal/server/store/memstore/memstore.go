@@ -28,6 +28,7 @@ type data struct {
 	seq         int64
 	settings    config.Settings
 	personas    map[string]config.Persona
+	texts       map[config.TextKey]config.ChangedText
 	projects    map[int64]projects.Project
 	instructed  map[instructed]string
 	workers     map[string]fleet.Worker
@@ -61,7 +62,7 @@ type instructed struct {
 
 func (d *data) clone() *data {
 	c := *d
-	c.instructed = maps.Clone(d.instructed)
+	c.instructed, c.texts = maps.Clone(d.instructed), maps.Clone(d.texts)
 	c.personas, c.projects, c.workers, c.tokens = maps.Clone(d.personas), maps.Clone(d.projects), maps.Clone(d.workers), maps.Clone(d.tokens)
 	c.tasks, c.messages, c.questions = maps.Clone(d.tasks), maps.Clone(d.messages), maps.Clone(d.questions)
 	c.attachments, c.runs, c.logs = maps.Clone(d.attachments), maps.Clone(d.runs), maps.Clone(d.logs)
@@ -82,6 +83,7 @@ type Store struct {
 func New() *Store {
 	return &Store{now: time.Now, d: &data{
 		personas: map[string]config.Persona{}, projects: map[int64]projects.Project{}, instructed: map[instructed]string{},
+		texts:   map[config.TextKey]config.ChangedText{},
 		workers: map[string]fleet.Worker{}, tokens: map[string]fleet.Token{}, tasks: map[int64]tasks.Task{},
 		messages: map[int64]tasks.Message{}, questions: map[int64]tasks.Question{},
 		attachments: map[int64]tasks.Attachment{}, runs: map[int64]runs.Run{}, logs: map[int64]runs.LogLine{},
@@ -164,6 +166,21 @@ func (s *Store) GetPersona(ctx context.Context, name string) (config.Persona, er
 
 func (s *Store) UpsertPersona(ctx context.Context, p config.Persona) error {
 	return do(s, ctx, func(d *data) error { p.UpdatedAt = s.now(); d.personas[p.Name] = p; return nil })
+}
+
+func (s *Store) ListTexts(ctx context.Context) ([]config.ChangedText, error) {
+	return with(s, ctx, func(d *data) ([]config.ChangedText, error) { return sorted(d.texts, nil), nil })
+}
+
+func (s *Store) PutText(ctx context.Context, key config.TextKey, text string) error {
+	return do(s, ctx, func(d *data) error {
+		d.texts[key] = config.ChangedText{Key: key, Text: text, UpdatedAt: s.now()}
+		return nil
+	})
+}
+
+func (s *Store) DeleteText(ctx context.Context, key config.TextKey) error {
+	return do(s, ctx, func(d *data) error { delete(d.texts, key); return nil })
 }
 
 func (s *Store) GetSettings(ctx context.Context) (config.Settings, error) {

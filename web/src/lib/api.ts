@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { Assignment, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, LiveEvent, LogLine, MCPAssignment, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
+import type { AgentText, AgentTool, Assignment, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, LiveEvent, LogLine, MCPAssignment, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -66,6 +66,8 @@ export const api = {
   personaPreview: (project: number, name: string) => call<PersonaPreview>('GET', `/api/projects/${project}/personas/${encodeURIComponent(name)}`),
   instruct: (project: number, name: string, text: string) =>
     call<void>('PUT', `/api/projects/${project}/personas/${encodeURIComponent(name)}/instructions`, { text }),
+  texts: () => call<{ texts: AgentText[]; tools: AgentTool[] }>('GET', '/api/texts'),
+  saveText: (key: string, text: string) => call<void>('PUT', `/api/texts/${key}`, { text }),
   savePersona: (p: Persona) => call<Persona>('PUT', `/api/personas/${encodeURIComponent(p.name)}`, p),
 
   knowledge: () => call<Registry>('GET', '/api/knowledge'),

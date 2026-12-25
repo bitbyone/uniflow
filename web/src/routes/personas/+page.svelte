@@ -40,7 +40,8 @@
 </script>
 
 <Page title="Personas" subtitle="Who works on tasks: each an agent with a role of its own">
-  {#snippet actions()}<wa-button variant="brand" onclick={() => edit()}><wa-icon slot="start" name="plus"></wa-icon> New persona</wa-button>{/snippet}
+  {#snippet actions()}<wa-button href="/personas/texts"><wa-icon slot="start" name="industry"></wa-icon> What uniflow says</wa-button>
+    <wa-button variant="brand" onclick={() => edit()}><wa-icon slot="start" name="plus"></wa-icon> New persona</wa-button>{/snippet}
 
   <div class="cards">
     {#each personas.data ?? [] as p (p.name)}
@@ -61,8 +62,8 @@
       <wa-input label="Icon" hint="A Slack emoji." value={editing.icon} oninput={set('icon')}></wa-input>
       <AgentFields bind:agent={editing.agent} bind:model={editing.model} bind:effort={editing.effort} />
     </div>
-    <wa-input label="Description" value={editing.description} oninput={set('description')}></wa-input>
-    <wa-textarea label="Prompt template" hint="Who the persona is and how it works; Go text/template with .Task, .Project, .Persona, .Thread and .JobToken. What it leaves out of the task, the conversation and the job token's rules, uniflow adds, and the team it is on." rows="18"
+    <wa-input label="Description" hint="What it is for; the lead of a team picks by it." value={editing.description} oninput={set('description')}></wa-input>
+    <wa-textarea label="Prompt template" hint="Who the persona is and how it works; Go text/template with .Task, .Project, .Persona, .Thread and .JobToken. What it leaves out of the task, the conversation and the job token's rules, uniflow adds: see What uniflow says." rows="18"
       class="code" value={editing.prompt_template} oninput={set('prompt_template')}></wa-textarea>
     {#each problems(editing) as problem (problem)}
       <div class="warn small"><wa-icon name="triangle-exclamation"></wa-icon> {problem}</div>

@@ -30,26 +30,16 @@ type Server struct {
 func New(fwd Forwarder, version string) *Server {
 	s := &Server{fwd: fwd, tokens: map[string]int64{}}
 	s.mcp = mcp.NewServer(&mcp.Implementation{Name: "uniflow", Version: version}, nil)
-	add(s, protocol.ToolUpdateStatus, "Replace the one-line status the person sees for this task. Use it often for progress.",
-		func(a protocol.UpdateStatusArgs) string { return a.JobToken })
-	add(s, protocol.ToolAskHuman, "Ask the person a question and wait for the answer. Offer options when there are clear choices, or choices with a detail each when the person has to weigh them.",
-		func(a protocol.AskHumanArgs) string { return a.JobToken })
-	add(s, protocol.ToolReadMessages, "Read the person's new messages in the task's thread. Call it whenever you are told there are new messages.",
-		func(a protocol.ReadMessagesArgs) string { return a.JobToken })
-	add(s, protocol.ToolRenderDiagram, "Render a Mermaid diagram and post it to the task's thread.",
-		func(a protocol.RenderDiagramArgs) string { return a.JobToken })
-	add(s, protocol.ToolFinish, "Say your work is done, with a short summary and links. Ends your session. The lead's ends the task; another persona's summary goes to the lead.",
-		func(a protocol.FinishArgs) string { return a.JobToken })
-	add(s, protocol.ToolDelegate, "Lead only: hand work to a persona of your team, who starts on it in this task, or give one at work more to do. Their result comes back to you as a message.",
-		func(a protocol.DelegateArgs) string { return a.JobToken })
-	add(s, protocol.ToolSendMessage, "Write to another persona working on this task, or to the lead. They read it with read_messages.",
-		func(a protocol.SendMessageArgs) string { return a.JobToken })
-	add(s, protocol.ToolUniflowState, "Control project only: uniflow's configuration as it is, as a plan, and the personas, envs and flows there are to plan with.",
-		func(a protocol.StateArgs) string { return a.JobToken })
-	add(s, protocol.ToolCheckPlan, "Control project only: check a uniflow.plan/v1 against uniflow as it is, doing nothing; says what each step would change and what does not hold.",
-		func(a protocol.PlanArgs) string { return a.JobToken })
-	add(s, protocol.ToolProposePlan, "Control project only: put a plan that holds to the person, who applies it or not; waits for their answer, and says what applying it did.",
-		func(a protocol.PlanArgs) string { return a.JobToken })
+	add(s, protocol.ToolUpdateStatus, func(a protocol.UpdateStatusArgs) string { return a.JobToken })
+	add(s, protocol.ToolAskHuman, func(a protocol.AskHumanArgs) string { return a.JobToken })
+	add(s, protocol.ToolReadMessages, func(a protocol.ReadMessagesArgs) string { return a.JobToken })
+	add(s, protocol.ToolRenderDiagram, func(a protocol.RenderDiagramArgs) string { return a.JobToken })
+	add(s, protocol.ToolFinish, func(a protocol.FinishArgs) string { return a.JobToken })
+	add(s, protocol.ToolDelegate, func(a protocol.DelegateArgs) string { return a.JobToken })
+	add(s, protocol.ToolSendMessage, func(a protocol.SendMessageArgs) string { return a.JobToken })
+	add(s, protocol.ToolUniflowState, func(a protocol.StateArgs) string { return a.JobToken })
+	add(s, protocol.ToolCheckPlan, func(a protocol.PlanArgs) string { return a.JobToken })
+	add(s, protocol.ToolProposePlan, func(a protocol.PlanArgs) string { return a.JobToken })
 	return s
 }
 
@@ -81,8 +71,8 @@ func (s *Server) Handler() http.Handler {
 		&mcp.StreamableHTTPOptions{DisableLocalhostProtection: true})
 }
 
-func add[In any](s *Server, name, desc string, token func(In) string) {
-	mcp.AddTool(s.mcp, &mcp.Tool{Name: name, Description: desc},
+func add[In any](s *Server, name string, token func(In) string) {
+	mcp.AddTool(s.mcp, &mcp.Tool{Name: name, Description: protocol.ToolNamed(name).Description},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 			runID, ok := s.Run(token(in))
 			if !ok {

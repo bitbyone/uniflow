@@ -5,6 +5,7 @@ package bridge
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -43,7 +44,8 @@ type Identity struct {
 // turnGrace is how long an agent that finished has to end its turn.
 const turnGrace = 30 * time.Second
 
-// notifyText is the agent's next turn when messages arrive.
+// notifyText is the agent's next turn when messages arrive from a server
+// too old to say it itself.
 const notifyText = "[uniflow] You have new messages from the person. Call the read_messages tool."
 
 // machineEvery is how often the machine is looked at again: the person
@@ -333,7 +335,7 @@ func (b *Bridge) handle(ctx context.Context, env protocol.Envelope) error {
 		if r == nil {
 			return fmt.Errorf("deliver to run %d, which is not here", v.RunID)
 		}
-		return r.session.Notify(ctx, notifyText)
+		return r.session.Notify(ctx, cmp.Or(v.Text, notifyText))
 	default:
 		if ok, err := b.handleSetup(ctx, env); ok {
 			return err

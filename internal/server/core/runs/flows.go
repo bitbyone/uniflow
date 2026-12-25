@@ -262,18 +262,18 @@ func (s *Service) finishStep(ctx context.Context, r Run, tm team, from tasks.Aut
 	return fmt.Sprintf("Done: step %s ended%s. Your session ends now.", step, map[bool]string{true: " with " + outcome, false: ""}[outcome != ""]), err
 }
 
-// stepData is what a step's text can use.
-type stepData struct {
+// stepInput is what a step's text can use.
+type stepInput struct {
 	Task  tasks.Task
 	Steps map[string]tasks.StepOutput
 	Round int
 }
 
 func stepText(text string, fr tasks.FlowRun, round int) (string, error) {
-	return renderStep(text, stepData{Steps: fr.Outputs, Round: round})
+	return renderStep(text, stepInput{Steps: fr.Outputs, Round: round})
 }
 
-func renderStep(text string, d stepData) (string, error) {
+func renderStep(text string, d stepInput) (string, error) {
 	t, err := template.New("step").Parse(text)
 	if err != nil {
 		return "", fmt.Errorf("step text: %w", err)
@@ -285,27 +285,14 @@ func renderStep(text string, d stepData) (string, error) {
 	return strings.TrimSpace(b.String()), nil
 }
 
-// stepBrief tells the persona of a flow's step what its step is.
-func stepBrief(tm team) (string, error) {
+// stepData is what the persona of a flow's step is told of it.
+func stepData(tm team) (map[string]any, error) {
 	f := tm.flow
 	round := f.run.Visits[f.run.Step]
-	do, err := renderStep(f.step.Do, stepData{Task: tm.task, Steps: f.run.Outputs, Round: round})
+	do, err := renderStep(f.step.Do, stepInput{Task: tm.task, Steps: f.run.Outputs, Round: round})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "\n\n# Your step\nThis task runs the flow %s. You do its step %s", f.run.Name, f.run.Step)
-	if round > 1 {
-		fmt.Fprintf(&b, ", round %d", round)
-	}
-	fmt.Fprintf(&b, ", on the task's branch, %s.\n\n%s\n\n", branch(tm, tm.lead), do)
-	if len(f.step.Outcomes) > 0 {
-		fmt.Fprintf(&b, "When the step is done, call finish with a summary and an outcome, one of: %s.", strings.Join(f.step.Outcomes, ", "))
-	} else {
-		b.WriteString("When the step is done, call finish with a summary of what you did.")
-	}
-	if !f.step.Free {
-		b.WriteString(" Do the step yourself: it hands no work to others.")
-	}
-	return b.String(), nil
+	return map[string]any{"Flow": f.run.Name, "Step": f.run.Step, "Round": round, "Branch": branch(tm, tm.lead), "Do": do,
+		"Outcomes": strings.Join(f.step.Outcomes, ", "), "Free": f.step.Free}, nil
 }

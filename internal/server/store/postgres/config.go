@@ -74,6 +74,26 @@ func (s *Store) UpsertPersona(ctx context.Context, p config.Persona) error {
 	return refused(err, "persona "+p.Name)
 }
 
+func (s *Store) ListTexts(ctx context.Context) ([]config.ChangedText, error) {
+	rows, err := s.q(ctx).Query(ctx, `SELECT key, text, updated_at FROM agent_texts ORDER BY key`)
+	return all(rows, err, func(r pgx.CollectableRow) (t config.ChangedText, err error) {
+		err = r.Scan(&t.Key, &t.Text, &t.UpdatedAt)
+		return t, err
+	})
+}
+
+func (s *Store) PutText(ctx context.Context, key config.TextKey, text string) error {
+	_, err := s.q(ctx).Exec(ctx, `
+		INSERT INTO agent_texts (key, text) VALUES ($1, $2)
+		ON CONFLICT (key) DO UPDATE SET text = $2, updated_at = now()`, key, text)
+	return err
+}
+
+func (s *Store) DeleteText(ctx context.Context, key config.TextKey) error {
+	_, err := s.q(ctx).Exec(ctx, `DELETE FROM agent_texts WHERE key = $1`, key)
+	return err
+}
+
 // projects.Store
 
 func (s *Store) CreateProject(ctx context.Context, p *projects.Project) error {

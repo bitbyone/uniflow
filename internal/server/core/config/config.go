@@ -1,5 +1,5 @@
 // Package config holds what a person tunes at run time: the control
-// plane's settings and the personas.
+// plane's settings, the personas, and what uniflow itself tells agents.
 package config
 
 import (
@@ -32,6 +32,10 @@ type Store interface {
 	UpsertPersona(ctx context.Context, p Persona) error
 	GetSettings(ctx context.Context) (Settings, error)
 	SaveSettings(ctx context.Context, s Settings) error
+	// The texts the person changed; the others are as uniflow brings them.
+	ListTexts(ctx context.Context) ([]ChangedText, error)
+	PutText(ctx context.Context, key TextKey, text string) error
+	DeleteText(ctx context.Context, key TextKey) error
 }
 
 type Service struct {

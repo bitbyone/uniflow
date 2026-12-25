@@ -16,7 +16,7 @@
   import AgentForm from './AgentForm.svelte'
   import type { Giving } from './give.ts'
   import InstructionsForm from './InstructionsForm.svelte'
-  import { builtin, host, itemNode, partName, scopeOf, tokensOf } from './map.ts'
+  import { builtin, host, itemNode, partName, scopeOf, textHref, tokensOf } from './map.ts'
 
   let { id, preview, project, projects, onselect, onmove, onclose }: {
     id: string
@@ -80,11 +80,11 @@
 
   {#if id === 'uniflow' || id === 'src:uniflow'}
     <p class="quiet small anywhere">
-      uniflow adds this itself, {about(tokensOf(preview, builtin))} tokens. A run fills in what is in angle brackets.
+      uniflow adds this itself, {about(tokensOf(preview, builtin))} tokens, and the same to every persona. A run fills in what is in angle brackets.
       {#if preview.flow && preview.lead}Tasks here run the flow <a href="/projects/{project.id}/flows/{encodeURIComponent(preview.flow)}">{preview.flow}</a>: each step adds what it is to do.{/if}
     </p>
     {#each preview.parts.filter((p) => builtin.includes(p.kind)) as p (p.kind)}
-      <h3>{partName[p.kind]} <span class="quiet">{about(p.tokens)}</span></h3>
+      <h3>{partName[p.kind]} <span class="quiet">{about(p.tokens)}</span> <a class="small" href={textHref(p)}>Change</a></h3>
       <pre class="wrap">{p.text.trim()}</pre>
     {:else}<p>The persona's instructions say it all themselves.</p>{/each}
   {:else if id === 'own' || id === 'src:persona'}

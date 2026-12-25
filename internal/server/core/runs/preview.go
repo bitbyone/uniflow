@@ -42,44 +42,87 @@ func (b outset) tokens() int64 {
 
 func (s *Service) outset(ctx context.Context, tm team, persona config.Persona, agent, thread, token string) (outset, error) {
 	var b outset
+	own, err := renderPrompt(promptData{Task: tm.task, Project: tm.project, Persona: persona, Thread: thread, JobToken: token})
+	if err != nil {
+		return b, fmt.Errorf("%w: %w", err, core.ErrInvalid)
+	}
+	b.add(PartInstructions, "", own)
+	// say adds a text of uniflow's; everything else a prompt holds is the
+	// person's (ADR 0027). Once one fails, it says nothing more.
+	var failed error
+	say := func(kind PartKind, key config.TextKey, data map[string]any) {
+		if failed == nil {
+			var text string
+			text, failed = s.Config.Say(ctx, key, data)
+			b.add(kind, key, text)
+		}
+	}
 	inProject, err := s.Projects.Instructions(ctx, tm.project.ID, persona.Name)
 	if err != nil {
 		return b, err
 	}
-	b.parts, err = renderPrompt(promptData{Task: tm.task, Project: tm.project, Persona: persona, Thread: thread, JobToken: token}, inProject)
-	if err != nil {
-		return b, fmt.Errorf("%w: %w", err, core.ErrInvalid)
+	if inProject != "" {
+		say(PartProject, config.TextProject, map[string]any{"Text": inProject, "Project": tm.project.Name})
 	}
-	add := func(kind PartKind, text string) {
-		if text != "" {
-			b.parts = append(b.parts, part(kind, text))
-		}
+	leavesOut := func(field string) bool { return !strings.Contains(persona.PromptTemplate, field) }
+	if leavesOut(".Task") {
+		say(PartTask, config.TextTask, map[string]any{"TaskID": tm.task.ID, "Title": tm.task.Title, "Project": tm.project.Name, "Persona": persona.DisplayName})
 	}
-	teamwork, err := s.teamwork(ctx, tm, persona.Name)
+	if leavesOut(".Thread") {
+		say(PartThread, config.TextThread, map[string]any{"Thread": thread})
+	}
+	if leavesOut(".JobToken") {
+		say(PartWork, config.TextWork, map[string]any{"JobToken": token, "Persona": persona.DisplayName})
+	}
+	key, data, err := s.teamwork(ctx, tm, persona.Name)
 	if err != nil {
 		return b, err
 	}
-	add(PartTeam, teamwork)
+	if key != "" {
+		say(PartTeam, key, data)
+	}
 	if tm.project.Operator {
-		add(PartOperator, operatorBrief)
+		say(PartOperator, config.TextOperator, nil)
 	}
 	if tm.flow != nil && persona.Name == tm.lead {
-		step, err := stepBrief(tm)
+		data, err := stepData(tm)
 		if err != nil {
 			return b, fmt.Errorf("%w: %w", err, core.ErrInvalid)
 		}
-		add(PartStep, step)
+		say(PartStep, config.TextStep, data)
 	}
 	if b.knowledge, err = s.Knowledge.Brief(ctx, persona.Name, agent, tm.project.ID); err != nil {
 		return b, err
 	}
-	add(PartSkills, b.knowledge.Skills)
-	add(PartDocs, b.knowledge.Docs)
 	if b.mcp, err = s.MCPs.Brief(ctx, persona.Name, tm.project.ID); err != nil {
 		return b, err
 	}
-	add(PartMCP, b.mcp.Prompt)
-	return b, nil
+	for _, g := range []struct {
+		kind        PartKind
+		key         config.TextKey
+		field, gets string
+	}{
+		{PartSkills, config.TextSkills, "List", b.knowledge.Skills},
+		{PartDocs, config.TextDocs, "List", b.knowledge.Docs},
+		{PartAlways, config.TextAlways, "Documents", b.knowledge.Always},
+		{PartMCP, config.TextMCP, "List", b.mcp.List},
+	} {
+		if g.gets != "" {
+			say(g.kind, g.key, map[string]any{g.field: g.gets})
+		}
+	}
+	return b, failed
+}
+
+// add puts a part after those there are; an empty one adds nothing.
+func (b *outset) add(kind PartKind, said config.TextKey, text string) {
+	if text == "" {
+		return
+	}
+	if len(b.parts) > 0 {
+		text = "\n\n" + text
+	}
+	b.parts = append(b.parts, Part{Kind: kind, Said: said, Text: text, Tokens: core.Tokens(text)})
 }
 
 // Preview is all a run of a persona in a project would be given now, on a

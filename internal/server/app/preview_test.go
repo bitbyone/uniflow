@@ -47,7 +47,7 @@ func TestThePreviewIsWhatARunIsGiven(t *testing.T) {
 		kinds = append(kinds, part.Kind)
 		sum += part.Tokens
 	}
-	if want := []runs.PartKind{runs.PartInstructions, runs.PartProject, runs.PartTask, runs.PartThread, runs.PartWork, runs.PartTeam, runs.PartSkills, runs.PartDocs, runs.PartMCP}; !slices.Equal(kinds, want) {
+	if want := []runs.PartKind{runs.PartInstructions, runs.PartProject, runs.PartTask, runs.PartThread, runs.PartWork, runs.PartTeam, runs.PartSkills, runs.PartDocs, runs.PartAlways, runs.PartMCP}; !slices.Equal(kinds, want) {
 		t.Fatalf("parts %v", kinds)
 	}
 	text = strings.NewReplacer("#<task>", "#"+strconv.FormatInt(task.ID, 10), "task-<task>", "task-"+strconv.FormatInt(task.ID, 10),

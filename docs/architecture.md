@@ -82,9 +82,9 @@ flowchart LR
 
 | Path | Owns |
 | --- | --- |
-| `internal/protocol` | server ↔ worker messages, job spec, agent tool names and arguments |
+| `internal/protocol` | server ↔ worker messages, job spec, agents' tools with what is said of them |
 | `internal/server/core` | shared kernel: errors, live events, `Publisher`, transactions |
-| `core/config` | control plane settings (Slack, Kroki), personas |
+| `core/config` | control plane settings (Slack, Kroki), personas, the texts uniflow itself tells agents (ADR 0027) |
 | `core/projects` | projects: Slack channel, repositories, unibox env, lead and team, flows, what a persona is told only there |
 | `core/knowledge` | skills and documents: their sources and updates, who is given them, what each run got (ADR 0022) |
 | `core/mcps` | MCP servers: the sign-in to each, which of their tools agents may use, who is given them, and with which tools (ADR 0023, ADR 0024) |
@@ -132,6 +132,8 @@ flowchart LR
    on the worker. All of it is put together in one place, which also shows
    it to the person beforehand, with the tokens it takes
    ([ADR 0025](adr/0025-a-person-sees-all-a-persona-is-given.md)).
+   What uniflow itself says in it is texts the person can read and change
+   ([ADR 0027](adr/0027-what-uniflow-tells-agents-is-the-persons-to-change.md)).
    The lead's runs work on the task's branch, `uniflow/task-<id>`,
    another persona's on `uniflow/task-<id>-<persona>`; the worker makes
    one from the base branch when the forge has none yet (ADR 0015).

@@ -14,7 +14,7 @@
     { id: 'uniflow', name: 'How uniflow works', tokens: tokensOf(preview, builtin) },
     { id: 'told', name: 'Instructions', tokens: tokensOf(preview, ['instructions', 'project']) },
     { id: 'skills', name: 'Skills', tokens: tokensOf(preview, ['skills']) },
-    { id: 'docs', name: 'Documents', tokens: tokensOf(preview, ['docs']) },
+    { id: 'docs', name: 'Documents', tokens: tokensOf(preview, ['docs', 'always']) },
     { id: 'mcp', name: 'MCP servers', tokens: tokensOf(preview, ['mcp']) + preview.mcp_tokens },
   ].filter((p) => p.tokens))
   const total = $derived(sum(parts.map((p) => p.tokens)))

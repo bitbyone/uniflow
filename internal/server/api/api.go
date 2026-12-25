@@ -166,6 +166,23 @@ func (a *API) configRoutes(mux *http.ServeMux) {
 		return a.Config.SavePersona(r.Context(), p)
 	}))
 
+	// What uniflow itself tells agents: its texts, which the person may
+	// change, and its tools as agents see them.
+	mux.HandleFunc("GET /api/texts", handle(func(r *http.Request) (any, error) {
+		texts, err := a.Config.Texts(r.Context())
+		return map[string]any{"texts": texts, "tools": protocol.Tools}, err
+	}))
+	mux.HandleFunc("PUT /api/texts/{key}", handle(func(r *http.Request) (any, error) {
+		var in struct{ Text string }
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.Config.SaveText(r.Context(), config.TextKey(r.PathValue("key")), in.Text)
+	}))
+	mux.HandleFunc("DELETE /api/texts/{key}", handle(func(r *http.Request) (any, error) {
+		return nil, a.Config.ResetText(r.Context(), config.TextKey(r.PathValue("key")))
+	}))
+
 	mux.HandleFunc("GET /api/slack/manifest", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml")
 		_, _ = w.Write(a.SlackManifest)

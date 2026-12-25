@@ -156,3 +156,21 @@ func task(t *testing.T, st *postgres.Store, projectID int64) int64 {
 	must(t, st.CreateTask(context.Background(), &x))
 	return x.ID
 }
+
+func TestOnlyChangedTextsAreKept(t *testing.T) {
+	ctx := context.Background()
+	st := open(t, ctx)
+	must(t, st.PutText(ctx, config.TextWork, "One"))
+	must(t, st.PutText(ctx, config.TextWork, "Two"))
+	must(t, st.PutText(ctx, config.TextOperator, ""))
+
+	got, err := st.ListTexts(ctx)
+	must(t, err)
+	if len(got) != 2 || got[0].Key != config.TextOperator || got[1].Text != "Two" || got[1].UpdatedAt.IsZero() {
+		t.Fatalf("texts %+v", got)
+	}
+	must(t, st.DeleteText(ctx, config.TextWork))
+	if got, err = st.ListTexts(ctx); err != nil || len(got) != 1 {
+		t.Fatalf("after the reset %+v, %v", got, err)
+	}
+}
