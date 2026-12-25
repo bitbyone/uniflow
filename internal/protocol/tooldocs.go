@@ -1,0 +1,63 @@
+package protocol
+
+import (
+	"reflect"
+	"strings"
+)
+
+// Tool is one of uniflow's tools as agents are told of it. The worker
+// serves them so, and the web UI shows the same.
+type Tool struct {
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Args        []ToolArg `json:"args"`
+}
+
+type ToolArg struct {
+	Name     string `json:"name"`
+	About    string `json:"about"`
+	Optional bool   `json:"optional"`
+}
+
+// Tools are all of uniflow's.
+var Tools = []Tool{
+	{ToolUpdateStatus, "Replace the one-line status the person sees for this task. Use it often for progress.",
+		argsOf[UpdateStatusArgs]()},
+	{ToolAskHuman, "Ask the person a question and wait for the answer. Offer options when there are clear choices, or choices with a detail each when the person has to weigh them.",
+		argsOf[AskHumanArgs]()},
+	{ToolReadMessages, "Read the person's new messages in the task's thread. Call it whenever you are told there are new messages.",
+		argsOf[ReadMessagesArgs]()},
+	{ToolRenderDiagram, "Render a Mermaid diagram and post it to the task's thread.",
+		argsOf[RenderDiagramArgs]()},
+	{ToolFinish, "Say your work is done, with a short summary and links. Ends your session. The lead's ends the task; another persona's summary goes to the lead.",
+		argsOf[FinishArgs]()},
+	{ToolDelegate, "Lead only: hand work to a persona of your team, who starts on it in this task, or give one at work more to do. Their result comes back to you as a message.",
+		argsOf[DelegateArgs]()},
+	{ToolSendMessage, "Write to another persona working on this task, or to the lead. They read it with read_messages.",
+		argsOf[SendMessageArgs]()},
+	{ToolUniflowState, "Control project only: uniflow's configuration as it is, as a plan, and the personas, envs and flows there are to plan with.",
+		argsOf[StateArgs]()},
+	{ToolCheckPlan, "Control project only: check a uniflow.plan/v1 against uniflow as it is, doing nothing; says what each step would change and what does not hold.",
+		argsOf[PlanArgs]()},
+	{ToolProposePlan, "Control project only: put a plan that holds to the person, who applies it or not; waits for their answer, and says what applying it did.",
+		argsOf[PlanArgs]()},
+}
+
+// ToolNamed is uniflow's tool of a name, a zero one when it has none.
+func ToolNamed(name string) Tool {
+	for _, t := range Tools {
+		if t.Name == name {
+			return t
+		}
+	}
+	return Tool{}
+}
+
+func argsOf[T any]() []ToolArg {
+	var out []ToolArg
+	for _, f := range reflect.VisibleFields(reflect.TypeFor[T]()) {
+		name, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+		out = append(out, ToolArg{Name: name, About: f.Tag.Get("jsonschema"), Optional: strings.Contains(opts, "omitempty")})
+	}
+	return out
+}

@@ -31,8 +31,8 @@ type Choice struct {
 type Brief struct {
 	// Choices holds also the servers left out.
 	Choices []Choice
-	// Prompt is what to add to the prompt.
-	Prompt string
+	// List names the servers it gets, a line each with its tools.
+	List string
 	// Tokens are about what the tools of them all take.
 	Tokens int64
 }
@@ -73,12 +73,10 @@ func (s *Service) Brief(ctx context.Context, persona string, projectID int64) (B
 		b.Choices = append(b.Choices, c)
 		if c.LeftOut == "" {
 			b.Tokens += c.Tokens
-			b.Prompt += fmt.Sprintf("\n- `%s`: %s", c.Name, strings.Join(c.Tools, ", "))
+			b.List += fmt.Sprintf("- `%s`: %s\n", c.Name, strings.Join(c.Tools, ", "))
 		}
 	}
-	if b.Prompt != "" {
-		b.Prompt = "\n\n# Your MCP servers\nBesides uniflow, your session has these MCP servers. Use their tools directly; there is nothing to sign in to." + b.Prompt
-	}
+	b.List = strings.TrimSpace(b.List)
 	return b, nil
 }
 

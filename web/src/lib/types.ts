@@ -217,6 +217,26 @@ export interface Persona {
   updated_at?: string
 }
 
+// AgentText is something uniflow itself tells agents, which the person may
+// change.
+export interface AgentText {
+  key: string
+  title: string
+  // When an agent gets it.
+  about: string
+  fields: { name: string; about: string; required: boolean }[] | null
+  default: string
+  text: string
+  // Null while it is as uniflow brings it.
+  changed_at: string | null
+  tokens: number
+}
+export interface AgentTool {
+  name: string
+  description: string
+  args: { name: string; about: string; optional: boolean }[]
+}
+
 export interface Metrics {
   cpu_percent: number
   mem_used_bytes: number
@@ -522,9 +542,11 @@ export interface PersonaPreview {
   // when none did.
   measured: { task_id: number; persona: string; at: string; start: number; size: number; own: number } | null
 }
-export type PartKind = 'instructions' | 'project' | 'task' | 'thread' | 'work' | 'team' | 'operator' | 'step' | 'skills' | 'docs' | 'mcp'
+export type PartKind = 'instructions' | 'project' | 'task' | 'thread' | 'work' | 'team' | 'operator' | 'step' | 'skills' | 'docs' | 'always' | 'mcp'
 export interface PromptPart {
   kind: PartKind
+  // The text of uniflow's it was made with, '' for the persona's own.
+  said: string
   text: string
   tokens: number
 }

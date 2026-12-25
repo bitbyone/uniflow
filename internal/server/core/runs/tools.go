@@ -10,6 +10,7 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
 
@@ -27,15 +28,15 @@ func (s *Service) ToolCall(ctx context.Context, workerID string, c protocol.Tool
 	s.Pub.Publish(core.LiveEvent{Kind: core.LiveRunLog, TaskID: r.TaskID, ID: r.ID})
 	began := s.now()
 	text, deferred, err := s.tool(ctx, r, c)
+	if err == nil && !deferred && c.Tool != protocol.ToolReadMessages && c.Tool != protocol.ToolFinish {
+		text += s.unreadNotice(ctx, r)
+	}
 	s.recordTool(ctx, r, c, began, text, deferred, err)
 	switch {
 	case err != nil:
 		return &protocol.ToolResult{CallID: c.CallID, Error: err.Error()}, nil
 	case deferred:
 		return nil, nil
-	}
-	if c.Tool != protocol.ToolReadMessages && c.Tool != protocol.ToolFinish {
-		text += s.unreadNotice(ctx, r)
 	}
 	return &protocol.ToolResult{CallID: c.CallID, Text: text}, nil
 }
@@ -86,7 +87,12 @@ func (s *Service) unreadNotice(ctx context.Context, r Run) string {
 	if err != nil || len(unread) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("\n\nThe person wrote %d new message(s); call read_messages.", len(unread))
+	text, err := s.Config.Say(ctx, config.TextWaiting, map[string]any{"Unread": len(unread)})
+	if err != nil {
+		s.Log.Warn("tell of unread messages", "run", r.ID, "err", err)
+		return ""
+	}
+	return "\n\n" + text
 }
 
 func (s *Service) tool(ctx context.Context, r Run, c protocol.ToolCall) (text string, deferred bool, err error) {

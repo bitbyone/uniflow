@@ -347,6 +347,8 @@ type DeliverMessage struct {
 	RunID  int64  `json:"run_id"`
 	Unread int    `json:"unread"`
 	From   string `json:"from"`
+	// Text is what the agent is told, its next turn.
+	Text string `json:"text"`
 }
 
 type RunStarted struct {

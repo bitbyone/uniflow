@@ -4,7 +4,7 @@
   import { about } from '#lib/format.ts'
   import type { PersonaPreview } from '#lib/types.ts'
   import Dialog from '#lib/ui/Dialog.svelte'
-  import { partName } from './map.ts'
+  import { partName, textHref } from './map.ts'
 
   let { preview, onclose }: { preview: PersonaPreview; onclose: () => void } = $props()
 
@@ -22,6 +22,7 @@
   {#each preview.parts as p, i (i)}
     <wa-details open>
       <span slot="summary">{partName[p.kind]} <span class="quiet">{about(p.tokens)}</span></span>
+      {#if p.said}<p class="small"><a href={textHref(p)}>Change what uniflow says here</a></p>{/if}
       <pre class="wrap">{p.text.trim()}</pre>
     </wa-details>
   {/each}

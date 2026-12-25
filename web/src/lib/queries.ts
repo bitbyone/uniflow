@@ -22,6 +22,7 @@ export const keys = {
   projectOverview: (id: number) => ['projects', id, 'overview'] as const,
   personaPreview: (id: number, name: string) => ['projects', id, 'personas', name] as const,
   personas: ['personas'] as const,
+  texts: ['texts'] as const,
   // The registry, and under it an item's files and a source's update.
   knowledge: ['knowledge'] as const,
   item: (id: number) => ['knowledge', 'items', id] as const,
@@ -48,6 +49,7 @@ export const q = {
   projectOverview: (id: number) => queryOptions({ queryKey: keys.projectOverview(id), queryFn: () => api.projectOverview(id) }),
   personaPreview: (id: number, name: string) => queryOptions({ queryKey: keys.personaPreview(id, name), queryFn: () => api.personaPreview(id, name) }),
   personas: () => queryOptions({ queryKey: keys.personas, queryFn: async () => (await api.personas()) ?? [] }),
+  texts: () => queryOptions({ queryKey: keys.texts, queryFn: () => api.texts() }),
   knowledge: () => queryOptions({ queryKey: keys.knowledge, queryFn: () => api.knowledge() }),
   item: (id: number) => queryOptions({ queryKey: keys.item(id), queryFn: () => api.item(id) }),
   sourceChanges: (id: number) => queryOptions({ queryKey: keys.sourceChanges(id), queryFn: async () => (await api.sourceChanges(id)) ?? [] }),

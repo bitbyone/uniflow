@@ -48,6 +48,7 @@ function invalidate(e: LiveEvent) {
       void exact(keys.workers)
       void exact(keys.projects)
       void exact(keys.personas)
+      void exact(keys.texts)
       void exact(keys.settings)
       break
   }

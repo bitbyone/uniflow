@@ -9,6 +9,7 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
@@ -120,7 +121,15 @@ func (s *Service) reach(ctx context.Context, tm team, persona, from string) erro
 	if err != nil {
 		return err
 	}
-	d := protocol.DeliverMessage{RunID: r.ID, Unread: len(unread), From: from}
+	text, err := s.Config.Say(ctx, config.TextNotify, map[string]any{"From": from, "Unread": len(unread)})
+	if err != nil {
+		return err
+	}
+	if err := s.Store.AppendLogs(ctx, r.ID, []string{"[told] " + text}); err != nil {
+		return err
+	}
+	core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveRunLog, TaskID: r.TaskID, ID: r.ID})
+	d := protocol.DeliverMessage{RunID: r.ID, Unread: len(unread), From: from, Text: text}
 	s.after(ctx, "deliver", r, func(ctx context.Context) error { return s.Gateway.Deliver(ctx, r.WorkerID, d) })
 	return nil
 }
@@ -215,25 +224,18 @@ func branch(tm team, persona string) string {
 	return fmt.Sprintf("uniflow/task-%d-%s", tm.task.ID, persona)
 }
 
-// teamwork tells a persona of a team who is on it and how to reach them,
-// whatever its prompt template says.
-func (s *Service) teamwork(ctx context.Context, tm team, persona string) (string, error) {
+// teamwork is what a persona of a team is told of it, and with which
+// text; none in a project without a team.
+func (s *Service) teamwork(ctx context.Context, tm team, persona string) (config.TextKey, map[string]any, error) {
 	// A flow's step that is not free hands nothing to the team.
 	if len(tm.project.Team) == 0 || (tm.flow != nil && !tm.flow.step.Free && persona == tm.lead) {
-		return "", nil
+		return "", nil, nil
 	}
 	var b strings.Builder
-	b.WriteString("\n\n# Your team\n")
-	if persona == tm.lead {
-		fmt.Fprintf(&b, "You lead this task. Hand parts of the work to the personas below with delegate, and bring their work together on your branch, %s; each works on a branch of its own. What they do comes back to you as messages. Finish only when none is at work.\n", branch(tm, persona))
-	} else {
-		fmt.Fprintf(&b, "%s leads this task and brought you in. Work on your branch, %s, made from the lead's, %s; push it. Ask the lead with send_message when you need to. Your finish hands your summary to the lead and ends your part.\n", tm.lead, branch(tm, persona), branch(tm, tm.lead))
-	}
-	b.WriteString("\nOn the team:\n")
 	for _, name := range tm.project.Members() {
 		p, err := s.Config.Persona(ctx, name)
 		if err != nil {
-			return "", fmt.Errorf("persona %s of project %s: %w", name, tm.project.Name, err)
+			return "", nil, fmt.Errorf("persona %s of project %s: %w", name, tm.project.Name, err)
 		}
 		role := ""
 		if name == tm.lead {
@@ -244,5 +246,10 @@ func (s *Service) teamwork(ctx context.Context, tm team, persona string) (string
 		}
 		fmt.Fprintf(&b, "- %s (%s%s): %s\n", p.Name, p.DisplayName, role, cmp.Or(p.Description, "no description"))
 	}
-	return b.String(), nil
+	data := map[string]any{"Branch": branch(tm, persona), "Team": strings.TrimSpace(b.String())}
+	if persona == tm.lead {
+		return config.TextLead, data, nil
+	}
+	data["Lead"], data["LeadBranch"] = tm.lead, branch(tm, tm.lead)
+	return config.TextMember, data, nil
 }

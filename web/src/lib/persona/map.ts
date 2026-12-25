@@ -1,7 +1,7 @@
 // A persona in a project as a map: where what it is given comes from, what
 // that is, and who gets it.
 import { kindIcon, sourceName } from '#lib/knowledge.ts'
-import type { KnowledgeChoice, KnowledgeKind, MCPChoice, MCPRegistry, PartKind, PersonaPreview, Registry } from '#lib/types.ts'
+import type { KnowledgeChoice, KnowledgeKind, MCPChoice, MCPRegistry, PartKind, PersonaPreview, PromptPart, Registry } from '#lib/types.ts'
 
 // Scope is how widely something is given.
 export type Scope = 'builtin' | 'everywhere' | 'team' | 'here'
@@ -12,8 +12,10 @@ export const scopeOf = (a: { persona: string; project_id: number }): Scope => (!
 export const builtin: PartKind[] = ['task', 'thread', 'work', 'team', 'operator', 'step']
 export const partName: Record<PartKind, string> = {
   instructions: 'Instructions', project: 'In this project', task: 'The task', thread: 'The conversation', work: 'How to work',
-  team: 'The team', operator: 'Planning configuration', step: 'The step', skills: 'Skills', docs: 'Documents', mcp: 'MCP servers',
+  team: 'The team', operator: 'Planning configuration', step: 'The step', skills: 'Skills', docs: 'Documents', always: 'Documents always in the prompt', mcp: 'MCP servers',
 }
+// Where the text of uniflow's a part is made with is changed.
+export const textHref = (p: PromptPart) => `/personas/texts?text=${p.said}`
 export const tokensOf = (p: PersonaPreview, kinds: PartKind[]) => p.parts.filter((x) => kinds.includes(x.kind)).reduce((n, x) => n + x.tokens, 0)
 
 export interface MapNode {

@@ -54,8 +54,9 @@ type Choice struct {
 type Brief struct {
 	// Choices holds also those that lost to one given more narrowly.
 	Choices []Choice
-	// Skills and Docs are what to add to the prompt.
-	Skills, Docs string
+	// Skills and Docs name what it gets, a line each, and Always holds the
+	// documents that go to the prompt whole.
+	Skills, Docs, Always string
 }
 
 // Given are the items it gets.
@@ -212,9 +213,6 @@ func (s *Service) write(ctx context.Context, b *Brief) error {
 		c.Prompt, c.Tokens = text, core.Tokens(text)
 		out.WriteString(text)
 	}
-	if len(skills) > 0 {
-		out.WriteString("\n\n# Your skills\nThese are installed for you. When one fits what you do, use it: if you do not have it loaded, read its SKILL.md first.\n")
-	}
 	for _, c := range skills {
 		fs, err := s.store.Files(ctx, c.VersionID)
 		if err != nil {
@@ -227,9 +225,6 @@ func (s *Service) write(ctx context.Context, b *Brief) error {
 	}
 	b.Skills = strings.TrimRight(out.String(), "\n")
 	out.Reset()
-	if len(read) > 0 {
-		out.WriteString("\n\n# The knowledge base\nDocuments you were given, in the directory you started in. Read the ones that bear on the task before you work; they are for reading only.\n")
-	}
 	for i, c := range read {
 		c.OnUse = core.TokensOf(c.Size)
 		switch {
@@ -239,19 +234,18 @@ func (s *Service) write(ctx context.Context, b *Brief) error {
 			fmt.Fprintf(&out, "- and %d more under %s/\n", len(read)-i, docsDir)
 		}
 	}
-	if len(whole) > 0 {
-		out.WriteString("\n\n# What you always go by\n")
-	}
+	b.Docs = strings.TrimRight(out.String(), "\n")
+	out.Reset()
 	for _, c := range whole {
 		fs, err := s.store.Files(ctx, c.VersionID)
 		if err != nil {
 			return err
 		}
 		for _, f := range fs {
-			say(c, fmt.Sprintf("\n<document path=%q>\n%s\n</document>\n", c.Path, strings.TrimSpace(strings.ToValidUTF8(string(f.Data), ""))))
+			say(c, fmt.Sprintf("<document path=%q>\n%s\n</document>\n\n", c.Path, strings.TrimSpace(strings.ToValidUTF8(string(f.Data), ""))))
 		}
 	}
-	b.Docs = strings.TrimRight(out.String(), "\n")
+	b.Always = strings.TrimSpace(out.String())
 	return nil
 }
 
