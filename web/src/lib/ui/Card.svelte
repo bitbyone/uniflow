@@ -48,17 +48,18 @@
     box-shadow: var(--uf-shadow-card-hover);
     transform: translateY(-1px);
   }
-  h2 a {
+  .link :global(h2 a) {
     color: inherit;
     text-decoration: none;
   }
-  .link h2 a::after {
+  .link :global(h2 a::after) {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
   }
-  .link :global(button) {
+  .link :global(:is(button, a:not(h2 a))) {
+    position: relative;
     z-index: 1;
   }
   header {

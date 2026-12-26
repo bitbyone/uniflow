@@ -5,26 +5,22 @@
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
   import { value } from '#lib/dom.ts'
-  import { envNames, envStatus, members, onlyProjects } from '#lib/project.ts'
+  import { envNames, onlyProjects } from '#lib/project.ts'
+  import ProjectCard from '#lib/projects/ProjectCard.svelte'
   import { q } from '#lib/queries.ts'
   import type { Project } from '#lib/types.ts'
-  import Team from '#lib/persona/Team.svelte'
-  import Channel from '#lib/slack/Channel.svelte'
   import Avatar from '#lib/ui/Avatar.svelte'
   import Card from '#lib/ui/Card.svelte'
   import Dialog from '#lib/ui/Dialog.svelte'
   import Empty from '#lib/ui/Empty.svelte'
   import Page from '#lib/ui/Page.svelte'
-  import State from '#lib/ui/State.svelte'
 
   const projects = createQuery(() => q.projects())
   const personas = createQuery(() => q.personas())
   const workers = createQuery(() => q.workers())
-  const tasks = createQuery(() => q.tasks())
   const list = $derived(onlyProjects(projects.data))
   const team = $derived((personas.data ?? []).filter((p) => !p.company))
   const envs = $derived(envNames(workers.data ?? []))
-  const active = (id: number) => (tasks.data ?? []).filter((t) => t.project_id === id && ['QUEUED', 'RUNNING', 'WAITING_HUMAN'].includes(t.state))
 
   let creating = $state<Project | null>(null)
   let open = $state(false)
@@ -51,25 +47,7 @@
   {/if}
 
   <div class="cards">
-    {#each list as p (p.id)}
-      {@const env = envStatus(workers.data ?? [], p.env)}
-      {@const now = active(p.id)}
-      {@const waiting = now.filter((t) => t.state === 'WAITING_HUMAN').length}
-      <Card title={p.name} href="/projects/{p.id}">
-        {#snippet actions()}
-          {#if waiting}<State tone="waiting" label="{waiting} waiting" />{/if}
-          {#if now.length - waiting}<State tone="active" label="{now.length - waiting} at work" />{/if}
-        {/snippet}
-        <div class="stack tight">
-          <div class="row tight quiet small">
-            <State tone={env.ok ? 'done' : 'waiting'} label="{p.env} {env.ok ? 'ready' : 'not ready'}" />
-            <Channel id={p.slack_channel} />
-            <span><wa-icon name="code-branch"></wa-icon> {(p.repos ?? []).length} {p.repos?.length === 1 ? 'repo' : 'repos'}</span>
-          </div>
-          <div><Team team={members(p, personas.data ?? [])} /></div>
-        </div>
-      </Card>
-    {/each}
+    {#each list as p (p.id)}<ProjectCard project={p} />{/each}
   </div>
 </Page>
 

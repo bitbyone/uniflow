@@ -5,11 +5,10 @@
   import { api } from '#lib/api.ts'
   import { companyTabs } from '#lib/blocks/company.ts'
   import { value } from '#lib/dom.ts'
-  import { envNames, members, onlyRooms } from '#lib/project.ts'
+  import { envNames, onlyRooms } from '#lib/project.ts'
+  import ProjectCard from '#lib/projects/ProjectCard.svelte'
   import { q } from '#lib/queries.ts'
   import type { Project } from '#lib/types.ts'
-  import Team from '#lib/persona/Team.svelte'
-  import Channel from '#lib/slack/Channel.svelte'
   import Avatar from '#lib/ui/Avatar.svelte'
   import Card from '#lib/ui/Card.svelte'
   import Dialog from '#lib/ui/Dialog.svelte'
@@ -49,14 +48,7 @@
   {/if}
 
   <div class="cards">
-    {#each rooms as r (r.id)}
-      <Card title={r.name} href="/projects/{r.id}">
-        <div class="stack tight">
-          <div class="quiet small"><Channel id={r.slack_channel} none="no channel yet" /></div>
-          <div><Team team={members(r, personas.data ?? [])} /></div>
-        </div>
-      </Card>
-    {/each}
+    {#each rooms as p (p.id)}<ProjectCard project={p} />{/each}
   </div>
 </Page>
 
