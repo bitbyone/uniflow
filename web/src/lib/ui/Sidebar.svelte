@@ -8,9 +8,15 @@
   import { envStatus, onlyProjects } from '#lib/project.ts'
   import { prefs, setProject, setTheme, toggleDevtools, type Theme } from '#lib/prefs.svelte.ts'
   import { q } from '#lib/queries.ts'
+  import Lens from '#lib/ui/Lens.svelte'
   import Logo from '#lib/ui/Logo.svelte'
 
   let { open = $bindable(false) }: { open?: boolean } = $props()
+
+  // Safari takes a filter of one's own behind an element and draws nothing.
+  const chromium = navigator.userAgent.includes('Chrome/')
+  let barWidth = $state(0)
+  let barHeight = $state(0)
 
   const projects = createQuery(() => q.projects())
   const workers = createQuery(() => q.workers())
@@ -124,7 +130,8 @@
   </div>
 </aside>
 
-<div class="tabbar">
+{#if chromium}<Lens id="tabbar-lens" width={barWidth} height={barHeight} />{/if}
+<div class="tabbar" bind:clientWidth={barWidth} bind:clientHeight={barHeight} style:backdrop-filter={chromium && barWidth ? 'blur(1.5px) saturate(1.8) url(#tabbar-lens)' : undefined}>
   {#each work as i (i.href)}
     <a href={i.href} class:on={on(i) && !open} onclick={() => (open = false)}><wa-icon name={i.icon}></wa-icon>{i.label}{#if i.count}<span class="count">{i.count}</span>{/if}</a>
   {/each}
@@ -316,9 +323,10 @@
       padding: 0 var(--wa-space-xs) env(safe-area-inset-bottom);
       /* The page shows through, less towards the bottom: Android's strip
          under it is one solid colour, theme_color in manifest.json. */
-      background: linear-gradient(color-mix(in oklab, var(--uf-card) 15%, transparent), color-mix(in oklab, var(--uf-card) 45%, transparent) 65%, var(--uf-card));
-      -webkit-backdrop-filter: blur(7px) saturate(2);
-      backdrop-filter: blur(7px) saturate(2);
+      background: linear-gradient(color-mix(in oklab, var(--uf-card) 12%, transparent), color-mix(in oklab, var(--uf-card) 35%, transparent) 75%, var(--uf-card));
+      /* Where there is no lens. */
+      -webkit-backdrop-filter: blur(5px) saturate(1.8);
+      backdrop-filter: blur(5px) saturate(1.8);
       box-shadow: var(--uf-shadow-panel);
     }
     .tabbar > * {
