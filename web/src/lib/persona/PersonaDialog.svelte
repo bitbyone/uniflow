@@ -60,11 +60,11 @@
   .faces {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--wa-space-xs);
   }
   button {
     height: auto;
-    padding: 5px;
+    padding: var(--wa-space-2xs);
     border: 0;
     border-radius: 16px;
     background: none;

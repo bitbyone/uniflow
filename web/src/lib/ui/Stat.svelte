@@ -16,9 +16,9 @@
   .stat {
     display: grid;
     grid-template-columns: 36px minmax(0, 1fr) auto;
-    column-gap: 12px;
+    column-gap: var(--wa-space-s);
     align-items: center;
-    padding: 12px var(--uf-card-pad);
+    padding: var(--wa-space-s) var(--uf-card-pad);
     background: var(--uf-card);
     border-radius: var(--uf-radius-card);
     box-shadow: var(--uf-shadow-card);
@@ -51,5 +51,27 @@
     font-weight: var(--wa-font-weight-heading);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
+  }
+  /* A phone: the number over its name, which has the width then. */
+  @media (max-width: 700px) {
+    .stat {
+      grid-template-columns: 30px minmax(0, 1fr);
+      column-gap: var(--wa-space-s);
+    }
+    .icon {
+      width: 30px;
+      height: 30px;
+      border-radius: var(--uf-radius-control);
+    }
+    .value {
+      grid-area: 1 / 2;
+      line-height: 1.15;
+    }
+    .label {
+      grid-area: 2 / 2;
+    }
+    .note {
+      display: none;
+    }
   }
 </style>

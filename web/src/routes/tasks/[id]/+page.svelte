@@ -169,8 +169,8 @@
 <style>
   .reply {
     display: flex;
-    gap: 8px;
-    padding: 12px var(--uf-card-pad);
+    gap: var(--uf-space-sm);
+    padding: var(--wa-space-s) var(--uf-card-pad);
     border-top: 1px solid var(--uf-line);
   }
   .log {

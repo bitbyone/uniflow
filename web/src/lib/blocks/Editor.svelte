@@ -392,7 +392,7 @@
   }
   section {
     display: grid;
-    gap: 7px;
+    gap: var(--uf-space-sm);
     min-width: 0;
   }
   .head {
@@ -415,7 +415,7 @@
   }
   .list {
     display: grid;
-    gap: 6px;
+    gap: var(--wa-space-xs);
     min-width: 0;
   }
   .drop {
@@ -431,13 +431,14 @@
   .said {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: var(--wa-space-2xs);
     margin: 0;
     padding: 0;
     list-style: none;
   }
   .said li {
-    padding: 1px 8px;
+    margin: 0;
+    padding: var(--wa-space-3xs) var(--uf-space-sm);
     color: var(--wa-color-text-quiet);
     font-size: var(--wa-font-size-xs);
     background: var(--uf-tray);
@@ -447,7 +448,7 @@
     position: fixed;
     z-index: 50;
     max-width: 260px;
-    padding: 8px 14px;
+    padding: var(--uf-space-sm) var(--wa-space-m);
     background: var(--uf-card);
     border-radius: var(--uf-radius-control);
     box-shadow: var(--uf-shadow-pop);
@@ -482,7 +483,7 @@
     }
     .seg {
       display: flex;
-      padding: 3px;
+      padding: var(--wa-space-3xs);
       background: var(--uf-tray);
       border-radius: var(--uf-radius-tray);
     }

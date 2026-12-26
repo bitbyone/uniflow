@@ -28,6 +28,7 @@ type API interface {
 	GetUserInfoContext(ctx context.Context, user string, opts ...slack.GetUserInfoOption) (*slack.User, error)
 	// A plan's channels.
 	GetConversationsContext(ctx context.Context, p *slack.GetConversationsParameters) ([]slack.Channel, string, error)
+	GetConversationInfoContext(ctx context.Context, input *slack.GetConversationInfoInput) (*slack.Channel, error)
 	JoinConversationContext(ctx context.Context, channelID string) (*slack.Channel, string, []string, error)
 	CreateConversationContext(ctx context.Context, p slack.CreateConversationParams) (*slack.Channel, error)
 	InviteUsersToConversationContext(ctx context.Context, channelID string, users ...string) (*slack.Channel, error)
@@ -64,10 +65,11 @@ type Adapter struct {
 	names  map[string]string // Slack user id → display name
 	status map[int64]string  // task → status text last shown
 	me     string            // uniflow's own user id
+	seen   map[string]seenChannel
 }
 
 func New(api API, t *tasks.Service, p *projects.Service, g Guard, log *slog.Logger) *Adapter {
-	return &Adapter{api: api, tasks: t, projects: p, guard: g, log: log, names: map[string]string{}, status: map[int64]string{}}
+	return &Adapter{api: api, tasks: t, projects: p, guard: g, log: log, names: map[string]string{}, status: map[int64]string{}, seen: map[string]seenChannel{}}
 }
 
 // Incoming is a person's message in a channel.

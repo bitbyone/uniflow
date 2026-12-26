@@ -270,6 +270,8 @@ func (a *API) configRoutes(mux *http.ServeMux) {
 		}
 		return out, nil
 	}))
+	// The channels of the projects and rooms, by name and as they are.
+	mux.HandleFunc("GET /api/slack/channels", handle(func(r *http.Request) (any, error) { return a.Plans.ProjectChannels(r.Context()) }))
 	mux.HandleFunc("PUT /api/approvers", handle(func(r *http.Request) (any, error) {
 		var as []config.Approver
 		if err := decode(r, &as); err != nil {

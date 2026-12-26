@@ -115,7 +115,7 @@
     display: grid;
     max-height: 15rem;
     overflow-y: auto;
-    padding: 4px;
+    padding: var(--wa-space-2xs);
     background: var(--uf-card);
     border-radius: var(--uf-radius-control);
     box-shadow: var(--uf-shadow-pop);
@@ -127,7 +127,7 @@
     width: 100%;
     height: auto;
     min-height: 38px;
-    padding: 4px 8px;
+    padding: var(--wa-space-2xs) var(--uf-space-sm);
     border: 0;
     border-radius: var(--uf-radius-chip);
     background: none;

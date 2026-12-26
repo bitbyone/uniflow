@@ -156,6 +156,19 @@ type Channels interface {
 	CreateChannel(ctx context.Context, name string, private bool) (id string, err error)
 	Invite(ctx context.Context, channelID string, people []string) error
 	People(ctx context.Context) ([]Someone, error)
+	Channel(ctx context.Context, id string) (Channel, error)
+}
+
+// Channel is what Slack says of a channel. Without a name it is one the
+// app does not see: private and not invited to, or gone.
+type Channel struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	About   string `json:"about"`
+	Private bool   `json:"private"`
+	People  int    `json:"people"`
+	// Member is whether the app is in it; from outside it hears nothing.
+	Member bool `json:"member"`
 }
 
 // Someone is a person in Slack.
@@ -193,6 +206,33 @@ func (s *Service) People(ctx context.Context) ([]Someone, error) {
 		return []Someone{}, nil
 	}
 	return s.channels.People(ctx)
+}
+
+// ProjectChannels are the channels of the projects and rooms as Slack
+// knows them; none while it is not connected.
+func (s *Service) ProjectChannels(ctx context.Context) ([]Channel, error) {
+	out := []Channel{}
+	channels := s.channels
+	if channels == nil {
+		return out, nil
+	}
+	ps, err := s.projects.List(ctx)
+	if err != nil {
+		return out, err
+	}
+	seen := map[string]bool{"": true}
+	for _, p := range ps {
+		if seen[p.SlackChannel] {
+			continue
+		}
+		seen[p.SlackChannel] = true
+		c, err := channels.Channel(ctx, p.SlackChannel)
+		if err != nil {
+			return out, err
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 func (s *Service) Get(ctx context.Context, id int64) (Plan, error) { return s.store.GetPlan(ctx, id) }

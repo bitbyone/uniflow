@@ -17,13 +17,5 @@
     div {
       grid-template-columns: 1fr 1fr;
     }
-    div :global(.note) {
-      display: none;
-    }
-    div :global(.label) {
-      grid-row: 1 / 3;
-      align-self: center;
-      white-space: normal;
-    }
   }
 </style>

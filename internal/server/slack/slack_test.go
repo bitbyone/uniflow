@@ -217,6 +217,7 @@ type fakeSlack struct {
 	whispers       []url.Values
 	joined         []string // channels the app joined
 	noJoin         bool     // the app may not join
+	infos          int      // how often a channel was asked about
 }
 
 func newFakeSlack(t *testing.T) *fakeSlack {
@@ -241,6 +242,13 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 				{"user":"U2","text":"Yes, in January","ts":"50.2"},{"user":"U1","text":"<@UBOT> what do you think?","ts":"50.3"}]}`)
 		case "/conversations.list":
 			fmt.Fprint(w, `{"ok":true,"channels":[{"id":"CIN","name":"inside","is_member":true},{"id":"COUT","name":"outside","is_member":false}]}`)
+		case "/conversations.info":
+			f.infos++
+			if r.Form.Get("channel") != "CIN" {
+				fmt.Fprint(w, `{"ok":false,"error":"channel_not_found"}`)
+				return
+			}
+			fmt.Fprint(w, `{"ok":true,"channel":{"id":"CIN","name":"inside","is_member":true,"num_members":3,"purpose":{"value":"What we plan"}}}`)
 		case "/conversations.join":
 			if f.noJoin {
 				fmt.Fprint(w, `{"ok":false,"error":"missing_scope"}`)

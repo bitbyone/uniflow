@@ -45,7 +45,7 @@
         <div class="row tight">
           <wa-icon name={r.error ? 'triangle-exclamation' : 'circle-check'} class={r.error ? 'bad' : 'ok'} label={r.error ? 'Failed' : 'Done'}></wa-icon>
           {@render what(r.action, r.kind, r.name)}
-          {#if r.id}<span class="quiet">({r.id})</span>{/if}
+          {#if r.id && !r.kind.startsWith('uniflow.slack-channel/')}<span class="quiet">({r.id})</span>{/if}
         </div>
         {#if r.error}<div class="bad anywhere">{r.error}</div>{/if}
       </li>

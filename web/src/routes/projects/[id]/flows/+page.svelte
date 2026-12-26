@@ -29,7 +29,7 @@
 {/snippet}
 
 {#if project}
-  <div class="row">
+  <div class="row intro">
     <p class="quiet small grow">
       A flow sets how a task goes, step by step: which persona does what, where each outcome leads, how often a step may loop.
       A task runs the default flow, or the one its first message names (<code>flow:review …</code>); one that names a persona
@@ -63,3 +63,15 @@
     {/each}
   </div>
 {/if}
+
+<style>
+  /* Its words start where those above it do. */
+  wa-button[appearance='plain'] {
+    margin-inline-start: calc(-1 * var(--uf-space-sm));
+  }
+  @media (max-width: 700px) {
+    .intro > .grow {
+      flex-basis: 100%;
+    }
+  }
+</style>

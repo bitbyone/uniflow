@@ -29,6 +29,7 @@ function invalidate(e: LiveEvent) {
     case 'plan.updated':
       void queryClient.invalidateQueries({ queryKey: keys.plans })
       void exact(keys.projects)
+      void exact(keys.channels)
       break
     case 'knowledge.updated':
       void queryClient.invalidateQueries({ queryKey: keys.knowledge })
@@ -50,6 +51,7 @@ function invalidate(e: LiveEvent) {
       void exact(keys.personas)
       void exact(keys.texts)
       void exact(keys.settings)
+      void exact(keys.channels)
       break
   }
 }

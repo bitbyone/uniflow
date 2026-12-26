@@ -203,12 +203,17 @@ pre.wrap {
   padding: 0;
 }
 
+/* Web Awesome moves every item in. */
+.plain > li {
+  margin: 0;
+}
+
 .list > li {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: var(--wa-space-s);
   margin: 0;
-  padding: 7px var(--uf-card-pad);
+  padding: var(--uf-space-sm) var(--uf-card-pad);
   border-top: 1px solid var(--uf-line);
   min-width: 0;
 }
@@ -270,7 +275,8 @@ button.option[aria-pressed='true'] {
 .facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 9px var(--wa-space-m);
+  gap: var(--uf-space-sm) var(--wa-space-m);
+  align-items: baseline;
   margin: 0;
 }
 
@@ -318,13 +324,13 @@ button.option[aria-pressed='true'] {
   display: inline-flex;
   align-items: center;
   gap: var(--wa-space-2xs);
-  padding: 1px 7px;
+  padding: 0 var(--uf-space-sm);
   border-radius: var(--uf-radius-chip);
   background: var(--uf-idle-fill);
   color: var(--uf-idle-text);
   font-size: var(--wa-font-size-2xs);
   font-weight: var(--wa-font-weight-semibold);
-  line-height: 1.55;
+  line-height: 1.75;
   white-space: nowrap;
 }
 
@@ -349,7 +355,7 @@ button.option[aria-pressed='true'] {
 }
 
 :is(a, b) + .tag {
-  margin-inline-start: 5px;
+  margin-inline-start: var(--wa-space-2xs);
 }
 
 /* Tables */
@@ -364,7 +370,7 @@ table {
 th,
 td {
   height: var(--uf-table-row);
-  padding: 4px 7px;
+  padding: var(--wa-space-2xs) var(--uf-space-sm);
   text-align: start;
   vertical-align: middle;
   border: none;
@@ -406,7 +412,7 @@ wa-button {
 }
 
 wa-button::part(base) {
-  padding-inline: 12px;
+  padding-inline: var(--wa-space-s);
   font-size: var(--wa-font-size-s);
   font-weight: var(--wa-font-weight-semibold);
   letter-spacing: -0.006em;
@@ -419,15 +425,32 @@ wa-select[size='s'] {
 }
 
 wa-button > [slot='start'] {
-  margin-inline: 0 7px;
+  margin-inline: 0 var(--uf-space-sm);
 }
 
 wa-button > [slot='end'] {
-  margin-inline: 7px 0;
+  margin-inline: var(--uf-space-sm) 0;
 }
 
 wa-button[size='s']::part(base) {
-  padding-inline: 9px;
+  padding-inline: var(--uf-space-sm);
+}
+
+/* On a card they are small, but for the answers to a question. */
+:is(.card, .palette) wa-button[size='s']:not(.answer *) {
+  --uf-control-s: var(--uf-control-xs);
+}
+
+:is(.card, .palette) wa-button[size='s']:not(.answer *)::part(base) {
+  position: relative;
+  padding-inline: var(--uf-space-sm);
+  border-radius: 7px;
+  font-size: var(--wa-font-size-xs);
+}
+
+:is(.card, .palette) wa-button[size='s']:not(.answer *) > [slot='start'] {
+  margin-inline-end: var(--wa-space-2xs);
+  font-size: 0.65rem;
 }
 
 wa-button:is(:not([appearance]), [appearance='outlined'], [appearance='accent']):not([variant='brand'], [variant='danger'])::part(base) {
@@ -496,6 +519,30 @@ wa-dropdown::part(menu) {
   box-shadow: var(--uf-shadow-pop);
 }
 
+wa-dropdown-item,
+wa-option {
+  font-size: var(--wa-font-size-xs);
+  line-height: 1.35;
+}
+
+wa-dropdown-item {
+  padding: var(--wa-space-xs) var(--wa-space-s);
+}
+
+wa-dropdown-item > wa-icon {
+  margin-inline-end: var(--uf-space-sm);
+  color: var(--wa-color-text-quiet);
+  font-size: var(--uf-icon-s);
+}
+
+wa-dropdown-item[variant='danger'] > wa-icon {
+  color: inherit;
+}
+
+wa-option > [slot='start'] {
+  margin-inline-end: var(--uf-space-sm);
+}
+
 wa-dialog::part(dialog) {
   border: none;
   border-radius: var(--uf-radius-panel);
@@ -559,6 +606,20 @@ a.name {
   font-weight: var(--wa-font-weight-semibold);
 }
 
+/* Where a card leads on, no more than a word. */
+a.more {
+  position: relative;
+  margin-inline-start: auto;
+  color: var(--wa-color-text-quiet);
+  font-weight: var(--wa-font-weight-semibold);
+  white-space: nowrap;
+}
+
+a.more:hover {
+  color: var(--wa-color-text-normal);
+  text-decoration: none;
+}
+
 /* What is changed and not saved, over the end of the page. */
 .savebar {
   position: sticky;
@@ -577,6 +638,23 @@ a.name {
 @media (max-width: 700px) {
   .savebar {
     bottom: calc(var(--uf-tabbar) + var(--wa-space-s) + env(safe-area-inset-bottom));
+  }
+
+  /* What is small has room for a finger around it. */
+  :is(.card, .palette) wa-button[size='s']:not(.answer *)::part(base)::after,
+  a.more::after {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--wa-space-s)) calc(-1 * var(--wa-space-2xs));
+  }
+
+  wa-dropdown-item,
+  wa-option {
+    font-size: var(--wa-font-size-s);
+  }
+
+  wa-dropdown-item {
+    padding-block: var(--wa-space-s);
   }
 
   /* iOS zooms into a field with smaller text. */

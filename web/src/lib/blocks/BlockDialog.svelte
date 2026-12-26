@@ -116,7 +116,7 @@
 <style>
   .note {
     display: grid;
-    gap: 2px;
+    gap: var(--wa-space-3xs);
     padding: var(--wa-space-xs) var(--wa-space-s);
     background: var(--uf-sunken);
     border-radius: var(--uf-radius-control);

@@ -2,7 +2,7 @@
   // A block as the level gets it, with what is in it when it is a group.
   // Its menu says what may be done to it here.
   import { about, kindIcon, kindName, levelKind, sameLevel, type Container } from './blocks.ts'
-  import type { Act, EditorCtx } from './editor.ts'
+  import { actIcon, type Act, type EditorCtx } from './editor.ts'
   import type { BlockAgent, BlockNode, MissingLink } from '#lib/types.ts'
   import Self from './Row.svelte'
 
@@ -93,9 +93,9 @@
     <wa-dropdown placement="bottom-end" onwa-select={(e: CustomEvent<{ item: { value: string } }>) => ctx.act(e.detail.item.value as Act, node, container, index)}>
       <wa-button slot="trigger" size="s" appearance="plain" title="What to do with {name}"><wa-icon name="ellipsis" label="What to do with {name}"></wa-icon></wa-button>
       {#each acts as [a, label] (a)}
-        <wa-dropdown-item value={a} variant={a === 'remove' ? 'danger' : undefined}>{label}</wa-dropdown-item>
+        <wa-dropdown-item value={a} variant={a === 'remove' ? 'danger' : undefined}><wa-icon slot="icon" name={actIcon[a]}></wa-icon>{label}</wa-dropdown-item>
       {/each}
-      {#if inner}<wa-dropdown-item value="add-into">Add to {name}</wa-dropdown-item>{/if}
+      {#if inner}<wa-dropdown-item value="add-into"><wa-icon slot="icon" name="plus"></wa-icon>Add to {name}</wa-dropdown-item>{/if}
     </wa-dropdown>
   </div>
   {#each missing as { link: l, texts } (texts.join())}
@@ -155,8 +155,8 @@
     display: flex;
     align-items: center;
     gap: var(--wa-space-xs);
-    min-height: 44px;
-    padding: 4px 4px 4px 6px;
+    min-height: var(--uf-block-row);
+    padding: var(--wa-space-2xs) var(--wa-space-2xs) var(--wa-space-2xs) var(--wa-space-xs);
     border-radius: inherit;
   }
   .row.hit {
@@ -180,8 +180,8 @@
   .icon {
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
+    width: var(--uf-tile);
+    height: var(--uf-tile);
     flex: none;
     border-radius: var(--uf-radius-chip);
     background: var(--uf-tray);
@@ -194,7 +194,7 @@
     min-width: 0;
     /* Web Awesome gives every button the height of a control. */
     height: auto;
-    padding: 2px 0;
+    padding: var(--wa-space-3xs) 0;
     text-align: left;
   }
   .name b {
@@ -220,8 +220,8 @@
   .missing {
     display: grid;
     gap: var(--wa-space-xs);
-    margin: 0 8px 8px;
-    padding: 8px 10px;
+    margin: 0 var(--uf-space-sm) var(--uf-space-sm);
+    padding: var(--uf-space-sm) var(--wa-space-s);
     background: var(--uf-waiting-fill);
     color: var(--uf-waiting-text);
     border-radius: var(--uf-radius-control);
@@ -249,13 +249,13 @@
   }
   .kids {
     display: grid;
-    gap: 6px;
-    padding: 2px 8px 8px;
+    gap: var(--wa-space-xs);
+    padding: var(--wa-space-3xs) var(--uf-space-sm) var(--uf-space-sm);
   }
   .add {
     justify-self: start;
     min-height: 30px;
-    padding: 0 6px;
+    padding: 0 var(--wa-space-xs);
     color: var(--wa-color-brand-on-quiet);
     font-size: var(--wa-font-size-s);
     font-weight: var(--wa-font-weight-semibold);

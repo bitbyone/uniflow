@@ -8,6 +8,8 @@
   import { envNames, envStatus, members, onlyProjects } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
   import type { Project } from '#lib/types.ts'
+  import Team from '#lib/persona/Team.svelte'
+  import Channel from '#lib/slack/Channel.svelte'
   import Avatar from '#lib/ui/Avatar.svelte'
   import Card from '#lib/ui/Card.svelte'
   import Dialog from '#lib/ui/Dialog.svelte'
@@ -61,15 +63,10 @@
         <div class="stack tight">
           <div class="row tight quiet small">
             <State tone={env.ok ? 'done' : 'waiting'} label="{p.env} {env.ok ? 'ready' : 'not ready'}" />
-            <span><wa-icon name="slack"></wa-icon> {p.slack_channel || 'no channel'}</span>
-            <span><wa-icon name="code-branch"></wa-icon> {(p.repos ?? []).length} repos</span>
+            <Channel id={p.slack_channel} />
+            <span><wa-icon name="code-branch"></wa-icon> {(p.repos ?? []).length} {p.repos?.length === 1 ? 'repo' : 'repos'}</span>
           </div>
-          <div class="row tight">
-            {#each members(p, personas.data ?? []) as m (m.name)}
-              <Avatar small icon={m.persona?.icon} face={m.persona?.face} title={m.persona?.display_name ?? m.name} />
-            {/each}
-            <span class="quiet small cut grow">{members(p, personas.data ?? []).map((m) => m.persona?.display_name ?? m.name).join(', ')}</span>
-          </div>
+          <div><Team team={members(p, personas.data ?? [])} /></div>
         </div>
       </Card>
     {/each}
@@ -84,7 +81,7 @@
       {#each envs as env (env)}<wa-option value={env}>{env}</wa-option>{/each}
     </wa-select>
     <wa-select label="Lead" value={creating.persona} onchange={(e: Event) => creating && (creating.persona = value(e))}>
-      {#each team as p (p.name)}<wa-option value={p.name}>{p.display_name}</wa-option>{/each}
+      {#each team as p (p.name)}<wa-option value={p.name}><Avatar tiny slot="start" icon={p.icon} face={p.face} />{p.display_name}</wa-option>{/each}
     </wa-select>
     <p class="quiet small">Its Slack channel, repositories and team are set up in its space next.</p>
   </Dialog>

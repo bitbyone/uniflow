@@ -4,6 +4,11 @@ import type { BlockAgent, BlockNode, Level, MissingLink } from '#lib/types.ts'
 
 export type Act = 'edit' | 'show' | 'off' | 'on' | 'replace' | 'original' | 'up' | 'down' | 'apart' | 'library' | 'remove' | 'add-into'
 
+export const actIcon: Record<Act, string> = {
+  edit: 'pen', show: 'eye', off: 'eye-slash', on: 'eye', replace: 'right-left', original: 'arrow-rotate-left', up: 'arrow-up', down: 'arrow-down',
+  apart: 'object-ungroup', library: 'cube', remove: 'trash', 'add-into': 'plus',
+}
+
 export interface EditorCtx {
   bs: Blocks
   own: Level

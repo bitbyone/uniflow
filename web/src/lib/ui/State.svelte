@@ -13,9 +13,9 @@
     display: inline-flex;
     align-items: center;
     flex: none;
-    gap: 6px;
+    gap: var(--wa-space-xs);
     height: 21px;
-    padding: 0 8px;
+    padding: 0 var(--uf-space-sm);
     border-radius: var(--wa-border-radius-pill);
     background: var(--fill);
     color: var(--text);

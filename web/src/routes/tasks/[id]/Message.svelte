@@ -54,8 +54,8 @@
 <style>
   article {
     display: flex;
-    gap: 12px;
-    padding: 11px var(--uf-card-pad);
+    gap: var(--wa-space-s);
+    padding: var(--wa-space-s) var(--uf-card-pad);
     border-top: 1px solid var(--uf-line);
   }
   /* What agents say to each other is beside the talk with the person. */
@@ -68,7 +68,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 2px 7px;
+    gap: var(--wa-space-3xs) var(--uf-space-sm);
   }
   b {
     font-weight: var(--wa-font-weight-heading);
@@ -77,7 +77,7 @@
     font-size: 0.7em;
   }
   .text {
-    margin-top: 2px;
+    margin-top: var(--wa-space-3xs);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }

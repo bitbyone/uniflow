@@ -6,7 +6,7 @@
   import Avatar from '#lib/ui/Avatar.svelte'
   import Card from '#lib/ui/Card.svelte'
 
-  let { persona: p, lead = false, quiet = false, problems = [], note, actions, children }: {
+  let { persona: p, lead = false, quiet = false, problems = [], note, href, actions, children }: {
     persona: Persona
     lead?: boolean
     // One that is only offered.
@@ -14,12 +14,14 @@
     problems?: string[]
     // More about it, beside its agent.
     note?: Snippet
+    // What its blocks are, when that is the card's only way on.
+    href?: string
     actions?: Snippet
     children?: Snippet
   } = $props()
 </script>
 
-<div class={{ faded: quiet }}>
+<div class={['persona', { faded: quiet }]}>
   <Card {actions}>
     {#snippet head()}
       <Avatar icon={p.icon} face={p.face} />
@@ -34,6 +36,7 @@
         <span class="tag">{p.model || 'default model'}</span>
         {#if p.effort}<span class="tag">{p.effort}</span>{/if}
         {@render note?.()}
+        {#if href}<a class="more" {href}>Blocks ›</a>{/if}
       </div>
       {#each problems as problem (problem)}
         <div class="warn small"><wa-icon name="triangle-exclamation"></wa-icon> {problem}</div>
@@ -44,6 +47,22 @@
 </div>
 
 <style>
+  /* Those in a row are as tall, and end with the same line. */
+  .persona {
+    display: grid;
+  }
+  .persona :global(.card),
+  .persona :global(.card > .body) {
+    display: flex;
+    flex-direction: column;
+  }
+  .persona :global(.card > .body),
+  .persona :global(.card > .body > .stack) {
+    flex: 1;
+  }
+  .persona :global(.card > .body > .stack > :last-child) {
+    margin-top: auto;
+  }
   .faded {
     opacity: 0.7;
   }

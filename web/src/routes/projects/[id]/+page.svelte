@@ -7,6 +7,7 @@
   import { envStatus, members, notSignedIn } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
 
+  import Channel from '#lib/slack/Channel.svelte'
   import Avatar from '#lib/ui/Avatar.svelte'
   import Card from '#lib/ui/Card.svelte'
   import Empty from '#lib/ui/Empty.svelte'
@@ -46,8 +47,8 @@
     })
     return [
       { ok: env.ok, text: `Env ${project.env} ${env.text}`, fix: env.workers.length ? '/workers' : `/projects/${data.id}/settings` },
-      { ok: !!project.slack_channel, text: project.slack_channel ? `Slack channel ${project.slack_channel}` : 'No Slack channel: tasks start from the web UI only', fix: `/projects/${data.id}/settings` },
-      ...(project.room ? [] : [{ ok: (project.repos ?? []).length > 0, text: `${(project.repos ?? []).length} repositories`, fix: `/projects/${data.id}/settings` }]),
+      { ok: !!project.slack_channel, channel: project.slack_channel, text: project.slack_channel ? 'Slack channel' : 'No Slack channel: tasks start from the web UI only', fix: `/projects/${data.id}/settings` },
+      ...(project.room ? [] : [{ ok: (project.repos ?? []).length > 0, text: `${(project.repos ?? []).length} ${project.repos?.length === 1 ? 'repository' : 'repositories'}`, fix: `/projects/${data.id}/settings` }]),
       { ok: unreachable.length === 0, text: unreachable.length ? unreachable.join('; ') : `${team.length} personas, all on a worker and signed in`,
         fix: unreachable.some((u) => u.includes('signed in')) ? '/workers' : `/projects/${data.id}/team` },
     ]
@@ -108,7 +109,7 @@
               <Avatar icon={m.persona?.icon} face={m.persona?.face} />
               <span class="grow"><a class="name" href="/projects/{data.id}/team/{m.name}">{m.persona?.display_name ?? m.name}</a>{#if m.lead} <span class="tag brand">Lead</span>{/if}
                 <small>{m.persona?.agent ?? '?'}{m.persona?.model ? ` · ${m.persona.model}` : ''}</small></span>
-              <span class="quiet small num">{spent ? `${spent.runs} runs · ${money(spent.cost, spent.currency)}` : 'no runs'}</span>
+              <span class="quiet small num">{spent ? `${spent.runs} ${spent.runs === 1 ? 'run' : 'runs'} · ${money(spent.cost, spent.currency)}` : 'no runs'}</span>
             </li>
           {/each}
         </ul>
@@ -120,7 +121,7 @@
           {#each setup as s (s.text)}
             <li>
               <wa-icon name={s.ok ? 'circle-check' : 'triangle-exclamation'} class={s.ok ? 'ok' : 'warn'} label={s.ok ? 'Ready' : 'Needs you'}></wa-icon>
-              <span class="grow anywhere">{s.text}</span>
+              <span class="grow anywhere">{s.text}{#if 'channel' in s && s.channel}{' '}<Channel id={s.channel} />{/if}</span>
               {#if !s.ok}<a href={s.fix}>Fix</a>{/if}
             </li>
           {/each}

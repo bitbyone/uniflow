@@ -7,6 +7,7 @@
   import { value } from '#lib/dom.ts'
   import { members, onlyProjects } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
+  import Avatar from './Avatar.svelte'
   import Dialog from './Dialog.svelte'
 
   // A project's own page starts it there; elsewhere the person picks.
@@ -70,7 +71,7 @@
         {/if}
         {#if team.length > 1 && (flow === 'free' || (!flow && !project?.default_flow))}
           <wa-select label="Led by" value={lead || '-'} onchange={(e: Event) => (lead = value(e) === '-' ? '' : value(e))}>
-            {#each team as m (m.name)}<wa-option value={m.lead ? '-' : m.name}>{m.persona?.display_name ?? m.name}</wa-option>{/each}
+            {#each team as m (m.name)}<wa-option value={m.lead ? '-' : m.name}><Avatar tiny slot="start" icon={m.persona?.icon} face={m.persona?.face} />{m.persona?.display_name ?? m.name}</wa-option>{/each}
           </wa-select>
         {/if}
       </div>

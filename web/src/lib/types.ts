@@ -677,3 +677,14 @@ export interface Approvers {
   people: Approver[]
   problem?: string
 }
+
+// What Slack says of a project's channel; without a name it is one
+// uniflow does not see.
+export interface SlackChannel {
+  id: string
+  name: string
+  about: string
+  private: boolean
+  people: number
+  member: boolean
+}

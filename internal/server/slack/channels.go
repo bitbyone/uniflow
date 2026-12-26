@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/slack-go/slack"
 
@@ -30,6 +31,9 @@ func (a *Adapter) FindChannel(ctx context.Context, name string) (string, bool, e
 				if _, _, _, err := a.api.JoinConversationContext(ctx, c.ID); err != nil {
 					return "", false, fmt.Errorf("the app is not in #%s and cannot join it (%w): write /invite @uniflow there", name, err)
 				}
+				a.mu.Lock()
+				delete(a.seen, c.ID)
+				a.mu.Unlock()
 			}
 			return c.ID, true, nil
 		}
@@ -38,6 +42,39 @@ func (a *Adapter) FindChannel(ctx context.Context, name string) (string, bool, e
 		}
 		p.Cursor = next
 	}
+}
+
+// seenChannel is a channel as Slack last told of it, and when.
+type seenChannel struct {
+	plans.Channel
+	at time.Time
+}
+
+// channelFresh is how long what Slack said of a channel is taken for true:
+// every open page asks.
+const channelFresh = time.Minute
+
+// Channel is a channel as Slack knows it.
+func (a *Adapter) Channel(ctx context.Context, id string) (plans.Channel, error) {
+	a.mu.Lock()
+	was, ok := a.seen[id]
+	a.mu.Unlock()
+	if ok && time.Since(was.at) < channelFresh {
+		return was.Channel, nil
+	}
+	out := plans.Channel{ID: id}
+	c, err := a.api.GetConversationInfoContext(ctx, &slack.GetConversationInfoInput{ChannelID: id, IncludeNumMembers: true})
+	switch {
+	case err != nil && strings.Contains(err.Error(), "channel_not_found"):
+	case err != nil:
+		return out, fmt.Errorf("ask Slack about channel %s: %w", id, err)
+	default:
+		out = plans.Channel{ID: id, Name: c.Name, About: cmpOr(c.Purpose.Value, c.Topic.Value), Private: c.IsPrivate, People: c.NumMembers, Member: c.IsMember}
+	}
+	a.mu.Lock()
+	a.seen[id] = seenChannel{Channel: out, at: time.Now()}
+	a.mu.Unlock()
+	return out, nil
 }
 
 // CreateChannel makes a channel, which the app is in, having made it.

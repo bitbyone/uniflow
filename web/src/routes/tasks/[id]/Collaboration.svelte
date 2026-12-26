@@ -333,7 +333,7 @@
     width: 8px;
     height: 8px;
     border-radius: 2px;
-    margin-right: 6px;
+    margin-right: var(--wa-space-xs);
     vertical-align: middle;
   }
   @media (max-width: 700px) {

@@ -10,5 +10,9 @@ const common = () => [
   queryClient.ensureQueryData(q.mcp()),
 ]
 
-export const loadBlocks = () => Promise.all(common())
-export const loadEditor = (project: number, persona: string) => Promise.all([...common(), queryClient.ensureQueryData(q.preview(project, persona))])
+export async function loadBlocks() {
+  await Promise.all(common())
+}
+export async function loadEditor(project: number, persona: string) {
+  await Promise.all([...common(), queryClient.ensureQueryData(q.preview(project, persona))])
+}

@@ -56,6 +56,13 @@ import layerGroup from '@fortawesome/fontawesome-free/svgs/solid/layer-group.svg
 import eyeSlash from '@fortawesome/fontawesome-free/svgs/solid/eye-slash.svg?raw'
 import clone from '@fortawesome/fontawesome-free/svgs/solid/clone.svg?raw'
 import building from '@fortawesome/fontawesome-free/svgs/solid/building.svg?raw'
+import rightLeft from '@fortawesome/fontawesome-free/svgs/solid/right-left.svg?raw'
+import arrowUp from '@fortawesome/fontawesome-free/svgs/solid/arrow-up.svg?raw'
+import arrowDown from '@fortawesome/fontawesome-free/svgs/solid/arrow-down.svg?raw'
+import objectUngroup from '@fortawesome/fontawesome-free/svgs/solid/object-ungroup.svg?raw'
+import cube from '@fortawesome/fontawesome-free/svgs/solid/cube.svg?raw'
+import screwdriverWrench from '@fortawesome/fontawesome-free/svgs/solid/screwdriver-wrench.svg?raw'
+import arrowRotateLeft from '@fortawesome/fontawesome-free/svgs/solid/arrow-rotate-left.svg?raw'
 import slack from '@fortawesome/fontawesome-free/svgs/brands/slack.svg?raw'
 
 const icons: Record<string, string> = {
@@ -114,6 +121,13 @@ const icons: Record<string, string> = {
   'eye-slash': eyeSlash,
   'clone': clone,
   'building': building,
+  'right-left': rightLeft,
+  'arrow-up': arrowUp,
+  'arrow-down': arrowDown,
+  'object-ungroup': objectUngroup,
+  'cube': cube,
+  'screwdriver-wrench': screwdriverWrench,
+  'arrow-rotate-left': arrowRotateLeft,
 }
 
 export function registerIcons() {

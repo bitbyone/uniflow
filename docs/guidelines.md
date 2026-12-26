@@ -49,6 +49,8 @@ The stack is described in [ADR 0007](adr/0007-web-ui-stack.md).
   ([ADR 0026](adr/0026-the-web-ui-has-a-design-system.md)). Use a token by
   what it means (`--uf-card`, `--uf-line`, `--uf-failed-text`), or Web
   Awesome's (`--wa-space-*`, `--wa-font-size-*`); never a colour in a page.
+  Gaps, paddings and margins are steps of its scale, never pixels, which
+  `internal/archtest` checks.
   `styles/base.css` dresses the elements and Web Awesome's parts and has
   the few layout classes (`.stack`, `.row`, `.cards`, `.fields`, `.list`,
   `.beside`). A component's `<style>` is for its own layout only.
