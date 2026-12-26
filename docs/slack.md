@@ -43,6 +43,7 @@ picture from uniflow itself, which it cannot reach.
 | `files:write` | diagrams |
 | `users:read` | the names of who wrote, and the people a plan invites |
 | `channels:read`, `groups:read` | a plan's channel found by its name |
+| `channels:join` | a plan's public channel that is there already joined |
 | `channels:manage`, `groups:write` | a plan's channel made, and people invited to it |
 
 When the adapter calls a new Slack method, add its scope here and to the

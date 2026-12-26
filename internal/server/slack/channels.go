@@ -13,7 +13,8 @@ import (
 // The channels a plan finds, makes and invites people to (plans.Channels).
 
 // FindChannel is a channel by its name, public or private, archived ones
-// aside.
+// aside. A public one the app is not in yet, it joins: it hears and says
+// nothing in a channel from outside.
 func (a *Adapter) FindChannel(ctx context.Context, name string) (string, bool, error) {
 	p := &slack.GetConversationsParameters{ExcludeArchived: true, Limit: 1000, Types: []string{"public_channel", "private_channel"}}
 	for {
@@ -22,9 +23,15 @@ func (a *Adapter) FindChannel(ctx context.Context, name string) (string, bool, e
 			return "", false, fmt.Errorf("list Slack's channels: %w", err)
 		}
 		for _, c := range chs {
-			if c.Name == name {
-				return c.ID, true, nil
+			if c.Name != name {
+				continue
 			}
+			if !c.IsMember {
+				if _, _, _, err := a.api.JoinConversationContext(ctx, c.ID); err != nil {
+					return "", false, fmt.Errorf("the app is not in #%s and cannot join it (%w): write /invite @uniflow there", name, err)
+				}
+			}
+			return c.ID, true, nil
 		}
 		if next == "" {
 			return "", false, nil

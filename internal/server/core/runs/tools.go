@@ -269,7 +269,7 @@ func decode(raw json.RawMessage, v any) error {
 func brief(raw json.RawMessage) string {
 	s := string(raw)
 	if len(s) > 200 {
-		s = s[:200] + "…"
+		s = strings.ToValidUTF8(s[:200], "") + "…"
 	}
 	return s
 }

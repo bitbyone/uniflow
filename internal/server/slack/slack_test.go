@@ -215,6 +215,8 @@ type fakeSlack struct {
 	srv            *httptest.Server
 	posts, updates []url.Values
 	whispers       []url.Values
+	joined         []string // channels the app joined
+	noJoin         bool     // the app may not join
 }
 
 func newFakeSlack(t *testing.T) *fakeSlack {
@@ -237,6 +239,15 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		case "/conversations.replies":
 			fmt.Fprint(w, `{"ok":true,"messages":[{"user":"U1","text":"Shall we do billing first?","ts":"50.1"},
 				{"user":"U2","text":"Yes, in January","ts":"50.2"},{"user":"U1","text":"<@UBOT> what do you think?","ts":"50.3"}]}`)
+		case "/conversations.list":
+			fmt.Fprint(w, `{"ok":true,"channels":[{"id":"CIN","name":"inside","is_member":true},{"id":"COUT","name":"outside","is_member":false}]}`)
+		case "/conversations.join":
+			if f.noJoin {
+				fmt.Fprint(w, `{"ok":false,"error":"missing_scope"}`)
+				return
+			}
+			f.joined = append(f.joined, r.Form.Get("channel"))
+			fmt.Fprintf(w, `{"ok":true,"channel":{"id":%q}}`, r.Form.Get("channel"))
 		case "/users.info":
 			names := map[string]string{"U1": "Jan", "U2": "Eva"}
 			fmt.Fprintf(w, `{"ok":true,"user":{"id":%q,"name":"x","profile":{"display_name":%q}}}`, r.Form.Get("user"), names[r.Form.Get("user")])
