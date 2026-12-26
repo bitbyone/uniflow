@@ -138,7 +138,6 @@
                   <li title={g.description}>
                     <wa-icon name={g.kind === 'skill' ? 'wand-magic-sparkles' : 'book'} class="quiet"></wa-icon>
                     <span class="grow cut">{g.name}</span>
-                    {#if g.always}<span class="tag">in the prompt</span>{/if}
                     {#if g.commit}<code class="quiet">{g.commit.slice(0, 7)}</code>{/if}
                   </li>
                 {/each}

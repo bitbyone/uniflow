@@ -22,13 +22,14 @@
   const tabs = $derived(project?.room ? [
     { href: base, label: 'Overview' },
     { href: `${base}/team`, label: 'Agents' },
-    { href: `${base}/blocks`, label: 'For the room' },
+    { href: `${base}/everyone`, label: 'For the room' },
+    { href: `${base}/blocks`, label: 'Blocks' },
     { href: `${base}/settings`, label: 'Settings' },
   ] : [
     { href: base, label: 'Overview' },
     { href: `${base}/team`, label: 'Team' },
-    { href: `${base}/blocks`, label: 'For the team' },
-    { href: `${base}/knowledge`, label: 'Knowledge' },
+    { href: `${base}/everyone`, label: 'For the team' },
+    { href: `${base}/blocks`, label: 'Blocks' },
     { href: `${base}/flows`, label: 'Flows' },
     { href: `${base}/settings`, label: 'Settings' },
   ])

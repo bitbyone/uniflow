@@ -1,10 +1,13 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -24,6 +27,8 @@ type Service struct {
 	repos Repositories
 	log   *slog.Logger
 	now   func() time.Time
+
+	mentions Mentions
 }
 
 func NewService(store Store, tx core.TxRunner, pub core.Publisher, repos Repositories, log *slog.Logger) *Service {
@@ -60,40 +65,19 @@ func (s *Service) Registry(ctx context.Context) (Registry, error) {
 // AddSource reads a repository, or the page of a directory or file on its
 // forge, and keeps what it has of the source's kind.
 func (s *Service) AddSource(ctx context.Context, src Source) (Source, error) {
+	name, about := strings.TrimSpace(src.Name), strings.TrimSpace(src.Description)
 	src = Source{Kind: src.Kind, ProjectID: src.ProjectID, URL: strings.TrimSpace(src.URL), Ref: strings.TrimSpace(src.Ref), Dir: src.Dir}
 	if src.Kind != Skill && src.Kind != Doc {
 		return src, fmt.Errorf("a source is of skills or docs, not of %q: %w", src.Kind, core.ErrInvalid)
 	}
-	repo, rest, file, page := forgePage(src.URL)
-	if page {
-		src.URL = repo
-	}
-	if err := checkURL(src.URL); err != nil {
-		return src, err
-	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	refs, err := s.repos.Refs(ctx, src.URL)
+	src, err := s.locate(ctx, src)
 	if err != nil {
-		return src, fmt.Errorf("%w: %w", err, core.ErrInvalid)
-	}
-	if page {
-		ref, dir := splitRef(rest, refs)
-		if file && src.Kind == Skill {
-			dir = strings.TrimSuffix(strings.TrimSuffix(dir, skillFile), "/")
-		}
-		if src.Ref == "" {
-			src.Ref = ref
-		}
-		if src.Dir == "" {
-			src.Dir = dir
-		}
-	}
-	if src.Dir, err = cleanDir(src.Dir); err != nil {
 		return src, err
 	}
-	if src.Commit, err = commitOf(refs, src.Ref); err != nil {
-		return src, err
+	if src.Kind == Doc {
+		src.Name, src.Description = name, about
 	}
 	found, skipped, err := s.read(ctx, src, src.Commit)
 	if err != nil {
@@ -117,12 +101,159 @@ func (s *Service) AddSource(ctx context.Context, src Source) (Source, error) {
 				return fmt.Errorf("this source is there already: %w", core.ErrConflict)
 			}
 		}
+		if src.Kind == Doc {
+			if src.Name, err = s.nameFor(ctx, src); err != nil {
+				return err
+			}
+		}
 		if err := s.store.CreateSource(ctx, &src); err != nil {
 			return err
 		}
 		return s.take(ctx, src, src.Commit, found)
 	})
 	return src, err
+}
+
+// locate settles where a source is: its repository, branch, directory and
+// commit, from an address or a page of a forge.
+func (s *Service) locate(ctx context.Context, src Source) (Source, error) {
+	repo, rest, file, page := forgePage(src.URL)
+	if page {
+		src.URL = repo
+	}
+	if err := checkURL(src.URL); err != nil {
+		return src, err
+	}
+	refs, err := s.repos.Refs(ctx, src.URL)
+	if err != nil {
+		return src, fmt.Errorf("%w: %w", err, core.ErrInvalid)
+	}
+	if page {
+		ref, dir := splitRef(rest, refs)
+		if file && src.Kind == Skill {
+			dir = strings.TrimSuffix(strings.TrimSuffix(dir, skillFile), "/")
+		}
+		if src.Ref == "" {
+			src.Ref = ref
+		}
+		if src.Dir == "" {
+			src.Dir = dir
+		}
+	}
+	if src.Dir, err = cleanDir(src.Dir); err != nil {
+		return src, err
+	}
+	src.Commit, err = commitOf(refs, src.Ref)
+	return src, err
+}
+
+// nameFor is the name a source of documents is mentioned by: the one asked
+// for, if it is free where the source is seen, or one after its directory.
+func (s *Service) nameFor(ctx context.Context, src Source) (string, error) {
+	r, err := s.Registry(ctx)
+	if err != nil {
+		return "", err
+	}
+	taken := func(name string) bool {
+		t, ok := r.mentioned(name, src.ProjectID)
+		return ok && t.source.ID != src.ID && (t.source.ID != 0 || t.item.ID != 0)
+	}
+	if src.Name != "" {
+		switch {
+		case !skillName.MatchString(src.Name) || strings.HasSuffix(src.Name, ".") || strings.HasSuffix(src.Name, "-"):
+			return "", fmt.Errorf("name %q: letters, digits, dots and dashes, such as api-docs: %w", src.Name, core.ErrInvalid)
+		case taken(src.Name):
+			return "", fmt.Errorf("something is called %s already: %w", src.Name, core.ErrConflict)
+		}
+		return src.Name, nil
+	}
+	base := path.Base(src.Dir)
+	if src.Dir == "" || base == "docs" {
+		base = repoName(src.URL)
+	}
+	base = strings.Trim(notInName.ReplaceAllString(strings.TrimSuffix(base, ".md"), "-"), "-.")
+	if !skillName.MatchString(base) {
+		base = "docs"
+	}
+	name := base
+	for n := 2; taken(name); n++ {
+		name = fmt.Sprintf("%s-%d", base, n)
+	}
+	return name, nil
+}
+
+var notInName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// Mentions are the texts that name skills and documents. Implemented by
+// blocks.
+type Mentions interface {
+	// Renamed puts a thing's new name in the texts of a project, or with 0
+	// in all of them.
+	Renamed(ctx context.Context, was, now string, projectID int64) error
+}
+
+// SetMentions connects the texts to keep when something is renamed.
+func (s *Service) SetMentions(m Mentions) { s.mentions = m }
+
+// renamed keeps every mention of what is called otherwise now: in the
+// blocks, and in the documents written in uniflow.
+func (s *Service) renamed(ctx context.Context, was, now string, projectID int64) error {
+	if was == now {
+		return nil
+	}
+	items, err := s.store.ListItems(ctx)
+	if err != nil {
+		return err
+	}
+	for _, i := range items {
+		if i.Kind != Doc || i.SourceID != 0 || projectID != 0 && i.ProjectID != projectID {
+			continue
+		}
+		fs, err := s.store.Files(ctx, i.VersionID)
+		if err != nil {
+			return err
+		}
+		for _, f := range fs {
+			text, changed := Rename(string(f.Data), was, now)
+			if !changed {
+				continue
+			}
+			c, err := written(Doc, i.Name, text)
+			if err != nil {
+				return err
+			}
+			if err := s.store.PutVersion(ctx, i.ID, "", c); err != nil {
+				return err
+			}
+		}
+	}
+	if s.mentions == nil {
+		return nil
+	}
+	return s.mentions.Renamed(ctx, was, now, projectID)
+}
+
+// Describe changes what a source of documents is called and when it is to
+// be read. The texts that mention it go on doing so.
+func (s *Service) Describe(ctx context.Context, id int64, name, about string) error {
+	return s.commit(ctx, func(ctx context.Context) error {
+		src, err := s.store.LockSource(ctx, id)
+		if err != nil {
+			return err
+		}
+		if src.Kind != Doc {
+			return fmt.Errorf("a source of skills has no name of its own: %w", core.ErrInvalid)
+		}
+		was := src.Name
+		src.Name, src.Description = strings.TrimSpace(name), strings.TrimSpace(about)
+		if src.Name, err = s.nameFor(ctx, src); err != nil {
+			return err
+		}
+		if err := s.store.UpdateSource(ctx, src); err != nil {
+			return err
+		}
+		return s.renamed(ctx, was, src.Name, src.ProjectID)
+	})
 }
 
 func (s *Service) read(ctx context.Context, src Source, commit string) ([]Content, []string, error) {
@@ -276,7 +407,7 @@ func (s *Service) settle(ctx context.Context, was, next Source, found []Content)
 		if err != nil {
 			return err
 		}
-		next.ProjectID = cur.ProjectID
+		next.ProjectID, next.Name, next.Description = cur.ProjectID, cur.Name, cur.Description
 		if err := s.store.UpdateSource(ctx, next); err != nil || found == nil {
 			return err
 		}
@@ -364,6 +495,46 @@ func (s *Service) ShareSource(ctx context.Context, id int64) error {
 	})
 }
 
+// Share lets every project see what a block of a project gives, and what
+// its text mentions of that project.
+func (s *Service) Share(ctx context.Context, project, itemID, sourceID int64, text string) error {
+	r, err := s.Registry(ctx)
+	if err != nil {
+		return err
+	}
+	things := []thing{}
+	for _, i := range r.Items {
+		if itemID != 0 && i.ID == itemID {
+			things = append(things, thing{item: i})
+		}
+	}
+	for _, src := range r.Sources {
+		if sourceID != 0 && src.ID == sourceID {
+			things = append(things, thing{source: src})
+		}
+	}
+	mentions(text, func(name string) (string, bool) {
+		if t, ok := r.mentioned(name, project); ok {
+			things = append(things, t)
+		}
+		return "", false
+	})
+	for _, t := range things {
+		source := cmp.Or(t.source.ID, t.item.SourceID)
+		switch {
+		case t.item.ProjectID == 0 && t.source.ProjectID == 0:
+		case source != 0:
+			err = s.ShareSource(ctx, source)
+		default:
+			err = s.ShareItem(ctx, t.item.ID)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Item is an item with its files.
 func (s *Service) Item(ctx context.Context, id int64) (Item, []File, error) {
 	i, err := s.store.GetItem(ctx, id)
@@ -376,12 +547,13 @@ func (s *Service) Item(ctx context.Context, id int64) (Item, []File, error) {
 
 // Write creates an item written in uniflow (ID 0), or replaces its text.
 func (s *Service) Write(ctx context.Context, i Item, text string) (Item, error) {
+	was := ""
 	if i.ID != 0 {
 		cur, err := s.own(ctx, i.ID)
 		if err != nil {
 			return i, err
 		}
-		cur.Name = i.Name
+		was, cur.Name = cur.Name, i.Name
 		i = cur
 	}
 	if i.Kind != Skill && i.Kind != Doc {
@@ -400,6 +572,11 @@ func (s *Service) Write(ctx context.Context, i Item, text string) (Item, error) 
 		}
 		if err := s.store.PutVersion(ctx, i.ID, "", c); err != nil {
 			return err
+		}
+		if was != "" {
+			if err := s.renamed(ctx, was, i.Name, i.ProjectID); err != nil {
+				return err
+			}
 		}
 		i, err = s.store.GetItem(ctx, i.ID)
 		return err

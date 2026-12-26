@@ -394,6 +394,10 @@ export interface Source {
   url: string
   ref: string
   dir: string
+  // What texts mention a folder of documents by, and when to read it; a
+  // source of skills has neither.
+  name: string
+  description: string
   commit: string
   update: string
   skipped: string[] | null
@@ -411,6 +415,8 @@ export interface Item {
   name: string
   description: string
   size: number
+  // What a document leads to: files of its repository, or mentions.
+  links: string[] | null
   updated_at: string
 }
 
@@ -439,7 +445,17 @@ export interface Given {
   description: string
   path: string
   commit: string
-  always: boolean
+}
+
+// What a repository has to choose a folder of documents of, and the links
+// that lead out of each.
+export interface Look {
+  url: string
+  ref: string
+  dir: string
+  folders: { dir: string; docs: number; out: { from: string; to: string }[]; out_count: number }[]
+  // Too large to say where its links lead.
+  unread: boolean
 }
 
 // How uniflow signs in to an MCP server: a token in a header, or in the
@@ -525,7 +541,6 @@ export interface Block {
   library: boolean
   item_id: number
   source_id: number
-  always: boolean
   server_id: number
   // The only tools of the server it gives, null for all allowed.
   tools: string[] | null
@@ -587,12 +602,37 @@ export interface PersonaPreview {
   parts: PromptPart[]
   knowledge: KnowledgeChoice[]
   mcp: MCPChoice[]
+  links: MissingLink[]
   // About what it all takes, the tools of the MCP servers with it.
   tokens: number
   mcp_tokens: number
   // What the last run of its agent and model said of its context, null
   // when none did.
   measured: { task_id: number; persona: string; at: string; start: number; size: number; own: number } | null
+}
+// A mention or a link that leads to what a persona does not get: from a
+// text (block), or from a document (from) a block gives.
+export interface MissingLink {
+  block: number
+  from: string
+  text: string
+  // The item it leads to and its folder, or the folder alone.
+  item_id: number
+  source_id: number
+  kind: KnowledgeKind
+  name: string
+  folder: string
+  // It leads to nothing uniflow has.
+  gone: boolean
+}
+// A persona in a project, with what it gets there.
+export interface BlockAgent {
+  project_id: number
+  persona: string
+  blocks: number[]
+  items: number[]
+  servers: number[]
+  links: MissingLink[]
 }
 export type PartKind = 'block' | 'skills' | 'docs' | 'mcp' | 'task' | 'thread' | 'work' | 'team' | 'company' | 'step'
 export interface PromptPart {
@@ -608,7 +648,8 @@ export interface KnowledgeChoice extends Given {
   source_id: number
   // The blocks that give it, the narrowest first.
   blocks: number[]
-  whole: boolean
+  // The folder it is given with, 0 when given alone.
+  folder: number
   // The item of its name it gets and not this one, 0 when it gets this.
   instead_of: number
   prompt: string

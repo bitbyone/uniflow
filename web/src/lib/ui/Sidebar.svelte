@@ -52,7 +52,6 @@
   const shared = $derived<Item[]>([
     { href: '/projects', label: 'Projects', icon: 'cubes', has: (p) => p === '/projects' },
     { href: '/company', label: 'Company', icon: 'building', has: (p) => under(p, '/company') || room },
-    { href: '/knowledge', label: 'Knowledge', icon: 'book' },
     { href: '/workers', label: 'Workers', icon: 'server', count: unapproved },
     { href: '/settings', label: 'Settings', icon: 'gear' },
   ])

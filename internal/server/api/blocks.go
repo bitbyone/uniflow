@@ -24,6 +24,11 @@ func (a *API) blockRoutes(mux *http.ServeMux) {
 		}
 		return map[string]any{"made": out}, err
 	}))
+	mux.HandleFunc("POST /api/blocks/{id}/share", byID(func(r *http.Request, id int64) (any, error) {
+		return nil, a.Blocks.Share(r.Context(), id)
+	}))
+	// What every persona gets in every project.
+	mux.HandleFunc("GET /api/blocks/agents", handle(func(r *http.Request) (any, error) { return a.Runs.Agents(r.Context()) }))
 	mux.HandleFunc("GET /api/blocks/{id}/reach", byID(func(r *http.Request, id int64) (any, error) {
 		return a.Blocks.Reach(r.Context(), id)
 	}))

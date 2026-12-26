@@ -149,7 +149,7 @@ func TestARunGetsWhatItsPersonaAndItsTeamWereGiven(t *testing.T) {
 		b  blocks.Block
 	}{
 		{blocks.Level{Persona: "engineer"}, blocks.Block{Kind: blocks.Skill, ItemID: everywhere.ID}},
-		{blocks.Level{ProjectID: f.project.ID}, blocks.Block{Kind: blocks.Doc, ItemID: mine.ID, Always: true}},
+		{blocks.Level{ProjectID: f.project.ID}, blocks.Block{Kind: blocks.Doc, ItemID: mine.ID}},
 		{blocks.Level{Persona: "engineer", ProjectID: f.project.ID}, blocks.Block{Kind: blocks.Doc, SourceID: docs.ID}},
 		{blocks.Level{Persona: "reviewer"}, blocks.Block{Kind: blocks.Skill, ItemID: not.ID}},
 		{blocks.Level{ProjectID: other.ID}, blocks.Block{Kind: blocks.Skill, ItemID: not.ID}},
@@ -171,11 +171,11 @@ func TestARunGetsWhatItsPersonaAndItsTeamWereGiven(t *testing.T) {
 	for _, file := range files {
 		paths = append(paths, file.Path)
 	}
-	want := ".claude/skills/commit/SKILL.md, uniflow-knowledge/rules.md, uniflow-knowledge/skills/api.md, uniflow-knowledge/skills/db.md"
+	want := ".claude/skills/commit/SKILL.md, uniflow-knowledge/rules.md, uniflow-knowledge/skills/docs/api.md, uniflow-knowledge/skills/docs/db.md"
 	if strings.Join(paths, ", ") != want {
 		t.Fatalf("files %v", paths)
 	}
-	for _, s := range []string{"commit: Writes commits", "`uniflow-knowledge/skills/api.md` - The API", "Always test."} {
+	for _, s := range []string{"commit: Writes commits", "`uniflow-knowledge/skills/docs/` - (2 documents)", "`uniflow-knowledge/rules.md` - Rules"} {
 		if !strings.Contains(start.Prompt, s) {
 			t.Errorf("the prompt lacks %q", s)
 		}
@@ -202,8 +202,8 @@ func TestTheSkillGivenMoreNarrowlyWinsOverOneOfTheSameName(t *testing.T) {
 	f := newFixture(t)
 	wide := f.write(knowledge.Skill, 0, "", skillText("review", "For all"))
 	narrow := f.write(knowledge.Skill, f.project.ID, "", skillText("review", "For the project"))
-	f.give(wide, "engineer", 0, false)
-	f.give(narrow, "", f.project.ID, false)
+	f.give(wide, "engineer", 0)
+	f.give(narrow, "", f.project.ID)
 	f.worker("w1", 1)
 
 	f.open("Do it")
@@ -220,7 +220,7 @@ func TestAProjectsItemIsItsOwnUntilMadeGlobal(t *testing.T) {
 	other, err := f.d.Projects.Save(f.ctx, projects.Project{Name: "other", Env: "dev", Persona: "engineer"})
 	f.must(err)
 	item := f.write(knowledge.Skill, f.project.ID, "", skillText("mine", "Mine"))
-	f.give(item, "", f.project.ID, false)
+	f.give(item, "", f.project.ID)
 	skill := blocks.Block{Kind: blocks.Skill, ItemID: item.ID}
 	for _, at := range []blocks.Level{{ProjectID: other.ID}, {Persona: "engineer"}} {
 		if _, err := f.place(at.Persona, at.ProjectID, skill); !errors.Is(err, core.ErrInvalid) {

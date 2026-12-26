@@ -11,13 +11,13 @@ import (
 func (s *Store) ListBlocks(ctx context.Context) ([]blocks.Block, error) {
 	rows, err := s.q(ctx).Query(ctx, `
 		SELECT id, kind, coalesce(project_id, 0), name, text, heading, library, coalesce(item_id, 0), coalesce(source_id, 0),
-			always, coalesce(server_id, 0), updated_at,
+			coalesce(server_id, 0), updated_at,
 			ARRAY(SELECT block_id FROM block_members m WHERE m.group_id = b.id ORDER BY position),
 			CASE WHEN only_some THEN ARRAY(SELECT tool FROM block_tools t WHERE t.block_id = b.id ORDER BY tool COLLATE "C") END
 		FROM blocks b ORDER BY id`)
 	return all(rows, err, func(r pgx.CollectableRow) (b blocks.Block, err error) {
 		err = r.Scan(&b.ID, &b.Kind, &b.ProjectID, &b.Name, &b.Text, &b.Heading, &b.Library, &b.ItemID, &b.SourceID,
-			&b.Always, &b.ServerID, &b.UpdatedAt, &b.Blocks, &b.Tools)
+			&b.ServerID, &b.UpdatedAt, &b.Blocks, &b.Tools)
 		if b.Kind != blocks.Group {
 			b.Blocks = nil
 		}
@@ -28,10 +28,10 @@ func (s *Store) ListBlocks(ctx context.Context) ([]blocks.Block, error) {
 func (s *Store) CreateBlock(ctx context.Context, b *blocks.Block) error {
 	return s.InTx(ctx, func(ctx context.Context) error {
 		if err := s.q(ctx).QueryRow(ctx, `
-			INSERT INTO blocks (kind, project_id, name, text, heading, library, item_id, source_id, always, server_id, only_some)
-			VALUES ($1, NULLIF($2::bigint, 0), $3, $4, $5, $6, NULLIF($7::bigint, 0), NULLIF($8::bigint, 0), $9, NULLIF($10::bigint, 0), $11)
+			INSERT INTO blocks (kind, project_id, name, text, heading, library, item_id, source_id, server_id, only_some)
+			VALUES ($1, NULLIF($2::bigint, 0), $3, $4, $5, $6, NULLIF($7::bigint, 0), NULLIF($8::bigint, 0), NULLIF($9::bigint, 0), $10)
 			RETURNING id, updated_at`,
-			b.Kind, b.ProjectID, b.Name, b.Text, b.Heading, b.Library, b.ItemID, b.SourceID, b.Always, b.ServerID, b.Tools != nil).Scan(&b.ID, &b.UpdatedAt); err != nil {
+			b.Kind, b.ProjectID, b.Name, b.Text, b.Heading, b.Library, b.ItemID, b.SourceID, b.ServerID, b.Tools != nil).Scan(&b.ID, &b.UpdatedAt); err != nil {
 			return refused(err, "block "+b.Name)
 		}
 		return s.putParts(ctx, *b)
@@ -42,9 +42,9 @@ func (s *Store) UpdateBlock(ctx context.Context, b blocks.Block) error {
 	return s.InTx(ctx, func(ctx context.Context) error {
 		tag, err := s.q(ctx).Exec(ctx, `
 			UPDATE blocks SET name = $2, text = $3, heading = $4, library = $5, item_id = NULLIF($6::bigint, 0),
-				source_id = NULLIF($7::bigint, 0), always = $8, server_id = NULLIF($9::bigint, 0), only_some = $10, updated_at = now()
+				source_id = NULLIF($7::bigint, 0), server_id = NULLIF($8::bigint, 0), only_some = $9, updated_at = now()
 			WHERE id = $1`,
-			b.ID, b.Name, b.Text, b.Heading, b.Library, b.ItemID, b.SourceID, b.Always, b.ServerID, b.Tools != nil)
+			b.ID, b.Name, b.Text, b.Heading, b.Library, b.ItemID, b.SourceID, b.ServerID, b.Tools != nil)
 		if err := affected(tag, refused(err, "block "+b.Name), "block", b.ID); err != nil {
 			return err
 		}
@@ -69,6 +69,11 @@ func (s *Store) putParts(ctx context.Context, b blocks.Block) error {
 		INSERT INTO block_tools (block_id, server_id, tool) SELECT DISTINCT $1::bigint, $2::bigint, unnest($3::text[])`,
 		b.ID, b.ServerID, b.Tools)
 	return refused(err, "the tools of a block")
+}
+
+func (s *Store) ShareBlock(ctx context.Context, id int64) error {
+	tag, err := s.q(ctx).Exec(ctx, `UPDATE blocks SET project_id = NULL, updated_at = now() WHERE id = $1`, id)
+	return affected(tag, err, "block", id)
 }
 
 func (s *Store) DeleteBlock(ctx context.Context, id int64) error {
