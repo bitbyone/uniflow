@@ -46,7 +46,7 @@
   <div class="fields">
     <wa-input label="Name" hint="Its id; it cannot change." required readonly={!!persona} value={p.name} oninput={set('name')}></wa-input>
     <wa-input label="Display name" value={p.display_name} oninput={set('display_name')}></wa-input>
-    <wa-input label="Slack emoji" hint="What its posts in Slack have." value={p.icon} oninput={set('icon')}></wa-input>
+    <wa-input label="Slack emoji" hint="Its picture when it has no face." value={p.icon} oninput={set('icon')}></wa-input>
     <AgentFields bind:agent={p.agent} bind:model={p.model} bind:effort={p.effort} />
   </div>
   <wa-input label="Description" hint="What it is for; the lead of a team picks by it." value={p.description} oninput={set('description')}></wa-input>

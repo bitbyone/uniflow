@@ -29,11 +29,10 @@ spoken to: mention `@uniflow`, or start with an agent's name (`chief: …`),
 in the channel or within a thread. Who may apply the plans its agents
 propose is under **Settings**.
 
-A persona's posts have its *Slack emoji*. For the faces the web UI shows,
-upload the pictures in [`docs/faces`](faces) as custom emoji, each named
-as its file (*Add emoji* in Slack's emoji picker), then give each persona
-its own under **Company → Personas**: `:uf-engineer:`. Slack takes no
-picture from uniflow itself, which it cannot reach.
+A persona's posts have its face, or its *Slack emoji* when it has none.
+Slack cannot reach uniflow, so it loads the faces from
+[`docs/faces`](faces) in this public repository on GitHub, at a commit
+fixed in `internal/server/slack/slack.go`.
 
 | Scope | For |
 | --- | --- |

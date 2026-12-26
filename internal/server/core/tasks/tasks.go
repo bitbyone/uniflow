@@ -50,6 +50,7 @@ type Author struct {
 	Name        string     `json:"name"`
 	DisplayName string     `json:"display_name"`
 	Icon        string     `json:"icon"`
+	Face        string     `json:"face,omitempty"`
 }
 
 var system = Author{Kind: AuthorSystem, Name: "uniflow", DisplayName: "uniflow", Icon: ":factory:"}

@@ -456,13 +456,21 @@ func named(persona string) string {
 	return strings.ToUpper(persona[:1]) + persona[1:]
 }
 
+// faces is where Slack loads the pictures of docs/faces from: it cannot
+// reach uniflow, and takes no custom emoji from an app. A commit, not a
+// branch, so they are there before a merge and stay under old posts; one
+// with a new face needs a later commit here.
+const faces = "https://raw.githubusercontent.com/bitbyone/uniflow/e51e180d2b77706131a3ecb475819eedc56b6255/docs/faces/uf-"
+
 func author(au tasks.Author) []slack.MsgOption {
 	if au.Kind == tasks.AuthorHuman {
 		// Written in the web UI, posted on the person's behalf.
 		return []slack.MsgOption{slack.MsgOptionUsername(au.DisplayName), slack.MsgOptionIconEmoji(":bust_in_silhouette:")}
 	}
 	opts := []slack.MsgOption{slack.MsgOptionUsername(au.DisplayName)}
-	if strings.HasPrefix(au.Icon, ":") {
+	if au.Face != "" {
+		opts = append(opts, slack.MsgOptionIconURL(faces+au.Face+".png"))
+	} else if strings.HasPrefix(au.Icon, ":") {
 		opts = append(opts, slack.MsgOptionIconEmoji(au.Icon))
 	}
 	return opts

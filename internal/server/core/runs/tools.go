@@ -255,7 +255,7 @@ func (s *Service) author(ctx context.Context, r Run) (tasks.Author, error) {
 	if err != nil {
 		return tasks.Author{}, err
 	}
-	return tasks.Author{Kind: tasks.AuthorAgent, Name: p.Name, DisplayName: p.DisplayName, Icon: p.Icon}, nil
+	return tasks.Author{Kind: tasks.AuthorAgent, Name: p.Name, DisplayName: p.DisplayName, Icon: p.Icon, Face: p.Face}, nil
 }
 
 func decode(raw json.RawMessage, v any) error {

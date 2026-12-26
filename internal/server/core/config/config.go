@@ -19,8 +19,8 @@ import (
 type Persona struct {
 	Name        string `json:"name" yaml:"name"`
 	DisplayName string `json:"display_name" yaml:"display_name"`
-	// Icon is the Slack emoji its posts have, Face its picture in the web
-	// UI, one of Faces; without one that shows the emoji.
+	// Face is its picture in the web UI and in Slack, one of Faces;
+	// without one, both show Icon, a Slack emoji.
 	Icon        string `json:"icon" yaml:"icon"`
 	Face        string `json:"face" yaml:"face"`
 	Description string `json:"description" yaml:"description"`
@@ -33,7 +33,8 @@ type Persona struct {
 	UpdatedAt time.Time `json:"updated_at" yaml:"updated_at"`
 }
 
-// Faces are the pictures there are, each a file in web/static/faces.
+// Faces are the pictures there are, each a file in web/static/faces,
+// and for Slack in docs/faces.
 var Faces = []string{"architect", "engineer", "reviewer", "tester", "chief", "product", "robot"}
 
 type Store interface {
