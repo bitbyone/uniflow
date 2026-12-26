@@ -1,6 +1,7 @@
 # 0022. Skills and knowledge are given to personas and teams
 
-- Status: accepted; who is given what, superseded by 0028
+- Status: accepted; who is given what, superseded by 0028, documents
+  always in the prompt by 0030
 - Date: 2026-12-24
 
 ## Context

@@ -3,6 +3,7 @@
   // a new one (id 0) written.
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
+  import MentionArea from '#lib/blocks/MentionArea.svelte'
   import { value } from '#lib/dom.ts'
   import { q } from '#lib/queries.ts'
   import Dialog from '#lib/ui/Dialog.svelte'
@@ -48,8 +49,12 @@
     {#if kind === 'doc'}
       <wa-input label="Name" required placeholder="conventions.md" value={name} oninput={(e: Event) => (name = value(e))}></wa-input>
     {/if}
-    <wa-textarea class="code" label={kind === 'skill' ? 'SKILL.md' : 'Text'} required rows="20" value={text} oninput={(e: Event) => (text = value(e))}
-      hint={kind === 'skill' ? 'Its name and description are in the front matter; the agent decides by the description when to use it.' : 'Markdown.'}></wa-textarea>
+    {#if kind === 'skill'}
+      <wa-textarea class="code" label="SKILL.md" required rows="20" value={text} oninput={(e: Event) => (text = value(e))}
+        hint="Its name and description are in the front matter; the agent decides by the description when to use it."></wa-textarea>
+    {:else}
+      <MentionArea bind:text project={item.data?.project_id ?? project} required rows={20} label="Text" hint="Markdown; @ names another document or a skill." />
+    {/if}
   {:else if item.data}
     <p class="quiet">{item.data.description}</p>
     {#if item.data.files.length > 1}

@@ -98,6 +98,9 @@ func (c catalog) name(b Block) string {
 	}
 	for _, src := range c.knowledge.Sources {
 		if b.SourceID != 0 && src.ID == b.SourceID {
+			if src.Name != "" {
+				return src.Name
+			}
 			name := strings.TrimSuffix(path.Base(src.URL), ".git")
 			if src.Dir != "" {
 				name += "/" + src.Dir

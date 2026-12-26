@@ -1,6 +1,7 @@
 # 0028. What agents get is composed of blocks
 
-- Status: accepted; supersedes the assignments of 0022 and 0024, and the
+- Status: accepted, its library and documents whole in the prompt superseded
+  by 0030; supersedes the assignments of 0022 and 0024, and the
   extra instructions in a project of 0025
 - Date: 2026-12-26
 
