@@ -5,7 +5,7 @@
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
   import { value } from '#lib/dom.ts'
-  import { members } from '#lib/project.ts'
+  import { members, onlyProjects } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
   import Dialog from './Dialog.svelte'
 
@@ -14,6 +14,8 @@
 
   const projects = createQuery(() => q.projects())
   const personas = createQuery(() => q.personas())
+
+  const list = $derived(onlyProjects(projects.data))
 
   // In the page until it has closed.
   let mounted = $state(false)
@@ -24,7 +26,7 @@
   // The flow it runs: '' for the project's default, 'free' for none.
   let flow = $state('')
 
-  const project = $derived(projects.data?.find((p) => p.id === (here || picked)) ?? (here ? undefined : projects.data?.[0]))
+  const project = $derived(projects.data?.find((p) => p.id === (here || picked)) ?? (here ? undefined : list[0]))
   const flows = $derived(project?.flows ?? [])
   const team = $derived(project ? members(project, personas.data ?? []) : [])
 
@@ -44,11 +46,11 @@
 
 {#if mounted}
 <Dialog title="New task" bind:open={shown} onclose={() => (mounted = false)} label="Start task" busy={open.isPending} disabled={!text.trim() || !project} error={open.error}
-  onsubmit={projects.data?.length === 0 ? undefined : () => open.mutate()}>
-  {#if projects.data?.length === 0}
+  onsubmit={!here && !list.length ? undefined : () => open.mutate()}>
+  {#if !here && !list.length}
     <p class="quiet">No project yet. <a href="/projects">Create one</a> to start tasks.</p>
   {:else}
-      <wa-textarea rows="4" resize="auto" label="What should the team do?" hint="A message that starts with a persona's name goes to it."
+      <wa-textarea rows="4" resize="auto" label={project?.room ? 'What do you want to know or have done?' : 'What should the team do?'} hint="A message that starts with a persona's name goes to it."
         value={text} oninput={(e: Event) => (text = value(e))}></wa-textarea>
       <div class="fields">
         {#if !here}
@@ -56,7 +58,7 @@
             picked = Number(value(e))
             lead = flow = ''
           }}>
-            {#each projects.data ?? [] as p (p.id)}<wa-option value={String(p.id)}>{p.name}</wa-option>{/each}
+            {#each list as p (p.id)}<wa-option value={String(p.id)}>{p.name}</wa-option>{/each}
           </wa-select>
         {/if}
         {#if flows.length}

@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/slack-go/slack"
+
+	"github.com/bitbyone/uniflow/internal/server/core/plans"
 )
 
 // The channels a plan finds, makes and invites people to (plans.Channels).
@@ -81,4 +83,19 @@ func goesBy(u slack.User, name string) bool {
 		}
 	}
 	return false
+}
+
+// People are those of the workspace, bots and those who left aside.
+func (a *Adapter) People(ctx context.Context) ([]plans.Someone, error) {
+	users, err := a.api.GetUsersContext(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list Slack's people: %w", err)
+	}
+	out := []plans.Someone{}
+	for _, u := range users {
+		if !u.Deleted && !u.IsBot && u.ID != "USLACKBOT" {
+			out = append(out, plans.Someone{SlackUser: u.ID, Name: cmpOr(u.Profile.DisplayName, u.RealName, u.Name, u.ID)})
+		}
+	}
+	return out, nil
 }

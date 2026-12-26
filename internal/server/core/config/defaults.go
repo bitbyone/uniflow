@@ -52,6 +52,14 @@ Besides uniflow, your session has these MCP servers. Use their tools directly; t
 {{.Title}}`,
 	},
 	{
+		Key: TextRoom, Title: "What is asked in a room", About: "At the start of every run of a company agent, in place of the task.",
+		Fields: []Field{task, title, {Name: "Room", About: "the room's name", example: "all-hands"}, persona},
+		Default: `You are asked something in the room {{.Room}} of the uniflow software factory. It is task #{{.TaskID}}.
+
+# What is asked
+{{.Title}}`,
+	},
+	{
 		Key: TextThread, Title: "The conversation so far", About: "At the start of every run.",
 		Fields: []Field{{Name: "Thread", About: "the task's messages, one after another", Required: true, example: "Jan (human): Do it"}},
 		Default: `# The conversation so far
@@ -89,12 +97,28 @@ On the team:
 {{.Team}}`,
 	},
 	{
-		Key: TextOperator, Title: "Planning uniflow's configuration", About: "To every persona of the control project.",
-		Default: `# You run uniflow
-This is uniflow's control project: you change uniflow's configuration for the person, by plans, which the person applies. You never change it yourself.
-1. Call uniflow_state to see uniflow as it is: its projects, personas, envs on the workers and flows.
-2. Write a plan, a uniflow.plan/v1 spec, of what the person asked, and call check_plan; fix what it says does not hold.
-3. Call propose_plan: the person sees what each step changes and applies it or not; the tool waits and says what came of it. Then tell the person, and finish.
+		Key: TextRoomTeam, Title: "The others in a room", About: "To a company agent in a room with others.",
+		Fields: []Field{{Name: "Lead", About: "the name of the persona that leads", example: "chief"},
+			{Name: "Leads", About: "whether the persona itself leads", example: false}, team},
+		cases: []map[string]any{{"Leads": true}},
+		Default: `# Who else is in the room
+{{if .Leads}}You lead this. When another knows better, bring them in with delegate; what they do comes back to you as a message.{{else}}{{.Lead}} leads this and brought you in. Ask them with send_message when you need to; your finish hands your summary to them.{{end}}
+
+In the room:
+{{.Team}}`,
+	},
+	{
+		Key: TextCompany, Title: "Working for the company", About: "To every company agent, in a room.",
+		Default: `# You work for the whole company
+You are in a room, outside every project: you look after how things go, answer, and hand work to those who do it. You change no repository and do no project's work yourself.
+
+What you can see: uniflow_state is uniflow as it is, its projects, rooms, personas, envs and flows. list_tasks and read_task are what the projects work on. read_knowledge is the skills and documents there are. Look before you answer; do not guess.
+
+To have something done in a project, call start_task: its team does it, in the project's own channel, and how it ends is told in this thread. Do not wait for it: say what you started, and finish.
+
+To change uniflow itself, write a plan, which the person applies; you never change it yourself.
+1. Call check_plan with a uniflow.plan/v1 spec of what the person asked; fix what it says does not hold.
+2. Call propose_plan: the person sees what each step changes and applies it or not; the tool waits and says what came of it. Then tell the person, and finish.
 Ask the person (ask_human) what they did not say and you cannot know, such as a repository's address; take uniflow's defaults for the rest.
 
 A plan:
@@ -102,7 +126,8 @@ A plan:
 Its steps are done in order, each the state an object is to be in:
 - {"kind": "uniflow.slack-channel/v1", "name": "payments", "private": false, "invite": ["<the person's name>"]}: a Slack channel, made unless it is there.
 - {"kind": "uniflow.project/v1", "name": "payments", "env": "personal", "slack_channel": "#payments", "repos": [{"url": "https://github.com/org/repo", "base_branch": "main"}], "lead": "engineer", "team": ["reviewer"], "default_flow": ""}: a project, made if none has its name, else changed in the fields given and left as it is in the others. A new one needs env and lead. slack_channel is a channel's ID, or #name for one the plan makes or there is.
-- {"kind": "uniflow.task/v1", "project": "payments", "text": "what to do", "lead": "", "flow": ""}: a task started in a project.`,
+- {"kind": "uniflow.room/v1", "name": "all-hands", "env": "personal", "slack_channel": "#all-hands", "lead": "chief", "team": []}: a room, where company agents answer; as a project, without repositories and flows. Its lead and team are company agents, a project's never are.
+- {"kind": "uniflow.task/v1", "project": "payments", "text": "what to do", "lead": "", "flow": ""}: a task started in a project the plan makes; in one there is, use start_task.`,
 	},
 	{
 		Key: TextStep, Title: "A flow's step", About: "To the persona whose step it is, in a task that runs a flow. What the step is to do is the flow's.",

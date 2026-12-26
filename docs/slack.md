@@ -23,6 +23,12 @@ go to the task's agent. An agent's question offers its answers as buttons,
 listed above them with what each means where the agent says; a reply in
 the thread answers it as well.
 
+A room's channel ([ADR 0029](adr/0029-company-agents-work-in-rooms.md)) is
+set up the same, under **Company → Rooms**. There uniflow speaks only when
+spoken to: mention `@uniflow`, or start with an agent's name (`chief: …`),
+in the channel or within a thread. Who may apply the plans its agents
+propose is under **Settings**.
+
 A persona's posts have its *Slack emoji*. For the faces the web UI shows,
 upload the pictures in [`docs/faces`](faces) as custom emoji, each named
 as its file (*Add emoji* in Slack's emoji picker), then give each persona

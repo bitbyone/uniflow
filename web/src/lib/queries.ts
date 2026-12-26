@@ -36,6 +36,7 @@ export const keys = {
   givenMCP: (run: number) => ['runs', run, 'mcp'] as const,
   slackManifest: ['slack-manifest'] as const,
   settings: ['settings'] as const,
+  approvers: ['settings', 'approvers'] as const,
   plans: ['plans'] as const,
   plan: (id: number) => ['plans', id] as const,
 }
@@ -64,6 +65,7 @@ export const q = {
   givenMCP: (run: number) => queryOptions({ queryKey: keys.givenMCP(run), queryFn: () => api.givenMCP(run) }),
   slackManifest: () => queryOptions({ queryKey: keys.slackManifest, queryFn: () => api.slackManifest(), staleTime: Infinity }),
   settings: () => queryOptions({ queryKey: keys.settings, queryFn: () => api.settings() }),
+  approvers: () => queryOptions({ queryKey: keys.approvers, queryFn: () => api.approvers() }),
   plans: () => queryOptions({ queryKey: keys.plans, queryFn: async () => (await api.plans()) ?? [] }),
   plan: (id: number) => queryOptions({ queryKey: keys.plan(id), queryFn: () => api.plan(id) }),
 }

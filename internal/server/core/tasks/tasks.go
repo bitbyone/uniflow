@@ -24,8 +24,11 @@ type Task struct {
 	Lead string `json:"lead"`
 	// Flow is the project's flow the task runs, "free" when its lead
 	// decides, "" until it starts.
-	Flow          string    `json:"flow"`
-	CreatedBy     string    `json:"created_by"`
+	Flow      string `json:"flow"`
+	CreatedBy string `json:"created_by"`
+	// FromTask is the room's task a company agent started it from, 0 for
+	// one the person began. How it ends is told there.
+	FromTask      int64     `json:"from_task"`
 	SlackChannel  string    `json:"slack_channel"`
 	SlackThreadTS string    `json:"slack_thread_ts"`
 	SlackStatusTS string    `json:"slack_status_ts"`
@@ -184,4 +187,7 @@ type Hooks interface {
 	QuestionAnswered(ctx context.Context, q Question) error
 	// TaskClosed: the person ended the task; its agent stops.
 	TaskClosed(ctx context.Context, t Task) error
+	// TaskEnded: a task started from another is done or failed, with what
+	// came of it.
+	TaskEnded(ctx context.Context, t Task, from Author, what string) error
 }

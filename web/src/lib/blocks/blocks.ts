@@ -21,6 +21,7 @@ export interface Names {
 
 const personaName = (n: Names, name: string) => n.personas.find((p) => p.name === name)?.display_name ?? name
 const projectName = (n: Names, id: number) => n.projects.find((p) => p.id === id)?.name ?? `project ${id}`
+const isRoom = (n: Names, id: number) => !!n.projects.find((p) => p.id === id)?.room
 
 export function levelName(l: Level, n: Names): string {
   switch (levelKind(l)) {
@@ -29,7 +30,7 @@ export function levelName(l: Level, n: Names): string {
     case 'persona':
       return personaName(n, l.persona)
     case 'project':
-      return `${projectName(n, l.project_id)}, for the team`
+      return `${projectName(n, l.project_id)}, ${isRoom(n, l.project_id) ? 'for the room' : 'for the team'}`
     case 'here':
       return `Only ${personaName(n, l.persona)} in ${projectName(n, l.project_id)}`
   }

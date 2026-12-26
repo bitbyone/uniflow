@@ -26,16 +26,16 @@ type PartKind string
 
 const (
 	// PartBlock is a text, a group's heading or a whole document.
-	PartBlock    PartKind = "block"
-	PartSkills   PartKind = "skills"
-	PartDocs     PartKind = "docs"
-	PartMCP      PartKind = "mcp"
-	PartTask     PartKind = "task"
-	PartThread   PartKind = "thread"
-	PartWork     PartKind = "work"
-	PartTeam     PartKind = "team"
-	PartOperator PartKind = "operator"
-	PartStep     PartKind = "step"
+	PartBlock   PartKind = "block"
+	PartSkills  PartKind = "skills"
+	PartDocs    PartKind = "docs"
+	PartMCP     PartKind = "mcp"
+	PartTask    PartKind = "task"
+	PartThread  PartKind = "thread"
+	PartWork    PartKind = "work"
+	PartTeam    PartKind = "team"
+	PartCompany PartKind = "company"
+	PartStep    PartKind = "step"
 )
 
 // transcript is the thread as an agent reads it.

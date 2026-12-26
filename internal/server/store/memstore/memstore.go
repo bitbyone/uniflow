@@ -30,6 +30,7 @@ type data struct {
 	settings    config.Settings
 	personas    map[string]config.Persona
 	texts       map[config.TextKey]config.ChangedText
+	approvers   []config.Approver
 	projects    map[int64]projects.Project
 	workers     map[string]fleet.Worker
 	tokens      map[string]fleet.Token
@@ -193,6 +194,14 @@ func (s *Store) GetSettings(ctx context.Context) (config.Settings, error) {
 
 func (s *Store) SaveSettings(ctx context.Context, v config.Settings) error {
 	return do(s, ctx, func(d *data) error { d.settings = v; return nil })
+}
+
+func (s *Store) ListApprovers(ctx context.Context) ([]config.Approver, error) {
+	return with(s, ctx, func(d *data) ([]config.Approver, error) { return slices.Clone(d.approvers), nil })
+}
+
+func (s *Store) SetApprovers(ctx context.Context, as []config.Approver) error {
+	return do(s, ctx, func(d *data) error { d.approvers = slices.Clone(as); return nil })
 }
 
 // projects.Store

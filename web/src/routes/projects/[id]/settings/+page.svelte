@@ -1,8 +1,9 @@
 <script lang="ts">
-  // A project's settings: its name, Slack channel, env and repositories.
+  // A project's settings: its name, Slack channel, env and repositories;
+  // a room has no repositories.
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
-  import { checked, value } from '#lib/dom.ts'
+  import { value } from '#lib/dom.ts'
   import { envNames, envStatus } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
   import type { Project } from '#lib/types.ts'
@@ -63,21 +64,13 @@
       </div>
     </Card>
 
-    <Card title="Repositories">
+    {#if !form.room}<Card title="Repositories">
       <wa-textarea aria-label="Repositories" hint="One per line: the URL and, optionally, its base branch. Each task clones them, each persona on a branch of its own."
         rows="4" class="code" placeholder="https://github.com/org/repo.git main" value={repos} oninput={(e: Event) => (repos = value(e))}></wa-textarea>
-    </Card>
-
-    <Card title="Control">
-      <wa-switch checked={!!form.operator} onchange={(e: Event) => form && (form.operator = checked(e))}>
-        uniflow's control project
-        <span slot="hint">Its agents may plan uniflow's configuration: make projects and their Slack channels, change teams, start tasks. They
-          only propose: you apply each plan, from its thread or <a href="/plans">Plans</a>. Give it a channel such as #all-hands.</span>
-      </wa-switch>
-    </Card>
+    </Card>{/if}
 
     <FormActions busy={save.isPending} saved={save.isSuccess} error={save.error} cancel="Undo" oncancel={() => project && reset(project)}>
-      <span class="quiet small">The lead and the team are under <a href="/projects/{data.id}/team">Team</a>.</span>
+      <span class="quiet small">{form.room ? 'Who answers here is under' : 'The lead and the team are under'} <a href="/projects/{data.id}/team">{form.room ? 'Agents' : 'Team'}</a>.</span>
     </FormActions>
   </form>
 {/if}

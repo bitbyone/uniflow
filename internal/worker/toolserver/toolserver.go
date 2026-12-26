@@ -38,6 +38,10 @@ func New(fwd Forwarder, version string) *Server {
 	add(s, protocol.ToolDelegate, func(a protocol.DelegateArgs) string { return a.JobToken })
 	add(s, protocol.ToolSendMessage, func(a protocol.SendMessageArgs) string { return a.JobToken })
 	add(s, protocol.ToolUniflowState, func(a protocol.StateArgs) string { return a.JobToken })
+	add(s, protocol.ToolListTasks, func(a protocol.ListTasksArgs) string { return a.JobToken })
+	add(s, protocol.ToolReadTask, func(a protocol.ReadTaskArgs) string { return a.JobToken })
+	add(s, protocol.ToolReadKnowledge, func(a protocol.ReadKnowledgeArgs) string { return a.JobToken })
+	add(s, protocol.ToolStartTask, func(a protocol.StartTaskArgs) string { return a.JobToken })
 	add(s, protocol.ToolCheckPlan, func(a protocol.PlanArgs) string { return a.JobToken })
 	add(s, protocol.ToolProposePlan, func(a protocol.PlanArgs) string { return a.JobToken })
 	return s

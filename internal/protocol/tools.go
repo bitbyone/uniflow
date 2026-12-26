@@ -10,10 +10,15 @@ const (
 	ToolFinish        = "finish"
 	ToolDelegate      = "delegate"
 	ToolSendMessage   = "send_message"
-	// The control project's tools: uniflow's configuration, planned.
-	ToolUniflowState = "uniflow_state"
-	ToolCheckPlan    = "check_plan"
-	ToolProposePlan  = "propose_plan"
+	// The company agents' tools: uniflow seen whole, work handed to its
+	// projects, its configuration planned.
+	ToolUniflowState  = "uniflow_state"
+	ToolListTasks     = "list_tasks"
+	ToolReadTask      = "read_task"
+	ToolReadKnowledge = "read_knowledge"
+	ToolStartTask     = "start_task"
+	ToolCheckPlan     = "check_plan"
+	ToolProposePlan   = "propose_plan"
 )
 
 type UpdateStatusArgs struct {
@@ -58,6 +63,30 @@ type SendMessageArgs struct {
 
 type StateArgs struct {
 	JobToken string `json:"job_token" jsonschema:"the job token from your instructions"`
+}
+
+type ListTasksArgs struct {
+	JobToken string `json:"job_token" jsonschema:"the job token from your instructions"`
+	Project  string `json:"project,omitempty" jsonschema:"a project or room by its name; all of them without it"`
+	Active   bool   `json:"active,omitempty" jsonschema:"only those not ended yet"`
+}
+
+type ReadTaskArgs struct {
+	JobToken string `json:"job_token" jsonschema:"the job token from your instructions"`
+	Task     int64  `json:"task" jsonschema:"the task's number"`
+}
+
+type ReadKnowledgeArgs struct {
+	JobToken string `json:"job_token" jsonschema:"the job token from your instructions"`
+	Item     int64  `json:"item,omitempty" jsonschema:"the number of a skill or document, to read it; without it, a list of all"`
+}
+
+type StartTaskArgs struct {
+	JobToken string `json:"job_token" jsonschema:"the job token from your instructions"`
+	Project  string `json:"project" jsonschema:"the project that is to do it, by its name"`
+	Text     string `json:"text" jsonschema:"what is to be done, understandable on its own: the goal, what you know, when it is done; its first line is the task's title"`
+	Lead     string `json:"lead,omitempty" jsonschema:"the persona of the project's team to lead it; else the project's lead"`
+	Flow     string `json:"flow,omitempty" jsonschema:"the project's flow to run, or free for none; else the project's default"`
 }
 
 type PlanArgs struct {

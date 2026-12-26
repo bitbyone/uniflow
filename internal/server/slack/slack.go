@@ -32,6 +32,17 @@ type API interface {
 	CreateConversationContext(ctx context.Context, p slack.CreateConversationParams) (*slack.Channel, error)
 	InviteUsersToConversationContext(ctx context.Context, channelID string, users ...string) (*slack.Channel, error)
 	GetUsersContext(ctx context.Context, opts ...slack.GetUsersOption) ([]slack.User, error)
+	// A room: who uniflow is there, what a thread it is called into says,
+	// and a word to one person alone.
+	AuthTestContext(ctx context.Context) (*slack.AuthTestResponse, error)
+	GetConversationRepliesContext(ctx context.Context, p *slack.GetConversationRepliesParameters) ([]slack.Message, bool, string, error)
+	PostEphemeralContext(ctx context.Context, channel, user string, opts ...slack.MsgOption) (string, error)
+}
+
+// Guard says whether a Slack user may give an answer to a question, and
+// if not, why. Implemented by runs.
+type Guard interface {
+	MayAnswer(ctx context.Context, questionID int64, answer, slackUser string) (ok bool, why string, err error)
 }
 
 // Action IDs of the buttons uniflow posts. Slack wants each button of a
@@ -46,15 +57,17 @@ type Adapter struct {
 	api      API
 	tasks    *tasks.Service
 	projects *projects.Service
+	guard    Guard
 	log      *slog.Logger
 
 	mu     sync.Mutex
 	names  map[string]string // Slack user id → display name
 	status map[int64]string  // task → status text last shown
+	me     string            // uniflow's own user id
 }
 
-func New(api API, t *tasks.Service, p *projects.Service, log *slog.Logger) *Adapter {
-	return &Adapter{api: api, tasks: t, projects: p, log: log, names: map[string]string{}, status: map[int64]string{}}
+func New(api API, t *tasks.Service, p *projects.Service, g Guard, log *slog.Logger) *Adapter {
+	return &Adapter{api: api, tasks: t, projects: p, guard: g, log: log, names: map[string]string{}, status: map[int64]string{}}
 }
 
 // Incoming is a person's message in a channel.
@@ -63,7 +76,9 @@ type Incoming struct {
 }
 
 // HandleMessage takes a person's message: a top-level one in a project's
-// channel opens a task, a reply in a task's thread goes to the task.
+// channel opens a task, a reply in a task's thread goes to the task. In a
+// room, where people talk among themselves, only what is said to uniflow
+// or to one of its agents opens one, also from within a thread.
 func (a *Adapter) HandleMessage(ctx context.Context, m Incoming) error {
 	by := a.name(ctx, m.User)
 	if m.ThreadTS == "" || m.ThreadTS == m.TS {
@@ -74,18 +89,136 @@ func (a *Adapter) HandleMessage(ctx context.Context, m Incoming) error {
 		if err != nil {
 			return err
 		}
-		_, err = a.tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: m.Text, By: by, SlackChannel: m.Channel, SlackThreadTS: m.TS})
+		text, called := a.called(ctx, p, m.Text)
+		if p.Room && !called {
+			return nil // not said to uniflow
+		}
+		_, err = a.tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: text, By: by, SlackChannel: m.Channel, SlackThreadTS: m.TS})
 		return err
 	}
 	t, err := a.tasks.BySlackThread(ctx, m.Channel, m.ThreadTS)
 	if errors.Is(err, core.ErrNotFound) {
+		return a.join(ctx, m, by)
+	}
+	if err != nil {
+		return err
+	}
+	if ok, err := a.mayWrite(ctx, t, m); err != nil || !ok {
+		return err
+	}
+	_, err = a.tasks.Post(ctx, t.ID, a.withoutMe(ctx, m.Text), by, m.TS)
+	return err
+}
+
+// join opens a task on a thread people began themselves, when they call
+// uniflow into it in a room; what was said there comes with it.
+func (a *Adapter) join(ctx context.Context, m Incoming, by string) error {
+	p, err := a.projects.BySlackChannel(ctx, m.Channel)
+	if errors.Is(err, core.ErrNotFound) || (err == nil && !p.Room) {
 		return nil // a thread uniflow does not know
 	}
 	if err != nil {
 		return err
 	}
-	_, err = a.tasks.Post(ctx, t.ID, m.Text, by, m.TS)
+	text, called := a.called(ctx, p, m.Text)
+	if !called {
+		return nil
+	}
+	said, err := a.said(ctx, m)
+	if err != nil {
+		return err
+	}
+	if said != "" {
+		text += "\n\nThe thread so far:\n" + said
+	}
+	_, err = a.tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: text, By: by, SlackChannel: m.Channel, SlackThreadTS: m.ThreadTS, SlackTS: m.TS})
 	return err
+}
+
+// said is what a thread holds before a message, a line each.
+func (a *Adapter) said(ctx context.Context, m Incoming) (string, error) {
+	p := &slack.GetConversationRepliesParameters{ChannelID: m.Channel, Timestamp: m.ThreadTS, Limit: 200}
+	var lines []string
+	for {
+		ms, more, next, err := a.api.GetConversationRepliesContext(ctx, p)
+		if err != nil {
+			return "", fmt.Errorf("read the thread: %w", err)
+		}
+		for _, r := range ms {
+			if r.Timestamp == m.TS || strings.TrimSpace(r.Text) == "" {
+				continue
+			}
+			who := r.Username
+			if r.User != "" {
+				who = a.name(ctx, r.User)
+			}
+			lines = append(lines, cmpOr(who, "someone")+": "+r.Text)
+		}
+		if !more || next == "" {
+			return strings.Join(lines, "\n"), nil
+		}
+		p.Cursor = next
+	}
+}
+
+// called is a message without uniflow's own mention, and whether it is
+// said to uniflow: it mentions it, or starts by naming one of its agents.
+func (a *Adapter) called(ctx context.Context, p projects.Project, text string) (string, bool) {
+	bare := a.withoutMe(ctx, text)
+	_, named := p.Addressee(bare)
+	return bare, named || bare != text
+}
+
+// withoutMe takes uniflow's own mention out of a message, unless nothing
+// is left then.
+func (a *Adapter) withoutMe(ctx context.Context, text string) string {
+	a.mu.Lock()
+	me := a.me
+	a.mu.Unlock()
+	if me == "" {
+		who, err := a.api.AuthTestContext(ctx)
+		if err != nil {
+			a.log.Warn("ask Slack who uniflow is", "err", err)
+			return text
+		}
+		me = who.UserID
+		a.mu.Lock()
+		a.me = me
+		a.mu.Unlock()
+	}
+	mention := "<@" + me + ">"
+	if !strings.Contains(text, mention) {
+		return text
+	}
+	bare := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(strings.ReplaceAll(text, mention, "")), ",:"))
+	return cmpOr(bare, "Hello")
+}
+
+// mayWrite reports whether a message may go to the task: one that would
+// answer a question its writer may not answer does not, and they are told.
+func (a *Adapter) mayWrite(ctx context.Context, t tasks.Task, m Incoming) (bool, error) {
+	qs, err := a.tasks.Questions(ctx, t.ID)
+	if err != nil {
+		return false, err
+	}
+	for _, q := range qs {
+		if !q.Open() {
+			continue
+		}
+		if ok, err := a.mayAnswer(ctx, t, q.ID, a.withoutMe(ctx, m.Text), m.User); err != nil || !ok {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+func (a *Adapter) mayAnswer(ctx context.Context, t tasks.Task, questionID int64, answer, user string) (bool, error) {
+	ok, why, err := a.guard.MayAnswer(ctx, questionID, answer, user)
+	if err != nil || ok {
+		return ok, err
+	}
+	_, err = a.api.PostEphemeralContext(ctx, t.SlackChannel, user, slack.MsgOptionText(why, false), slack.MsgOptionTS(t.SlackThreadTS))
+	return false, err
 }
 
 // HandleAction takes a click on one of uniflow's buttons.
@@ -100,6 +233,17 @@ func (a *Adapter) HandleAction(ctx context.Context, actionID, value, user string
 		qid, err := strconv.ParseInt(id, 10, 64)
 		if err != nil {
 			return fmt.Errorf("answer button %q: %w", value, err)
+		}
+		q, err := a.tasks.Question(ctx, qid)
+		if err != nil {
+			return err
+		}
+		t, err := a.tasks.Get(ctx, q.TaskID)
+		if err != nil {
+			return err
+		}
+		if ok, err := a.mayAnswer(ctx, t, qid, answer, user); err != nil || !ok {
+			return err
 		}
 		err = a.tasks.Answer(ctx, qid, answer, by)
 		if errors.Is(err, core.ErrConflict) {
@@ -246,6 +390,9 @@ func (a *Adapter) thread(ctx context.Context, taskID int64) (tasks.Task, bool, e
 		return t, false, err
 	}
 	text := fmt.Sprintf("*Task #%d:* %s\n_started by %s in the web UI_", t.ID, t.Title, t.CreatedBy)
+	if t.FromTask != 0 {
+		text = fmt.Sprintf("*Task #%d:* %s\n_started by %s_", t.ID, t.Title, t.CreatedBy)
+	}
 	_, ts, err := a.api.PostMessageContext(ctx, p.SlackChannel, slack.MsgOptionText(text, false))
 	if err != nil {
 		return t, false, fmt.Errorf("start thread of task %d: %w", t.ID, err)

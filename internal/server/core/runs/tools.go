@@ -151,8 +151,9 @@ func (s *Service) tool(ctx context.Context, r Run, c protocol.ToolCall) (text st
 		text, err := s.sendMessage(ctx, r, from, a)
 		return text, false, err
 
-	case protocol.ToolUniflowState, protocol.ToolCheckPlan, protocol.ToolProposePlan:
-		return s.planTool(ctx, r, from, c)
+	case protocol.ToolUniflowState, protocol.ToolCheckPlan, protocol.ToolProposePlan,
+		protocol.ToolListTasks, protocol.ToolReadTask, protocol.ToolReadKnowledge, protocol.ToolStartTask:
+		return s.companyTool(ctx, r, from, c)
 
 	case protocol.ToolFinish:
 		var a protocol.FinishArgs

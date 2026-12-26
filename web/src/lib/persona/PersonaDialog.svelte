@@ -13,14 +13,14 @@
   import Dialog from '#lib/ui/Dialog.svelte'
   import AgentFields from './AgentFields.svelte'
 
-  let { persona, onsaved, onclose }: { persona?: Persona; onsaved?: (p: Persona) => void; onclose: () => void } = $props()
+  let { persona, company = false, onsaved, onclose }: { persona?: Persona; company?: boolean; onsaved?: (p: Persona) => void; onclose: () => void } = $props()
 
   const workers = createQuery(() => q.workers())
   const offers = $derived(offered(workers.data ?? []))
   let open = $state(true)
   let p = $state<Persona>(untrack(() => persona
     ? ($state.snapshot(persona) as Persona)
-    : { name: '', display_name: '', icon: ':robot_face:', face: 'robot', description: '', agent: [...offers.keys()].sort()[0] ?? 'claude', model: '', effort: '' }))
+    : { name: '', display_name: '', icon: ':robot_face:', face: 'robot', description: '', company, agent: [...offers.keys()].sort()[0] ?? 'claude', model: '', effort: '' }))
   // One the workers do not offer runs all the same.
   const problems = $derived(unoffered(p, offers).map((problem) => `${problem}: runs take the agent's default`))
 
@@ -35,7 +35,7 @@
   const set = (f: Field) => (e: Event) => (p[f] = value(e))
 </script>
 
-<Dialog title={persona ? `Persona ${persona.display_name}` : 'New persona'} size="l" bind:open {onclose} onsubmit={() => save.mutate()}
+<Dialog title={persona ? `Persona ${persona.display_name}` : company ? 'New company agent' : 'New persona'} size="l" bind:open {onclose} onsubmit={() => save.mutate()}
   busy={save.isPending} error={save.error} note="New runs use it; running ones keep their prompt.">
   <div class="faces" role="group" aria-label="Face">
     {#each [...faces, ''] as f (f)}
@@ -50,7 +50,7 @@
     <AgentFields bind:agent={p.agent} bind:model={p.model} bind:effort={p.effort} />
   </div>
   <wa-input label="Description" hint="What it is for; the lead of a team picks by it." value={p.description} oninput={set('description')}></wa-input>
-  {#if !persona}<p class="quiet small">What it is told, you give it next, as its blocks.</p>{/if}
+  {#if !persona}<p class="quiet small">{company ? 'It works in rooms, never in a project, and stays so. ' : ''}What it is told, you give it next, as its blocks.</p>{/if}
   {#each problems as problem (problem)}
     <div class="warn small"><wa-icon name="triangle-exclamation"></wa-icon> {problem}</div>
   {/each}

@@ -15,7 +15,8 @@ import (
 // earlier steps make.
 type world struct {
 	projects map[string]projects.Project
-	personas []string
+	personas []string // of projects
+	company  []string // of rooms
 	envs     []string
 	channels map[string]bool // channels by name the plan makes or finds
 	planned  map[string]projects.Project
@@ -36,7 +37,11 @@ func (s *Service) world(ctx context.Context) (*world, error) {
 		return nil, err
 	}
 	for _, p := range personas {
-		w.personas = append(w.personas, p.Name)
+		if p.Company {
+			w.company = append(w.company, p.Name)
+		} else {
+			w.personas = append(w.personas, p.Name)
+		}
 	}
 	workers, err := s.fleet.List(ctx)
 	if err != nil {
@@ -92,7 +97,7 @@ func (w *world) step(n int, kind string, raw json.RawMessage) (Change, []string)
 			return Change{Step: n, Kind: kind}, bad("%v", err)
 		}
 		return w.channel(n, st, bad)
-	case KindProject:
+	case KindProject, KindRoom:
 		var st ProjectStep
 		if err := strictly(raw, &st); err != nil {
 			return Change{Step: n, Kind: kind}, bad("%v", err)
@@ -105,7 +110,7 @@ func (w *world) step(n int, kind string, raw json.RawMessage) (Change, []string)
 		}
 		return w.task(n, st, bad)
 	}
-	return Change{Step: n, Kind: kind}, bad("no step is of kind %q; there are %s, %s and %s", kind, KindChannel, KindProject, KindTask)
+	return Change{Step: n, Kind: kind}, bad("no step is of kind %q; there are %s, %s, %s and %s", kind, KindChannel, KindProject, KindRoom, KindTask)
 }
 
 // strictly reads a step, refusing a field it does not know.
@@ -135,20 +140,27 @@ func (w *world) channel(n int, st ChannelStep, bad func(string, ...any) []string
 }
 
 func (w *world) project(n int, st ProjectStep, bad func(string, ...any) []string) (Change, []string) {
-	ch := Change{Step: n, Kind: KindProject, Name: st.Name}
+	ch := Change{Step: n, Kind: st.Kind, Name: st.Name}
+	what := projects.Project{Room: st.Kind == KindRoom}.What()
 	var concerns []string
 	if strings.TrimSpace(st.Name) == "" {
-		return ch, bad("a project needs a name")
+		return ch, bad("a %s needs a name", what)
 	}
 	was, exists := w.planned[st.Name]
 	if !exists {
 		was, exists = w.projects[st.Name]
 	}
 	if !exists && (st.Env == nil || st.Lead == nil) {
-		concerns = append(concerns, bad("project %s is new: it needs an env and a lead", st.Name)...)
+		concerns = append(concerns, bad("%s %s is new: it needs an env and a lead", what, st.Name)...)
+	}
+	if exists && was.Room != (st.Kind == KindRoom) {
+		return ch, bad("%s is a %s, not a %s", st.Name, was.What(), what)
+	}
+	if st.Kind == KindRoom && (st.Repos != nil || st.DefaultFlow != nil) {
+		concerns = append(concerns, bad("a room has no repositories and no flows")...)
 	}
 	now := was
-	now.Name = st.Name
+	now.Name, now.Room = st.Name, st.Kind == KindRoom
 	field := func(name, from, to string) {
 		if from != to {
 			ch.Fields = append(ch.Fields, Field{Name: name, From: from, To: to})
@@ -185,11 +197,7 @@ func (w *world) project(n int, st ProjectStep, bad func(string, ...any) []string
 		field("default flow", was.DefaultFlow, *st.DefaultFlow)
 		now.DefaultFlow = *st.DefaultFlow
 	}
-	for _, p := range now.Members() {
-		if p != "" && !slices.Contains(w.personas, p) {
-			concerns = append(concerns, bad("there is no persona %s (%s)", p, strings.Join(w.personas, ", "))...)
-		}
-	}
+	concerns = append(concerns, w.members(now, bad)...)
 	if now.DefaultFlow != "" {
 		if _, ok := now.Flow(now.DefaultFlow); !ok {
 			concerns = append(concerns, bad("project %s has no flow %s to run by default", st.Name, now.DefaultFlow)...)
@@ -207,6 +215,26 @@ func (w *world) project(n int, st ProjectStep, bad func(string, ...any) []string
 	return ch, concerns
 }
 
+// members says who of a project or a room there is not, or is of the
+// other kind.
+func (w *world) members(p projects.Project, bad func(string, ...any) []string) []string {
+	fit, other, where := w.personas, w.company, "is a company agent, and works in rooms only"
+	if p.Room {
+		fit, other, where = w.company, w.personas, "works in projects; a room takes company agents"
+	}
+	var concerns []string
+	for _, m := range p.Members() {
+		switch {
+		case m == "" || slices.Contains(fit, m):
+		case slices.Contains(other, m):
+			concerns = append(concerns, bad("%s %s (%s)", m, where, strings.Join(fit, ", "))...)
+		default:
+			concerns = append(concerns, bad("there is no persona %s (%s)", m, strings.Join(fit, ", "))...)
+		}
+	}
+	return concerns
+}
+
 func (w *world) task(n int, st TaskStep, bad func(string, ...any) []string) (Change, []string) {
 	ch := Change{Step: n, Kind: KindTask, Name: title(st.Text), Action: ActionDo, Fields: []Field{{Name: "project", To: st.Project}}}
 	var concerns []string
@@ -216,6 +244,9 @@ func (w *world) task(n int, st TaskStep, bad func(string, ...any) []string) (Cha
 	}
 	if !ok {
 		concerns = append(concerns, bad("there is no project %s, nor one the plan makes", st.Project)...)
+	}
+	if p.Room {
+		concerns = append(concerns, bad("%s is a room: tasks are done in projects", st.Project)...)
 	}
 	if strings.TrimSpace(st.Text) == "" {
 		concerns = append(concerns, bad("a task needs a text: what is to be done")...)

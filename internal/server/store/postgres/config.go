@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -47,10 +48,10 @@ func (s *Store) SaveSettings(ctx context.Context, v config.Settings) error {
 	return err
 }
 
-const personaCols = `name, display_name, icon, face, description, agent, model, effort, updated_at`
+const personaCols = `name, display_name, icon, face, description, company, agent, model, effort, updated_at`
 
 func scanPersona(r pgx.CollectableRow) (p config.Persona, err error) {
-	err = r.Scan(&p.Name, &p.DisplayName, &p.Icon, &p.Face, &p.Description, &p.Agent, &p.Model, &p.Effort, &p.UpdatedAt)
+	err = r.Scan(&p.Name, &p.DisplayName, &p.Icon, &p.Face, &p.Description, &p.Company, &p.Agent, &p.Model, &p.Effort, &p.UpdatedAt)
 	return p, err
 }
 
@@ -66,11 +67,11 @@ func (s *Store) GetPersona(ctx context.Context, name string) (config.Persona, er
 
 func (s *Store) UpsertPersona(ctx context.Context, p config.Persona) error {
 	_, err := s.q(ctx).Exec(ctx, `
-		INSERT INTO personas (name, display_name, icon, face, description, agent, model, effort)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO personas (name, display_name, icon, face, description, agent, model, effort, company)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (name) DO UPDATE SET display_name = $2, icon = $3, face = $4, description = $5,
 			agent = $6, model = $7, effort = $8, updated_at = now()`,
-		p.Name, p.DisplayName, p.Icon, p.Face, p.Description, p.Agent, p.Model, p.Effort)
+		p.Name, p.DisplayName, p.Icon, p.Face, p.Description, p.Agent, p.Model, p.Effort, p.Company)
 	return refused(err, "persona "+p.Name)
 }
 
@@ -94,15 +95,37 @@ func (s *Store) DeleteText(ctx context.Context, key config.TextKey) error {
 	return err
 }
 
+func (s *Store) ListApprovers(ctx context.Context) ([]config.Approver, error) {
+	rows, err := s.q(ctx).Query(ctx, `SELECT slack_user, name FROM approvers ORDER BY name, slack_user`)
+	return all(rows, err, func(r pgx.CollectableRow) (a config.Approver, err error) {
+		err = r.Scan(&a.SlackUser, &a.Name)
+		return a, err
+	})
+}
+
+func (s *Store) SetApprovers(ctx context.Context, as []config.Approver) error {
+	return s.InTx(ctx, func(ctx context.Context) error {
+		if _, err := s.q(ctx).Exec(ctx, `DELETE FROM approvers`); err != nil {
+			return err
+		}
+		for _, a := range as {
+			if _, err := s.q(ctx).Exec(ctx, `INSERT INTO approvers (slack_user, name) VALUES ($1, $2) ON CONFLICT DO NOTHING`, a.SlackUser, a.Name); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // projects.Store
 
 func (s *Store) CreateProject(ctx context.Context, p *projects.Project) error {
 	// A default flow is checked as the transaction commits.
 	return refused(s.InTx(ctx, func(ctx context.Context) error {
 		err := s.q(ctx).QueryRow(ctx, `
-			INSERT INTO projects (name, slack_channel, env, lead, default_flow, operator)
+			INSERT INTO projects (name, slack_channel, env, lead, default_flow, room)
 			VALUES ($1, NULLIF($2::text, ''), $3, $4, NULLIF($5::text, ''), $6) RETURNING id, created_at`,
-			p.Name, p.SlackChannel, p.Env, p.Persona, p.DefaultFlow, p.Operator).Scan(&p.ID, &p.CreatedAt)
+			p.Name, p.SlackChannel, p.Env, p.Persona, p.DefaultFlow, p.Room).Scan(&p.ID, &p.CreatedAt)
 		if err != nil {
 			return refused(err, "project "+p.Name)
 		}
@@ -114,8 +137,8 @@ func (s *Store) UpdateProject(ctx context.Context, p projects.Project) error {
 	return refused(s.InTx(ctx, func(ctx context.Context) error {
 		tag, err := s.q(ctx).Exec(ctx, `
 			UPDATE projects SET name = $2, slack_channel = NULLIF($3::text, ''), env = $4, lead = $5,
-				default_flow = NULLIF($6::text, ''), operator = $7 WHERE id = $1`,
-			p.ID, p.Name, p.SlackChannel, p.Env, p.Persona, p.DefaultFlow, p.Operator)
+				default_flow = NULLIF($6::text, '') WHERE id = $1`,
+			p.ID, p.Name, p.SlackChannel, p.Env, p.Persona, p.DefaultFlow)
 		if err := affected(tag, refused(err, "project "+p.Name), "project", p.ID); err != nil {
 			return err
 		}
@@ -129,24 +152,35 @@ func (s *Store) UpdateProject(ctx context.Context, p projects.Project) error {
 }
 
 // putProjectParts keeps a project's repositories, team and flows, in
-// their order. The lead is not on the team again.
+// their order.
 func (s *Store) putProjectParts(ctx context.Context, p projects.Project) error {
+	q := s.q(ctx)
+	for i, persona := range teamOf(p) {
+		if _, err := q.Exec(ctx, `INSERT INTO project_team (project_id, persona, position, room) VALUES ($1, $2, $3, $4)`,
+			p.ID, persona, i, p.Room); err != nil {
+			return refused(err, "the team of project "+p.Name)
+		}
+	}
+	return s.putReposAndFlows(ctx, p)
+}
+
+// teamOf is a project's team, each once and without the lead.
+func teamOf(p projects.Project) []string {
+	var out []string
+	for _, persona := range p.Team {
+		if persona != p.Persona && !slices.Contains(out, persona) {
+			out = append(out, persona)
+		}
+	}
+	return out
+}
+
+func (s *Store) putReposAndFlows(ctx context.Context, p projects.Project) error {
 	q := s.q(ctx)
 	for i, r := range p.Repos {
 		if _, err := q.Exec(ctx, `INSERT INTO project_repos (project_id, position, url, base_branch) VALUES ($1, $2, $3, $4)`,
 			p.ID, i, r.URL, r.BaseBranch); err != nil {
 			return err
-		}
-	}
-	seen := map[string]bool{p.Persona: true}
-	for i, persona := range p.Team {
-		if seen[persona] {
-			continue
-		}
-		seen[persona] = true
-		if _, err := q.Exec(ctx, `INSERT INTO project_team (project_id, persona, position) VALUES ($1, $2, $3)`,
-			p.ID, persona, i); err != nil {
-			return refused(err, "the team of project "+p.Name)
 		}
 	}
 	for i, f := range p.Flows {
@@ -188,10 +222,10 @@ func (s *Store) ProjectBySlackChannel(ctx context.Context, channel string) (proj
 // with its repositories, team and flows.
 func (s *Store) projects(ctx context.Context, where string, args ...any) ([]projects.Project, error) {
 	rows, err := s.q(ctx).Query(ctx, `
-		SELECT id, name, coalesce(slack_channel, ''), env, lead, coalesce(default_flow, ''), operator, created_at
+		SELECT id, name, coalesce(slack_channel, ''), env, lead, coalesce(default_flow, ''), room, created_at
 		FROM projects `+where+` ORDER BY id`, args...)
 	ps, err := all(rows, err, func(r pgx.CollectableRow) (p projects.Project, err error) {
-		err = r.Scan(&p.ID, &p.Name, &p.SlackChannel, &p.Env, &p.Persona, &p.DefaultFlow, &p.Operator, &p.CreatedAt)
+		err = r.Scan(&p.ID, &p.Name, &p.SlackChannel, &p.Env, &p.Persona, &p.DefaultFlow, &p.Room, &p.CreatedAt)
 		p.Repos, p.Team, p.Flows = []projects.Repo{}, []string{}, []projects.Flow{}
 		return p, err
 	})

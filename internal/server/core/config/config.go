@@ -4,6 +4,7 @@ package config
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -20,17 +21,20 @@ type Persona struct {
 	DisplayName string `json:"display_name" yaml:"display_name"`
 	// Icon is the Slack emoji its posts have, Face its picture in the web
 	// UI, one of Faces; without one that shows the emoji.
-	Icon        string    `json:"icon" yaml:"icon"`
-	Face        string    `json:"face" yaml:"face"`
-	Description string    `json:"description" yaml:"description"`
-	Agent       string    `json:"agent" yaml:"agent"`
-	Model       string    `json:"model" yaml:"model"`
-	Effort      string    `json:"effort" yaml:"effort"`
-	UpdatedAt   time.Time `json:"updated_at" yaml:"updated_at"`
+	Icon        string `json:"icon" yaml:"icon"`
+	Face        string `json:"face" yaml:"face"`
+	Description string `json:"description" yaml:"description"`
+	// Company makes it a company agent, which works in rooms and in no
+	// project (ADR 0029). It stays what it was made as.
+	Company   bool      `json:"company" yaml:"company"`
+	Agent     string    `json:"agent" yaml:"agent"`
+	Model     string    `json:"model" yaml:"model"`
+	Effort    string    `json:"effort" yaml:"effort"`
+	UpdatedAt time.Time `json:"updated_at" yaml:"updated_at"`
 }
 
 // Faces are the pictures there are, each a file in web/static/faces.
-var Faces = []string{"architect", "engineer", "reviewer", "tester", "robot"}
+var Faces = []string{"architect", "engineer", "reviewer", "tester", "chief", "product", "robot"}
 
 type Store interface {
 	ListPersonas(ctx context.Context) ([]Persona, error)
@@ -42,6 +46,8 @@ type Store interface {
 	ListTexts(ctx context.Context) ([]ChangedText, error)
 	PutText(ctx context.Context, key TextKey, text string) error
 	DeleteText(ctx context.Context, key TextKey) error
+	ListApprovers(ctx context.Context) ([]Approver, error)
+	SetApprovers(ctx context.Context, as []Approver) error
 }
 
 type Service struct {
@@ -78,6 +84,13 @@ func (s *Service) SavePersona(ctx context.Context, p Persona) (Persona, error) {
 		p.DisplayName = p.Name
 	}
 	err := core.Commit(ctx, s.tx, s.pub, func(ctx context.Context) error {
+		was, err := s.store.GetPersona(ctx, p.Name)
+		if err != nil && !errors.Is(err, core.ErrNotFound) {
+			return err
+		}
+		if err == nil && was.Company != p.Company {
+			return fmt.Errorf("persona %s stays what it was made as: make another for the other kind: %w", p.Name, core.ErrConflict)
+		}
 		if err := s.store.UpsertPersona(ctx, p); err != nil {
 			return err
 		}
@@ -85,6 +98,12 @@ func (s *Service) SavePersona(ctx context.Context, p Persona) (Persona, error) {
 		return nil
 	})
 	return p, err
+}
+
+// IsCompany reports whether a persona is a company agent.
+func (s *Service) IsCompany(ctx context.Context, name string) (bool, error) {
+	p, err := s.store.GetPersona(ctx, name)
+	return p.Company, err
 }
 
 // EnsureDefaults seeds the default persona when there is none yet, and

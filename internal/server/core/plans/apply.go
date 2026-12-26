@@ -147,7 +147,7 @@ func (a *applier) step(ctx context.Context, n int, raw json.RawMessage) Result {
 		_ = json.Unmarshal(raw, &st)
 		r.Name = "#" + st.Name
 		r.Action, r.ID, err = a.channel(ctx, st)
-	case KindProject:
+	case KindProject, KindRoom:
 		var st ProjectStep
 		_ = json.Unmarshal(raw, &st)
 		r.Name = st.Name
@@ -196,7 +196,7 @@ func (a *applier) project(ctx context.Context, st ProjectStep) (string, string, 
 	if err != nil {
 		return "", "", err
 	}
-	p, action := projects.Project{Name: st.Name}, ActionAdd
+	p, action := projects.Project{Name: st.Name, Room: st.Kind == KindRoom}, ActionAdd
 	for _, x := range ps {
 		if x.Name == st.Name {
 			p, action = x, ActionChange
