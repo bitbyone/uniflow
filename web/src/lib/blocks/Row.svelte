@@ -107,9 +107,10 @@
     box-shadow: 0 0 0 1px var(--uf-line);
   }
   .kids :global(.block) {
-    background: transparent;
-    box-shadow: 0 0 0 1px var(--uf-line);
     border-radius: var(--uf-radius-control);
+  }
+  .kids :global(.block:not(.inherited)) {
+    box-shadow: var(--uf-shadow-tab);
   }
   .row {
     display: flex;
@@ -152,6 +153,8 @@
     display: block;
     flex: 1;
     min-width: 0;
+    /* Web Awesome gives every button the height of a control. */
+    height: auto;
     padding: 2px 0;
     text-align: left;
   }
@@ -192,11 +195,14 @@
   }
   .kids {
     display: grid;
-    gap: 5px;
-    padding: 0 8px 8px 40px;
+    gap: 6px;
+    margin: 0 8px 8px 36px;
+    padding: 6px;
+    background: var(--uf-tray);
+    border-radius: var(--uf-radius-tray);
   }
   .kids :global(.kids) {
-    padding-left: 26px;
+    margin-left: 24px;
   }
   .add {
     justify-self: start;
@@ -219,11 +225,9 @@
     }
   }
   @media (max-width: 700px) {
-    .kids {
-      padding-left: 16px;
-    }
+    .kids,
     .kids :global(.kids) {
-      padding-left: 12px;
+      margin: 0 6px 6px;
     }
     .sub {
       display: -webkit-box;

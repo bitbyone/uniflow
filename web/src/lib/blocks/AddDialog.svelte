@@ -101,6 +101,7 @@
     align-items: center;
     gap: var(--wa-space-s);
     width: 100%;
+    height: auto;
     min-height: 44px;
     padding: 6px 8px;
     border: 0;
