@@ -314,8 +314,17 @@
       display: flex;
       height: calc(var(--uf-tabbar) + env(safe-area-inset-bottom));
       padding: 0 var(--wa-space-xs) env(safe-area-inset-bottom);
-      background: var(--uf-card);
+      /* The page shows through, less towards the bottom: Android's strip
+         under it is one solid colour, theme_color in manifest.json. */
+      background: linear-gradient(color-mix(in oklab, var(--uf-card) 30%, transparent), color-mix(in oklab, var(--uf-card) 45%, transparent) 40%, var(--uf-card));
+      -webkit-backdrop-filter: blur(8px) saturate(1.8);
+      backdrop-filter: blur(8px) saturate(1.8);
       box-shadow: var(--uf-shadow-panel);
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .tabbar {
+        background: var(--uf-card);
+      }
     }
     .tabbar > * {
       position: relative;
