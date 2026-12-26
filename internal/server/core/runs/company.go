@@ -3,17 +3,20 @@ package runs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
+	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
 
-// The agents of uniflow's control project plan its configuration: they
-// read it, check plans and propose them; the person applies them, never
-// an agent (ADR 0020).
+// Company agents work in rooms, outside the projects: they see all of
+// uniflow, start tasks in projects, whose end their own task hears of, and
+// plan uniflow's configuration, which the person applies, never an agent
+// (ADR 0020, ADR 0029).
 
 // The answers to a plan proposed.
 const (
@@ -21,18 +24,42 @@ const (
 	rejectPlan = "Reject"
 )
 
-func (s *Service) planTool(ctx context.Context, r Run, from tasks.Author, c protocol.ToolCall) (string, bool, error) {
+func (s *Service) companyTool(ctx context.Context, r Run, from tasks.Author, c protocol.ToolCall) (string, bool, error) {
 	tm, err := s.team(ctx, r.TaskID)
 	if err != nil {
 		return "", false, err
 	}
-	if !tm.project.Operator {
-		return "", false, fmt.Errorf("only the agents of uniflow's control project plan its configuration")
+	if !tm.project.Room {
+		return "", false, fmt.Errorf("only company agents, in a room, have %s", c.Tool)
 	}
-	if c.Tool == protocol.ToolUniflowState {
-		text, err := s.uniflowState(ctx)
-		return text, false, err
+	var text string
+	switch c.Tool {
+	case protocol.ToolUniflowState:
+		text, err = s.uniflowState(ctx)
+	case protocol.ToolListTasks:
+		text, err = with(c, func(a protocol.ListTasksArgs) (string, error) { return s.listTasks(ctx, a) })
+	case protocol.ToolReadTask:
+		text, err = with(c, func(a protocol.ReadTaskArgs) (string, error) { return s.readTask(ctx, a.Task) })
+	case protocol.ToolReadKnowledge:
+		text, err = with(c, func(a protocol.ReadKnowledgeArgs) (string, error) { return s.readKnowledge(ctx, a.Item) })
+	case protocol.ToolStartTask:
+		text, err = with(c, func(a protocol.StartTaskArgs) (string, error) { return s.startTask(ctx, r, from, a) })
+	default:
+		return s.planTool(ctx, r, from, c)
 	}
+	return text, false, err
+}
+
+// with reads a call's arguments and serves it.
+func with[A any](c protocol.ToolCall, f func(A) (string, error)) (string, error) {
+	var a A
+	if err := decode(c.Args, &a); err != nil {
+		return "", err
+	}
+	return f(a)
+}
+
+func (s *Service) planTool(ctx context.Context, r Run, from tasks.Author, c protocol.ToolCall) (string, bool, error) {
 	var a protocol.PlanArgs
 	if err := decode(c.Args, &a); err != nil {
 		return "", false, err
@@ -65,6 +92,24 @@ func (s *Service) planTool(ctx context.Context, r Run, from tasks.Author, c prot
 	return "", err == nil, err
 }
 
+// MayAnswer reports whether a Slack user may give an answer: a plan is
+// applied by its approvers alone, when some are named.
+func (s *Service) MayAnswer(ctx context.Context, questionID int64, answer, slackUser string) (bool, string, error) {
+	if strings.TrimSpace(answer) != applyPlan {
+		return true, "", nil
+	}
+	if _, err := s.Plans.ByQuestion(ctx, questionID); errors.Is(err, core.ErrNotFound) {
+		return true, "", nil
+	} else if err != nil {
+		return false, "", err
+	}
+	ok, names, err := s.Config.MayApprove(ctx, slackUser)
+	if err != nil || ok {
+		return ok, "", err
+	}
+	return false, "Only " + strings.Join(names, ", ") + " may apply a plan.", nil
+}
+
 // planText is a plan as the person decides on it: its summary and what
 // each step changes.
 func planText(p plans.Plan, c plans.Check) string {
@@ -88,7 +133,7 @@ func planText(p plans.Plan, c plans.Check) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// uniflowState is what an operator plans from.
+// uniflowState is what a company agent answers and plans from.
 func (s *Service) uniflowState(ctx context.Context) (string, error) {
 	state, err := s.Plans.State(ctx)
 	if err != nil {
@@ -98,10 +143,13 @@ func (s *Service) uniflowState(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	type persona struct{ Name, DisplayName, Description, Agent, Model, Effort string }
+	type persona struct {
+		Name, DisplayName, Description, Agent, Model, Effort string
+		Company                                              bool
+	}
 	ps := []persona{}
 	for _, p := range personas {
-		ps = append(ps, persona{p.Name, p.DisplayName, p.Description, p.Agent, p.Model, p.Effort})
+		ps = append(ps, persona{p.Name, p.DisplayName, p.Description, p.Agent, p.Model, p.Effort, p.Company})
 	}
 	workers, err := s.Fleet.List(ctx)
 	if err != nil {

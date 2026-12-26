@@ -21,6 +21,7 @@ oauth_config:
       - users:read           # the names of who wrote, and whom a plan invites
       - channels:read        # a plan's channel found by its name
       - groups:read
+      - channels:join        # a plan's channel that is there already joined
       - channels:manage      # a plan's public channel made, people invited
       - groups:write         # and a private one
 settings:

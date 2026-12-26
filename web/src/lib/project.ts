@@ -51,6 +51,14 @@ export function notSignedIn(workers: Worker[], env: string): Map<string, string>
   )
 }
 
+// Rooms are kept as projects are; most of what lists projects means those
+// that are not rooms.
+export const onlyProjects = (ps: Project[] | undefined) => (ps ?? []).filter((p) => !p.room)
+export const onlyRooms = (ps: Project[] | undefined) => (ps ?? []).filter((p) => p.room)
+
+// fitting are the personas a project or a room may have.
+export const fitting = (p: Project, personas: Persona[]) => personas.filter((x) => x.company === p.room)
+
 // members are the lead and its team, with their personas where known.
 export function members(p: Project, personas: Persona[]): { name: string; lead: boolean; persona?: Persona }[] {
   return [p.persona, ...(p.team ?? [])].map((name, i) => ({ name, lead: i === 0, persona: personas.find((x) => x.name === name) }))

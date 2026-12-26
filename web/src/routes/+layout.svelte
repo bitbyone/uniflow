@@ -16,9 +16,10 @@
     return connectLive()
   })
 
-  // Opening a project's page makes it the one the person is in.
+  // Opening a project's page makes it the one the person is in; a room is
+  // no project.
   $effect(() => {
-    if (page.route.id?.startsWith('/projects/[id]') && page.data.id) setProject(page.data.id)
+    if (page.route.id?.startsWith('/projects/[id]') && page.data.id && !page.data.room) setProject(page.data.id)
   })
 
   // The devtools load only when turned on.

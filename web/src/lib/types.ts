@@ -13,6 +13,8 @@ export interface Task {
   lead: string
   flow: string
   created_by: string
+  // The room's task a company agent started it from, 0 for none.
+  from_task: number
   slack_channel: string
   slack_thread_ts: string
   created_at: string
@@ -112,8 +114,9 @@ export interface Project {
   // it names another, and none leaves it to the lead.
   flows: ProjectFlow[] | null
   default_flow: string
-  // uniflow's control project: its agents plan uniflow's configuration.
-  operator?: boolean
+  // A room: a channel outside the projects, where company agents work
+  // (ADR 0029). It has no repositories and no flows.
+  room: boolean
 }
 
 // A plan of uniflow's configuration (ADR 0020).
@@ -208,11 +211,13 @@ export interface Spent {
 export interface Persona {
   name: string
   display_name: string
-  // The Slack emoji of its posts.
+  // The Slack emoji it has without a face.
   icon: string
   // Its picture here, one of faces; none shows the emoji.
   face: string
   description: string
+  // A company agent works in rooms, any other in projects.
+  company: boolean
   agent: string
   model: string
   effort: string
@@ -589,7 +594,7 @@ export interface PersonaPreview {
   // when none did.
   measured: { task_id: number; persona: string; at: string; start: number; size: number; own: number } | null
 }
-export type PartKind = 'block' | 'skills' | 'docs' | 'mcp' | 'task' | 'thread' | 'work' | 'team' | 'operator' | 'step'
+export type PartKind = 'block' | 'skills' | 'docs' | 'mcp' | 'task' | 'thread' | 'work' | 'team' | 'company' | 'step'
 export interface PromptPart {
   kind: PartKind
   // The text of uniflow's it was made with, '' for a block.
@@ -618,4 +623,16 @@ export interface MCPChoice extends MCPGiven {
   left_out: string
   tokens: number
   by_tool: Record<string, number>
+}
+
+// Approver is someone who may apply plans from Slack.
+export interface Approver {
+  slack_user: string
+  name: string
+}
+export interface Approvers {
+  approvers: Approver[]
+  // Those in Slack who could be named.
+  people: Approver[]
+  problem?: string
 }

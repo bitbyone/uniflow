@@ -47,7 +47,7 @@
     return [
       { ok: env.ok, text: `Env ${project.env} ${env.text}`, fix: env.workers.length ? '/workers' : `/projects/${data.id}/settings` },
       { ok: !!project.slack_channel, text: project.slack_channel ? `Slack channel ${project.slack_channel}` : 'No Slack channel: tasks start from the web UI only', fix: `/projects/${data.id}/settings` },
-      { ok: (project.repos ?? []).length > 0, text: `${(project.repos ?? []).length} repositories`, fix: `/projects/${data.id}/settings` },
+      ...(project.room ? [] : [{ ok: (project.repos ?? []).length > 0, text: `${(project.repos ?? []).length} repositories`, fix: `/projects/${data.id}/settings` }]),
       { ok: unreachable.length === 0, text: unreachable.length ? unreachable.join('; ') : `${team.length} personas, all on a worker and signed in`,
         fix: unreachable.some((u) => u.includes('signed in')) ? '/workers' : `/projects/${data.id}/team` },
     ]
@@ -78,11 +78,11 @@
         {#if recent.length}
           <TaskTable tasks={recent} short />
         {:else}
-          <Empty icon="list-check">No tasks yet. Start one, or write in its Slack channel.</Empty>
+          <Empty icon="list-check">{project.room ? 'Nothing asked yet. Mention @uniflow in its Slack channel, or start here.' : 'No tasks yet. Start one, or write in its Slack channel.'}</Empty>
         {/if}
       </Card>
 
-      <Card title="Repositories" flush>
+      {#if !project.room}<Card title="Repositories" flush>
         {#snippet actions()}{#if o?.last_activity}<span class="quiet tiny">last activity <wa-relative-time date={o.last_activity} sync></wa-relative-time></span>{/if}{/snippet}
         <ul class="list">
           {#each project.repos ?? [] as r (r.url)}
@@ -95,11 +95,11 @@
             <li class="quiet">None: its agents start with an empty task.</li>
           {/each}
         </ul>
-      </Card>
+      </Card>{/if}
     </div>
 
     <div class="stack">
-      <Card title="Team" flush>
+      <Card title={project.room ? 'Agents' : 'Team'} flush>
         {#snippet actions()}<a href="/projects/{data.id}/team">Manage</a>{/snippet}
         <ul class="list">
           {#each team as m (m.name)}

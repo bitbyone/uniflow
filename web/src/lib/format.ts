@@ -41,7 +41,7 @@ export function emoji(code: string): string {
 
 // The pictures a persona may have, each in static/faces, with a simpler
 // one for where it is small.
-export const faces = ['architect', 'engineer', 'reviewer', 'tester', 'robot']
+export const faces = ['architect', 'engineer', 'reviewer', 'tester', 'chief', 'product', 'robot']
 
 // money says a cost shortly: $0.28, $12.40; nothing known, a dash.
 export function money(amount: number, currency = ''): string {

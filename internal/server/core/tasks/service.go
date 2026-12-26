@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -57,6 +58,16 @@ func (s *Service) Questions(ctx context.Context, taskID int64) ([]Question, erro
 	return s.store.ListQuestions(ctx, taskID)
 }
 
+func (s *Service) Question(ctx context.Context, id int64) (Question, error) {
+	var q Question
+	err := s.tx.InTx(ctx, func(ctx context.Context) error {
+		var err error
+		q, err = s.store.LockQuestion(ctx, id)
+		return err
+	})
+	return q, err
+}
+
 func (s *Service) Attachment(ctx context.Context, id int64) (Attachment, error) {
 	return s.store.GetAttachment(ctx, id)
 }
@@ -75,16 +86,27 @@ type NewTask struct {
 	Flow          string
 	SlackChannel  string
 	SlackThreadTS string
+	// SlackTS is the message itself, when it is not the thread's first.
+	SlackTS string
+	// From is the company agent that starts it, and FromTask the task it
+	// does so from, instead of a person.
+	From     *Author
+	FromTask int64
 }
 
-// Open starts a task from the person's first message.
+// Open starts a task from its first message, the person's or a company
+// agent's.
 func (s *Service) Open(ctx context.Context, n NewTask) (Task, error) {
 	text := strings.TrimSpace(n.Text)
 	if text == "" || n.ProjectID == 0 {
 		return Task{}, fmt.Errorf("a task needs a project and a message: %w", core.ErrInvalid)
 	}
+	author := Human(n.By)
+	if n.From != nil {
+		author = *n.From
+	}
 	t := Task{
-		ProjectID: n.ProjectID, Title: title(text), State: StateQueued, CreatedBy: n.By,
+		ProjectID: n.ProjectID, Title: title(text), State: StateQueued, CreatedBy: author.DisplayName, FromTask: n.FromTask,
 		SlackChannel: n.SlackChannel, SlackThreadTS: n.SlackThreadTS,
 	}
 	err := s.commit(ctx, func(ctx context.Context) error {
@@ -99,11 +121,11 @@ func (s *Service) Open(ctx context.Context, n NewTask) (Task, error) {
 		if err := s.store.CreateTask(ctx, &t); err != nil {
 			return err
 		}
-		if err := s.Record(ctx, Event{TaskID: t.ID, Kind: EventTaskState, Actor: n.By, ActorKind: AuthorHuman,
+		if err := s.Record(ctx, Event{TaskID: t.ID, Kind: EventTaskState, Actor: author.Name, ActorKind: author.Kind,
 			Summary: "opened: " + t.Title, Data: EventData(map[string]any{"to": t.State})}); err != nil {
 			return err
 		}
-		m := Message{TaskID: t.ID, Author: Human(n.By), Text: text, SlackTS: n.SlackThreadTS}
+		m := Message{TaskID: t.ID, Author: author, Text: text, SlackTS: cmp.Or(n.SlackTS, n.SlackThreadTS)}
 		if err := s.addMessage(ctx, &m); err != nil {
 			return err
 		}
@@ -208,7 +230,10 @@ func (s *Service) Close(ctx context.Context, taskID int64, by string) error {
 		if err := s.addMessage(ctx, &m); err != nil {
 			return err
 		}
-		return s.hooks.TaskClosed(ctx, t)
+		if err := s.hooks.TaskClosed(ctx, t); err != nil {
+			return err
+		}
+		return s.ended(ctx, t, system, m.Text)
 	})
 }
 
@@ -294,8 +319,19 @@ func (s *Service) Finish(ctx context.Context, taskID int64, from Author, summary
 			return err
 		}
 		t.StatusText = ""
-		return s.setState(ctx, t, StateDone)
+		if err := s.setState(ctx, t, StateDone); err != nil {
+			return err
+		}
+		return s.ended(ctx, *t, from, summary)
 	})
+}
+
+// ended tells the task it was started from what came of it.
+func (s *Service) ended(ctx context.Context, t Task, from Author, what string) error {
+	if t.FromTask == 0 {
+		return nil
+	}
+	return s.hooks.TaskEnded(ctx, t, from, what)
 }
 
 // Fail ends an active task with what went wrong; a new message reopens it.
@@ -307,7 +343,10 @@ func (s *Service) Fail(ctx context.Context, taskID int64, why string) error {
 		if err := s.setState(ctx, t, StateFailed); err != nil {
 			return err
 		}
-		return s.addMessage(ctx, &Message{TaskID: taskID, Author: system, Text: why + "\nReply in the thread to try again."})
+		if err := s.addMessage(ctx, &Message{TaskID: taskID, Author: system, Text: why + "\nReply in the thread to try again."}); err != nil {
+			return err
+		}
+		return s.ended(ctx, *t, system, why)
 	})
 }
 

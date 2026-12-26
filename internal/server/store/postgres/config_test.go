@@ -30,7 +30,7 @@ func TestTheConfigurationIsKeptWithItsPartsInOrder(t *testing.T) {
 	if one, err := st.GetPersona(ctx, "architect"); err != nil || one.Face != "architect" || one.Agent != "claude" {
 		t.Fatalf("persona %+v, %v", one, err)
 	}
-	p := projects.Project{Name: "web", Env: "dev", Persona: "engineer", SlackChannel: "C1", Operator: true,
+	p := projects.Project{Name: "web", Env: "dev", Persona: "engineer", SlackChannel: "C1",
 		Repos:       []projects.Repo{{URL: "https://x/b.git", BaseBranch: "main"}, {URL: "https://x/a.git"}},
 		Team:        []string{"reviewer", "engineer", "architect"},
 		Flows:       []projects.Flow{{Name: "review", Source: "# kept\nname: review\n"}, {Name: "build", Source: "name: build\n"}},
@@ -41,7 +41,7 @@ func TestTheConfigurationIsKeptWithItsPartsInOrder(t *testing.T) {
 	got, err := st.ProjectBySlackChannel(ctx, "C1")
 	must(t, err)
 
-	if got.ID != p.ID || !got.Operator || got.DefaultFlow != "review" || got.Repos[0].URL != "https://x/b.git" || got.Repos[1].BaseBranch != "" {
+	if got.ID != p.ID || got.DefaultFlow != "review" || got.Repos[0].URL != "https://x/b.git" || got.Repos[1].BaseBranch != "" {
 		t.Fatalf("project %+v", got)
 	}
 	if strings.Join(got.Team, ",") != "reviewer,architect" || got.Flows[0].Source != "# kept\nname: review\n" || got.Flows[1].Name != "build" {
@@ -172,15 +172,49 @@ func TestOnlyChangedTextsAreKept(t *testing.T) {
 	st := open(t, ctx)
 	must(t, st.PutText(ctx, config.TextWork, "One"))
 	must(t, st.PutText(ctx, config.TextWork, "Two"))
-	must(t, st.PutText(ctx, config.TextOperator, ""))
+	must(t, st.PutText(ctx, config.TextCompany, ""))
 
 	got, err := st.ListTexts(ctx)
 	must(t, err)
-	if len(got) != 2 || got[0].Key != config.TextOperator || got[1].Text != "Two" || got[1].UpdatedAt.IsZero() {
+	if len(got) != 2 || got[0].Key != config.TextCompany || got[1].Text != "Two" || got[1].UpdatedAt.IsZero() {
 		t.Fatalf("texts %+v", got)
 	}
 	must(t, st.DeleteText(ctx, config.TextWork))
 	if got, err = st.ListTexts(ctx); err != nil || len(got) != 1 {
 		t.Fatalf("after the reset %+v, %v", got, err)
+	}
+}
+
+func TestTheDatabaseKeepsCompanyAgentsOutOfProjects(t *testing.T) {
+	ctx := context.Background()
+	st := open(t, ctx)
+	must(t, st.UpsertPersona(ctx, config.Persona{Name: "engineer", DisplayName: "Engineer", Agent: "claude"}))
+	must(t, st.UpsertPersona(ctx, config.Persona{Name: "chief", DisplayName: "Chief", Agent: "claude", Company: true}))
+	must(t, st.UpsertPersona(ctx, config.Persona{Name: "product", DisplayName: "Product", Agent: "claude", Company: true}))
+	room := projects.Project{Name: "all-hands", Env: "dev", Persona: "chief", Team: []string{"product"}, Room: true}
+	must(t, st.CreateProject(ctx, &room))
+	if got, err := st.GetProject(ctx, room.ID); err != nil || !got.Room || strings.Join(got.Team, ",") != "product" {
+		t.Fatalf("room %+v, %v", got, err)
+	}
+	for _, p := range []projects.Project{
+		{Name: "a", Env: "dev", Persona: "chief"},
+		{Name: "b", Env: "dev", Persona: "engineer", Team: []string{"chief"}},
+		{Name: "c", Env: "dev", Persona: "engineer", Room: true},
+	} {
+		if err := st.CreateProject(ctx, &p); !errors.Is(err, core.ErrInvalid) {
+			t.Errorf("%s: %v", p.Name, err)
+		}
+	}
+	first := tasks.Task{ProjectID: room.ID, Title: "ask", State: tasks.StateQueued}
+	must(t, st.CreateTask(ctx, &first))
+	second := tasks.Task{ProjectID: room.ID, Title: "do", State: tasks.StateQueued, FromTask: first.ID}
+	must(t, st.CreateTask(ctx, &second))
+	if got, err := st.GetTask(ctx, second.ID); err != nil || got.FromTask != first.ID {
+		t.Fatalf("task %+v, %v", got, err)
+	}
+	must(t, st.SetApprovers(ctx, []config.Approver{{SlackUser: "U1", Name: "Jan"}}))
+	must(t, st.SetApprovers(ctx, []config.Approver{{SlackUser: "U2", Name: "Eva"}}))
+	if got, err := st.ListApprovers(ctx); err != nil || len(got) != 1 || got[0].Name != "Eva" {
+		t.Fatalf("approvers %+v, %v", got, err)
 	}
 }

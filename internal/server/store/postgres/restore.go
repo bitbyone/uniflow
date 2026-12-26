@@ -41,13 +41,7 @@ func (s *Store) Restore(ctx context.Context, c Configuration) error {
 			}
 		}
 		for _, p := range c.Projects {
-			if _, err := q.Exec(ctx, `
-				INSERT INTO projects (id, name, slack_channel, env, lead, default_flow, operator, created_at)
-				VALUES ($1, $2, NULLIF($3::text, ''), $4, $5, NULLIF($6::text, ''), $7, $8)`,
-				p.ID, p.Name, p.SlackChannel, p.Env, p.Persona, p.DefaultFlow, p.Operator, p.CreatedAt); err != nil {
-				return refused(err, "project "+p.Name)
-			}
-			if err := s.putProjectParts(ctx, p); err != nil {
+			if err := s.restoreProject(ctx, p); err != nil {
 				return err
 			}
 		}
@@ -68,4 +62,23 @@ func (s *Store) Restore(ctx context.Context, c Configuration) error {
 		}
 		return nil
 	})
+}
+
+func (s *Store) restoreProject(ctx context.Context, p projects.Project) error {
+	q := s.q(ctx)
+	if _, err := q.Exec(ctx, `
+		INSERT INTO projects (id, name, slack_channel, env, lead, default_flow, created_at)
+		VALUES ($1, $2, NULLIF($3::text, ''), $4, $5, NULLIF($6::text, ''), $7)`,
+		p.ID, p.Name, p.SlackChannel, p.Env, p.Persona, p.DefaultFlow, p.CreatedAt); err != nil {
+		return refused(err, "project "+p.Name)
+	}
+	for i, persona := range teamOf(p) {
+		if _, err := q.Exec(ctx, `INSERT INTO project_team (project_id, persona, position) VALUES ($1, $2, $3)`, p.ID, persona, i); err != nil {
+			return refused(err, "the team of project "+p.Name)
+		}
+	}
+	if err := s.putReposAndFlows(ctx, p); err != nil {
+		return err
+	}
+	return nil
 }

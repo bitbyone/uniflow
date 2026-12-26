@@ -5,6 +5,7 @@
   import { q } from '#lib/queries.ts'
   import type { SettingsChange } from '#lib/types.ts'
   import Card from '#lib/ui/Card.svelte'
+  import Approvers from './Approvers.svelte'
   import FormActions from '#lib/ui/FormActions.svelte'
   import Page from '#lib/ui/Page.svelte'
 
@@ -77,6 +78,7 @@
 
     <FormActions busy={save.isPending} saved={save.isSuccess} error={save.error} />
   </form>
+  <Approvers />
 </Page>
 
 <style>

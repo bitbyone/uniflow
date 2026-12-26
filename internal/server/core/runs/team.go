@@ -246,6 +246,9 @@ func (s *Service) teamwork(ctx context.Context, tm team, persona string) (config
 		}
 		fmt.Fprintf(&b, "- %s (%s%s): %s\n", p.Name, p.DisplayName, role, cmp.Or(p.Description, "no description"))
 	}
+	if tm.project.Room {
+		return config.TextRoomTeam, map[string]any{"Lead": tm.lead, "Leads": persona == tm.lead, "Team": strings.TrimSpace(b.String())}, nil
+	}
 	data := map[string]any{"Branch": branch(tm, persona), "Team": strings.TrimSpace(b.String())}
 	if persona == tm.lead {
 		return config.TextLead, data, nil

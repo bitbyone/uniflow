@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A project's space: its name and how it stands, and its own pages. Its
+  // A project's space, or a room's, with fewer pages: its name and how it stands, and its own pages. Its
   // tasks are a page of their own in the sidebar.
   import { page } from '$app/state'
   import { createQuery } from '@tanstack/svelte-query'
@@ -19,7 +19,12 @@
   const slack = $derived(slackLink(project?.slack_channel ?? ''))
 
   const base = $derived(`/projects/${data.id}`)
-  const tabs = $derived([
+  const tabs = $derived(project?.room ? [
+    { href: base, label: 'Overview' },
+    { href: `${base}/team`, label: 'Agents' },
+    { href: `${base}/blocks`, label: 'For the room' },
+    { href: `${base}/settings`, label: 'Settings' },
+  ] : [
     { href: base, label: 'Overview' },
     { href: `${base}/team`, label: 'Team' },
     { href: `${base}/blocks`, label: 'For the team' },
@@ -36,7 +41,7 @@
 {:else if page.route.id === '/projects/[id]/tasks'}
   {@render children()}
 {:else}
-  <Page title={project.name} crumbs={[{ label: 'Projects', href: '/projects' }]} {tabs}>
+  <Page title={project.name} crumbs={project.room ? [{ label: 'Company', href: '/company' }, { label: 'Rooms', href: '/company/rooms' }] : [{ label: 'Projects', href: '/projects' }]} {tabs}>
     {#snippet subtitle()}
       {#if env}<span>{project.env} {env.text}</span><State tone={env.ok ? 'done' : 'waiting'} label={env.ok ? 'Ready' : 'Not ready'} />{/if}
       <span><wa-icon name="slack"></wa-icon> {project.slack_channel || 'no Slack channel'}</span>

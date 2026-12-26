@@ -51,6 +51,7 @@ import coins from '@fortawesome/fontawesome-free/svgs/solid/coins.svg?raw'
 import folder from '@fortawesome/fontawesome-free/svgs/solid/folder.svg?raw'
 import bars from '@fortawesome/fontawesome-free/svgs/solid/bars.svg?raw'
 import alignLeft from '@fortawesome/fontawesome-free/svgs/solid/align-left.svg?raw'
+import comments from '@fortawesome/fontawesome-free/svgs/solid/comments.svg?raw'
 import layerGroup from '@fortawesome/fontawesome-free/svgs/solid/layer-group.svg?raw'
 import eyeSlash from '@fortawesome/fontawesome-free/svgs/solid/eye-slash.svg?raw'
 import clone from '@fortawesome/fontawesome-free/svgs/solid/clone.svg?raw'
@@ -108,6 +109,7 @@ const icons: Record<string, string> = {
   'folder': folder,
   'bars': bars,
   'align-left': alignLeft,
+  comments,
   'layer-group': layerGroup,
   'eye-slash': eyeSlash,
   'clone': clone,

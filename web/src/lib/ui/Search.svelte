@@ -15,11 +15,11 @@
   let field = $state<HTMLElement>()
 
   const pages = [
-    ['Projects', '/projects', 'folder-open'], ['All tasks', '/tasks', 'list-check'], ['Company', '/company', 'building'], ['Personas', '/company/personas', 'robot'], ['Knowledge', '/knowledge', 'book'],
+    ['Projects', '/projects', 'folder-open'], ['All tasks', '/tasks', 'list-check'], ['Company', '/company', 'building'], ['Personas', '/company/personas', 'robot'], ['Rooms', '/company/rooms', 'comments'], ['Knowledge', '/knowledge', 'book'],
     ['Plans', '/plans', 'clipboard-list'], ['Workers', '/workers', 'server'], ['Settings', '/settings', 'gear'],
   ]
   const all = $derived([
-    ...(projects.data ?? []).map((p) => ({ label: p.name, kind: 'Project', href: `/projects/${p.id}`, icon: 'folder' })),
+    ...(projects.data ?? []).map((p) => ({ label: p.name, kind: p.room ? 'Room' : 'Project', href: `/projects/${p.id}`, icon: p.room ? 'comments' : 'folder' })),
     ...pages.map(([label, href, icon]) => ({ label, kind: 'Page', href, icon })),
     ...(tasks.data ?? []).map((t) => ({ label: `#${t.id} ${t.title}`, kind: 'Task', href: `/tasks/${t.id}`, icon: 'list-check' })),
   ])

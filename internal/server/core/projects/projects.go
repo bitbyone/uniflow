@@ -29,10 +29,19 @@ type Project struct {
 	// lead.
 	Flows       []Flow `json:"flows" yaml:"flows,omitempty"`
 	DefaultFlow string `json:"default_flow" yaml:"default_flow,omitempty"`
-	// Operator makes it uniflow's control project: its agents may plan
-	// uniflow's configuration, which the person applies (ADR 0020).
-	Operator  bool      `json:"operator" yaml:"operator,omitempty"`
+	// Room makes it a room: a channel outside the projects, where company
+	// agents answer, plan uniflow's configuration and hand work to the
+	// projects (ADR 0029). It stays what it was made as.
+	Room      bool      `json:"room" yaml:"room,omitempty"`
 	CreatedAt time.Time `json:"created_at" yaml:"created_at"`
+}
+
+// What it is, as a person says it.
+func (p Project) What() string {
+	if p.Room {
+		return "room"
+	}
+	return "project"
 }
 
 // Members are the lead and the team.
@@ -74,14 +83,20 @@ type Store interface {
 	ProjectBySlackChannel(ctx context.Context, channel string) (Project, error)
 }
 
-type Service struct {
-	store Store
-	tx    core.TxRunner
-	pub   core.Publisher
+// Personas says which personas are company agents. Implemented by config.
+type Personas interface {
+	IsCompany(ctx context.Context, name string) (bool, error)
 }
 
-func NewService(store Store, tx core.TxRunner, pub core.Publisher) *Service {
-	return &Service{store: store, tx: tx, pub: pub}
+type Service struct {
+	store    Store
+	tx       core.TxRunner
+	pub      core.Publisher
+	personas Personas
+}
+
+func NewService(store Store, tx core.TxRunner, pub core.Publisher, personas Personas) *Service {
+	return &Service{store: store, tx: tx, pub: pub, personas: personas}
 }
 
 func (s *Service) List(ctx context.Context) ([]Project, error) { return s.store.ListProjects(ctx) }
@@ -106,6 +121,9 @@ func (s *Service) Save(ctx context.Context, p Project) (Project, error) {
 				return fmt.Errorf("channel %s belongs to project %s: %w", p.SlackChannel, other.Name, core.ErrConflict)
 			}
 		}
+		if err := s.fits(ctx, p); err != nil {
+			return err
+		}
 		var err error
 		if p.ID == 0 {
 			err = s.store.CreateProject(ctx, &p)
@@ -118,16 +136,46 @@ func (s *Service) Save(ctx context.Context, p Project) (Project, error) {
 	return p, err
 }
 
+// fits reports whether a project stays what it was made as, and is led
+// and worked on by personas of its kind.
+func (s *Service) fits(ctx context.Context, p Project) error {
+	if p.ID != 0 {
+		was, err := s.store.GetProject(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		if was.Room != p.Room {
+			return fmt.Errorf("%s stays the %s it was made as: %w", p.Name, was.What(), core.ErrConflict)
+		}
+	}
+	for _, m := range p.Members() {
+		company, err := s.personas.IsCompany(ctx, m)
+		if err != nil {
+			return fmt.Errorf("%s %s: %w: %w", p.What(), p.Name, err, core.ErrInvalid)
+		}
+		if company && !p.Room {
+			return fmt.Errorf("%s is a company agent, and works in rooms, not in project %s: %w", m, p.Name, core.ErrInvalid)
+		}
+		if !company && p.Room {
+			return fmt.Errorf("%s works in projects; room %s takes company agents: %w", m, p.Name, core.ErrInvalid)
+		}
+	}
+	return nil
+}
+
 func normalize(p *Project) error {
 	p.Name = strings.TrimSpace(p.Name)
 	if p.Name == "" {
-		return fmt.Errorf("project needs a name: %w", core.ErrInvalid)
+		return fmt.Errorf("%s needs a name: %w", p.What(), core.ErrInvalid)
+	}
+	if p.Room && (len(p.Repos) > 0 || len(p.Flows) > 0) {
+		return fmt.Errorf("room %s has no repositories and no flows: %w", p.Name, core.ErrInvalid)
 	}
 	if p.Env == "" {
-		return fmt.Errorf("project %s needs a unibox env: %w", p.Name, core.ErrInvalid)
+		return fmt.Errorf("%s %s needs a unibox env: %w", p.What(), p.Name, core.ErrInvalid)
 	}
 	if p.Persona == "" {
-		return fmt.Errorf("project %s needs a lead persona: %w", p.Name, core.ErrInvalid)
+		return fmt.Errorf("%s %s needs a lead persona: %w", p.What(), p.Name, core.ErrInvalid)
 	}
 	team := []string{}
 	for _, t := range p.Team {
