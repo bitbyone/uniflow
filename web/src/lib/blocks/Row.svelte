@@ -98,20 +98,20 @@
 <style>
   .block {
     min-width: 0;
-    background: var(--uf-card);
+    background: var(--uf-block);
     border-radius: var(--uf-radius-card);
     box-shadow: var(--uf-shadow-card);
   }
   .block.holds {
-    background: var(--uf-holds);
+    background: var(--uf-block-open);
   }
   .block.inherited {
-    background: var(--uf-sunken);
+    background: var(--uf-block-inherited);
     box-shadow: 0 0 0 1px var(--uf-line);
   }
-  /* A step lighter than what it is in, however deep that is. */
+  /* A step from what it is in, however deep that is. */
   .kids :global(.block) {
-    background: var(--uf-rise);
+    background: var(--uf-block-step);
     border-radius: var(--uf-radius-control);
   }
   .kids :global(.block:not(.inherited)) {
@@ -170,14 +170,11 @@
   .sub {
     display: block;
     overflow: hidden;
-    color: var(--wa-color-text-quiet);
+    /* Legible on the lightest block too. */
+    color: color-mix(in oklab, var(--wa-color-text-quiet), var(--wa-color-text-normal) 35%);
     font-size: var(--wa-font-size-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  /* Legible on the lighter cards too. */
-  .kids :global(.sub) {
-    color: color-mix(in oklab, var(--wa-color-text-quiet), var(--wa-color-text-normal) 35%);
   }
   .hidden > .row .name b {
     color: var(--wa-color-text-quiet);
