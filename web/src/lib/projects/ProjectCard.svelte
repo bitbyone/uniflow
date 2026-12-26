@@ -10,6 +10,7 @@
   import type { Project } from '#lib/types.ts'
   import Avatar from '#lib/ui/Avatar.svelte'
   import Card from '#lib/ui/Card.svelte'
+  import Slide from '#lib/ui/Slide.svelte'
   import State from '#lib/ui/State.svelte'
   import Activity from './Activity.svelte'
 
@@ -40,7 +41,7 @@
     <span class="tile"><wa-icon name={p.room ? 'comments' : 'folder'}></wa-icon></span>
     <div class="grow">
       <div class="top">
-        <h2 class="grow cut"><a href="/projects/{p.id}">{p.name}</a></h2>
+        <h2 class="grow"><a href="/projects/{p.id}"><Slide text={p.name} /></a></h2>
         {#if stands}<State {...stands} />{:else if o}<span class="quiet tiny">Idle</span>{/if}
       </div>
       <div class="where quiet tiny">
@@ -97,7 +98,7 @@
   .top {
     display: flex;
     align-items: center;
-    gap: var(--uf-space-sm);
+    gap: var(--wa-space-2xs);
     /* As tall with a state as without. */
     height: 21px;
   }
