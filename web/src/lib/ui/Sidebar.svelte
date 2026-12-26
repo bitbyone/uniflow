@@ -322,8 +322,13 @@
       height: calc(var(--uf-tabbar) + env(safe-area-inset-bottom));
       padding: 0 var(--wa-space-xs) env(safe-area-inset-bottom);
       /* The page shows through, less towards the bottom: Android's strip
-         under it is one solid colour, theme_color in manifest.json. */
-      background: linear-gradient(color-mix(in oklab, var(--uf-card) 30%, transparent), color-mix(in oklab, var(--uf-card) 55%, transparent) 70%, var(--uf-card));
+         under it is one solid colour, theme_color in manifest.json.
+         Its top and its sides are darker, as the edge of a glass. */
+      background:
+        linear-gradient(var(--uf-glass-edge), transparent 45%),
+        radial-gradient(28% 100% at 0% 0%, var(--uf-glass-edge), transparent),
+        radial-gradient(28% 100% at 100% 0%, var(--uf-glass-edge), transparent),
+        linear-gradient(color-mix(in oklab, var(--uf-card) 30%, transparent), color-mix(in oklab, var(--uf-card) 55%, transparent) 70%, var(--uf-card));
       /* Where there is no lens. */
       -webkit-backdrop-filter: blur(7px) saturate(1.5);
       backdrop-filter: blur(7px) saturate(1.5);
