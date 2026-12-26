@@ -46,6 +46,10 @@ On each machine that is to run agents:
    uniworker start
    ```
 
+On a phone the web UI installs as an app: on an iPhone, Safari → Share →
+**Add to Home Screen**; on Android, Chrome → **Install app**, which wants
+HTTPS (`tailscale serve --bg 8080` gives the machine one within the tailnet).
+
 Then do the rest in the web UI:
 
 1. **Workers:** approve the worker and set it up: the runner (`unibox` for

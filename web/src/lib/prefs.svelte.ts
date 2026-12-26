@@ -31,6 +31,8 @@ export function applyTheme() {
   const isDark = prefs.theme === 'dark' || (prefs.theme === 'system' && dark.matches)
   document.documentElement.classList.toggle('wa-dark', isDark)
   document.documentElement.classList.toggle('wa-light', !isDark)
+  // A phone's bar over the page, as the page's top.
+  document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = isDark ? '#322d3c' : '#eaeffe'
 }
 dark.addEventListener('change', applyTheme)
 

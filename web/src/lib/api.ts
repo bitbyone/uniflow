@@ -106,9 +106,31 @@ export const api = {
 }
 
 // onEvents calls back with every live event until the returned function is
-// called; the browser reconnects on its own.
-export function onEvents(f: (e: LiveEvent) => void): () => void {
-  const src = new EventSource('/api/events')
-  src.onmessage = (m) => f(JSON.parse(m.data))
-  return () => src.close()
+// called. missed is called when it is connected again: a phone asleep, or
+// the server restarted, and what happened since is not told.
+export function onEvents(f: (e: LiveEvent) => void, missed: () => void): () => void {
+  let src: EventSource
+  let before = false
+  let hidden = 0
+  function connect() {
+    src?.close()
+    src = new EventSource('/api/events')
+    src.onmessage = (m) => f(JSON.parse(m.data))
+    src.onopen = () => {
+      if (before) missed()
+      before = true
+    }
+  }
+  // The browser connects again on its own, unless it gave up; and one that
+  // slept may hold a dead connection for an open one.
+  function shown() {
+    if (document.hidden) hidden = Date.now()
+    else if (src.readyState === EventSource.CLOSED || Date.now() - hidden > 30_000) connect()
+  }
+  connect()
+  document.addEventListener('visibilitychange', shown)
+  return () => {
+    document.removeEventListener('visibilitychange', shown)
+    src.close()
+  }
 }

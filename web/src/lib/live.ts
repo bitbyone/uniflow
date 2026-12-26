@@ -59,5 +59,5 @@ function invalidate(e: LiveEvent) {
 // connectLive listens until the returned function is called; the browser
 // reconnects on its own.
 export function connectLive(): () => void {
-  return onEvents(invalidate)
+  return onEvents(invalidate, () => void queryClient.invalidateQueries())
 }
