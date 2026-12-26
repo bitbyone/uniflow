@@ -247,6 +247,73 @@ func (s *Service) update(ctx context.Context, b Block, cur []Block, made made) e
 	return s.Store.UpdateBlock(ctx, b)
 }
 
+// Renamed keeps the mentions of a skill or a document that is called
+// otherwise now (knowledge.Mentions).
+func (s *Service) Renamed(ctx context.Context, was, now string, projectID int64) error {
+	bs, err := s.Store.ListBlocks(ctx)
+	if err != nil {
+		return err
+	}
+	for _, b := range bs {
+		if b.Kind != Text || projectID != 0 && b.ProjectID != projectID {
+			continue
+		}
+		text, changed := knowledge.Rename(b.Text, was, now)
+		if !changed {
+			continue
+		}
+		b.Text = text
+		if err := s.Store.UpdateBlock(ctx, b); err != nil {
+			return err
+		}
+		core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveConfigUpdated})
+	}
+	return nil
+}
+
+// Share makes a project's block the company's, for every project to use,
+// and with it all of the project it needs: the blocks it holds, and the
+// skills, documents and servers they give or mention.
+func (s *Service) Share(ctx context.Context, id int64) error {
+	return core.Commit(ctx, s.Tx, s.Pub, func(ctx context.Context) error {
+		l, err := s.layout(ctx)
+		if err != nil {
+			return err
+		}
+		if _, ok := l.block(id); !ok {
+			return fmt.Errorf("block %d: %w", id, core.ErrNotFound)
+		}
+		seen := map[int64]bool{}
+		var share func(id int64) error
+		share = func(id int64) error {
+			b, ok := l.block(id)
+			if !ok || seen[id] || b.ProjectID == 0 {
+				return nil
+			}
+			seen[id] = true
+			for _, k := range b.Blocks {
+				if err := share(k); err != nil {
+					return err
+				}
+			}
+			if err := s.Knowledge.Share(ctx, b.ProjectID, b.ItemID, b.SourceID, b.Text); err != nil {
+				return err
+			}
+			if b.ServerID != 0 {
+				if err := s.MCPs.Share(ctx, b.ServerID); err != nil {
+					return err
+				}
+			}
+			return s.Store.ShareBlock(ctx, id)
+		}
+		if err := share(id); err != nil {
+			return err
+		}
+		core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveConfigUpdated})
+		return nil
+	})
+}
+
 // Seed gives a persona its first text, as uniflow brings it.
 func (s *Service) Seed(ctx context.Context, persona, name, text string) error {
 	_, err := s.Apply(ctx, Change{
@@ -265,9 +332,6 @@ func clean(b Block) Block {
 	}
 	if b.Kind != Skill && b.Kind != Doc {
 		b.ItemID, b.SourceID = 0, 0
-	}
-	if b.Kind != Doc {
-		b.Always = false
 	}
 	if b.Kind != MCP {
 		b.ServerID, b.Tools = 0, nil

@@ -29,6 +29,10 @@ type Source struct {
 	// ProjectID is the one project that sees it; 0 is every project.
 	ProjectID int64  `json:"project_id"`
 	URL       string `json:"url"`
+	// Name is what texts mention it by, and Description says when to read
+	// it. A source of skills has neither: its skills do.
+	Name        string `json:"name"`
+	Description string `json:"description"`
 	// Ref is a branch, a tag or a commit; "" the default branch.
 	Ref string `json:"ref"`
 	Dir string `json:"dir"`
@@ -56,14 +60,17 @@ type Item struct {
 	ProjectID int64 `json:"project_id"`
 	// Path is where its source has it, a skill's directory or a document's
 	// file.
-	Path        string    `json:"path"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	VersionID   int64     `json:"version_id"`
-	Hash        string    `json:"hash"`
-	Commit      string    `json:"commit"`
-	Size        int64     `json:"size"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	Path        string `json:"path"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	VersionID   int64  `json:"version_id"`
+	Hash        string `json:"hash"`
+	Commit      string `json:"commit"`
+	Size        int64  `json:"size"`
+	// Links are what a document leads to: the paths of markdown files of
+	// its repository, or mentions, an @ first, when written in uniflow.
+	Links     []string  `json:"links"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // File is a file of an item. A document has one.
@@ -79,6 +86,7 @@ type Content struct {
 	Name        string
 	Description string
 	Files       []File
+	Links       []string
 }
 
 // Hash tells one version of an item from another.
@@ -88,6 +96,9 @@ func (c Content) Hash() string {
 	for _, f := range c.Files {
 		fmt.Fprintf(h, "%q %t %d\n", f.Path, f.Executable, len(f.Data))
 		h.Write(f.Data)
+	}
+	if len(c.Links) > 0 {
+		fmt.Fprintf(h, "%q\n", c.Links)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -111,7 +122,6 @@ type Given struct {
 	Path   string `json:"path"`
 	Commit string `json:"commit"`
 	Hash   string `json:"hash"`
-	Always bool   `json:"always"`
 	Size   int64  `json:"size"`
 }
 

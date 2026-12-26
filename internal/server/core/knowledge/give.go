@@ -16,9 +16,6 @@ const (
 	// docsDir is where a run has its documents, in the directory its agent
 	// starts in, beside the repositories.
 	docsDir = "uniflow-knowledge"
-	// maxInPrompt bounds the documents put in a prompt; what does not fit
-	// is there to be read.
-	maxInPrompt = 200 << 10
 	// maxListed bounds how many documents a prompt names.
 	maxListed = 200
 )
@@ -40,13 +37,13 @@ type Choice struct {
 	SourceID int64 `json:"source_id"`
 	// Blocks give it, the narrowest first.
 	Blocks []int64 `json:"blocks"`
-	// Whole is a document that is in the prompt itself, where the first of
-	// its blocks is.
-	Whole bool `json:"whole"`
+	// Folder is the source of a document given with all of its folder,
+	// which the prompt names once.
+	Folder int64 `json:"folder"`
 	// InsteadOf says which item of its name, given more narrowly, the
 	// persona gets and not this one; 0 is none.
 	InsteadOf int64 `json:"instead_of"`
-	// Prompt is what the prompt says of it: a line, or a whole document.
+	// Prompt is what the prompt says of it.
 	Prompt string `json:"prompt"`
 	// Tokens are about what that takes, and OnUse what reading it adds.
 	Tokens int64 `json:"tokens"`
@@ -57,9 +54,9 @@ type Choice struct {
 type Brief struct {
 	// Choices holds also those that lost to one given more narrowly.
 	Choices []Choice
-	// Skills and Docs name what it gets, a line each; the documents that go
-	// to the prompt whole are in their choices.
+	// Skills and Docs name what it gets, a line each.
 	Skills, Docs string
+	had          had
 }
 
 // Given are the items it gets.
@@ -79,7 +76,6 @@ type Ref struct {
 	Block    int64
 	ItemID   int64
 	SourceID int64
-	Always   bool
 	Rank     int
 }
 
@@ -90,7 +86,9 @@ func (s *Service) Brief(ctx context.Context, agent string, refs []Ref) (Brief, e
 		return Brief{}, err
 	}
 	b := Brief{Choices: choose(r, agent, refs)}
-	return b, s.write(ctx, &b)
+	b.had = newHad(r, b.Given())
+	err = s.write(ctx, &b)
+	return b, err
 }
 
 // Give keeps what a run gets.
@@ -109,6 +107,14 @@ func (s *Service) RunFiles(ctx context.Context, runID int64) ([]File, error) {
 	if err != nil {
 		return nil, err
 	}
+	r, err := s.Registry(ctx)
+	if err != nil {
+		return nil, err
+	}
+	h, projects := newHad(r, given), map[int64]int64{}
+	for _, i := range r.Items {
+		projects[i.VersionID] = i.ProjectID
+	}
 	var out []File
 	for _, g := range given {
 		fs, err := s.store.Files(ctx, g.VersionID)
@@ -118,6 +124,10 @@ func (s *Service) RunFiles(ctx context.Context, runID int64) ([]File, error) {
 		for _, f := range fs {
 			if g.Kind == Doc {
 				f.Path = g.Path
+				// One written in uniflow mentions others as texts do.
+				if g.Commit == "" {
+					f.Data = []byte(h.fill(string(f.Data), projects[g.VersionID]))
+				}
 			} else {
 				f.Path = path.Join(g.Path, f.Path)
 			}
@@ -133,7 +143,7 @@ func (s *Service) RunFiles(ctx context.Context, runID int64) ([]File, error) {
 func choose(r Registry, agent string, refs []Ref) []Choice {
 	as := slices.Clone(refs)
 	slices.SortStableFunc(as, func(a, b Ref) int { return cmp.Compare(b.Rank, a.Rank) })
-	dirs := docDirs(r.Sources)
+	roots := docRoots(r.Sources)
 	out := []Choice{}
 	taken := map[string]int{}
 	lost := map[int64]int{}
@@ -143,16 +153,16 @@ func choose(r Registry, agent string, refs []Ref) []Choice {
 				continue
 			}
 			g := Choice{ItemID: i.ID, SourceID: i.SourceID, Blocks: []int64{a.Block}, Given: Given{VersionID: i.VersionID, Kind: i.Kind, Name: i.Name, Description: i.Description, Commit: i.Commit, Hash: i.Hash,
-				Always: a.Always, Size: i.Size, Path: path.Join(skillsDir(agent), i.Name)}}
+				Size: i.Size, Path: path.Join(skillsDir(agent), i.Name)}}
 			if i.Kind == Doc {
-				g.Path = path.Join(docsDir, dirs[i.SourceID], i.Name)
+				g.Path, g.Folder = docPath(roots, i), a.SourceID
 			}
 			at, ok := taken[g.Path]
 			switch {
 			case !ok:
 				taken[g.Path] = len(out)
 			case out[at].ItemID == i.ID:
-				out[at].Always = out[at].Always || a.Always
+				out[at].Folder = cmp.Or(out[at].Folder, g.Folder)
 				out[at].Blocks = append(out[at].Blocks, a.Block)
 				continue
 			default:
@@ -170,40 +180,64 @@ func choose(r Registry, agent string, refs []Ref) []Choice {
 	return out
 }
 
-// docDirs names each source's directory of documents by its repository;
-// those written in uniflow are in the directory itself.
-func docDirs(srcs []Source) map[int64]string {
-	names := map[string]int{}
+// docRoots is where a run has each source's repository: its documents are
+// there as they are in it, so that their links to one another hold, those
+// of two sources of one repository too.
+func docRoots(srcs []Source) map[int64]string {
+	type repo struct{ url, ref string }
+	first, names := map[repo]int64{}, map[string]int{}
 	for _, s := range srcs {
-		names[repoName(s.URL)]++
+		if s.Kind != Doc {
+			continue
+		}
+		r := repo{s.URL, s.Ref}
+		if _, ok := first[r]; !ok {
+			names[repoName(s.URL)]++
+		}
+		if id := first[r]; id == 0 || s.ID < id {
+			first[r] = s.ID
+		}
 	}
 	out := map[int64]string{}
 	for _, s := range srcs {
-		out[s.ID] = repoName(s.URL)
-		if !skillName.MatchString(out[s.ID]) {
-			out[s.ID] = fmt.Sprintf("source-%d", s.ID)
+		if s.Kind != Doc {
+			continue
 		}
-		if names[out[s.ID]] > 1 {
-			out[s.ID] += fmt.Sprintf("-%d", s.ID)
+		name, id := repoName(s.URL), first[repo{s.URL, s.Ref}]
+		many := names[name] > 1
+		if !skillName.MatchString(name) {
+			name, many = "source", true
 		}
+		if many {
+			name += fmt.Sprintf("-%d", id)
+		}
+		out[s.ID] = path.Join(docsDir, name)
 	}
 	return out
+}
+
+// docPath is where a run has a document; one written in uniflow is in the
+// directory itself.
+func docPath(roots map[int64]string, i Item) string {
+	if i.SourceID == 0 {
+		return path.Join(docsDir, i.Name)
+	}
+	return path.Join(roots[i.SourceID], i.Path)
+}
+
+func folderPath(roots map[int64]string, s Source, sub string) string {
+	return path.Join(roots[s.ID], s.Dir, sub)
 }
 
 // write says what to tell an agent of what it is given, and what that
 // takes.
 func (s *Service) write(ctx context.Context, b *Brief) error {
-	var skills, read, whole []*Choice
-	room := int64(maxInPrompt)
+	var skills, read []*Choice
 	for i := range b.Choices {
-		c := &b.Choices[i]
-		switch {
+		switch c := &b.Choices[i]; {
 		case c.InsteadOf != 0:
 		case c.Kind == Skill:
 			skills = append(skills, c)
-		case c.Always && c.Size <= room:
-			room -= c.Size
-			whole = append(whole, c)
 		default:
 			read = append(read, c)
 		}
@@ -225,28 +259,56 @@ func (s *Service) write(ctx context.Context, b *Brief) error {
 	}
 	b.Skills = strings.TrimRight(out.String(), "\n")
 	out.Reset()
-	for i, c := range read {
+	lines, folders := 0, map[int64]bool{}
+	for _, c := range read {
 		c.OnUse = core.TokensOf(c.Size)
-		switch {
-		case i < maxListed:
-			say(c, listed(c.Given, c.Path))
-		case i == maxListed:
-			fmt.Fprintf(&out, "- and %d more under %s/\n", len(read)-i, docsDir)
+		if folders[c.Folder] {
+			continue
 		}
+		if lines++; lines > maxListed {
+			continue
+		}
+		if c.Folder == 0 {
+			say(c, listed(c.Given, c.Path))
+			continue
+		}
+		folders[c.Folder] = true
+		say(c, b.folder(c.Folder))
+	}
+	if lines > maxListed {
+		fmt.Fprintf(&out, "- and %d more under %s/\n", lines-maxListed, docsDir)
 	}
 	b.Docs = strings.TrimRight(out.String(), "\n")
-	out.Reset()
-	for _, c := range whole {
-		fs, err := s.store.Files(ctx, c.VersionID)
-		if err != nil {
-			return err
+	return nil
+}
+
+// folder is what the prompt says of a folder: one line, however much is in
+// it.
+func (b Brief) folder(id int64) string {
+	src := b.had.source(id)
+	count, start, about := 0, "", src.Description
+	for _, i := range b.had.reg.Items {
+		if i.SourceID != id {
+			continue
 		}
-		for _, f := range fs {
-			c.Whole = true
-			say(c, fmt.Sprintf("<document path=%q>\n%s\n</document>", c.Path, strings.TrimSpace(strings.ToValidUTF8(string(f.Data), ""))))
+		count++
+		if strings.EqualFold(i.Name, "README.md") {
+			start, about = i.Name, cmp.Or(about, i.Description)
 		}
 	}
-	return nil
+	at := folderPath(b.had.roots, src, "")
+	// A source may be one file.
+	if count == 1 && b.had.paths[at] {
+		return listed(Given{Kind: Doc, Description: about}, at)
+	}
+	what := "1 document"
+	if count != 1 {
+		what = fmt.Sprintf("%d documents", count)
+	}
+	if start != "" {
+		what += ", start with " + start
+	}
+	return listed(Given{Kind: Doc, Description: strings.TrimPrefix(about+" ("+what+")", " ")}, at+"/")
 }
 
 func listed(g Given, at string) string {

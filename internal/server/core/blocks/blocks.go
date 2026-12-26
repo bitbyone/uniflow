@@ -13,7 +13,8 @@ import (
 type Kind string
 
 const (
-	// Text is words the agent is told, as they are written.
+	// Text is words the agent is told, as they are written, but for the
+	// skills and documents it mentions, which become where those are.
 	Text Kind = "text"
 	// Group is an ordered list of blocks.
 	Group Kind = "group"
@@ -39,15 +40,13 @@ type Block struct {
 	Blocks []int64 `json:"blocks"`
 	// Heading puts a group's name above its blocks in the prompt.
 	Heading bool `json:"heading"`
-	// Library keeps it to be placed in more places. One that is not is
+	// Library keeps it among the blocks, to be placed in more places. One that is not is
 	// gone once nothing uses it.
 	Library bool `json:"library"`
 	// ItemID or SourceID is what a skill or a document gives: an item, or
 	// all of a source.
 	ItemID   int64 `json:"item_id"`
 	SourceID int64 `json:"source_id"`
-	// Always puts the documents whole in the prompt, where it is.
-	Always   bool  `json:"always"`
 	ServerID int64 `json:"server_id"`
 	// Tools are the only ones of the server's allowed tools it gives; nil
 	// is all of them, those allowed later too.
@@ -110,6 +109,8 @@ type Store interface {
 	CreateBlock(ctx context.Context, b *Block) error
 	// UpdateBlock changes all of it but its kind and its project.
 	UpdateBlock(ctx context.Context, b Block) error
+	// ShareBlock makes a project's block the company's.
+	ShareBlock(ctx context.Context, id int64) error
 	// DeleteBlock takes it out of every list, group and override too.
 	DeleteBlock(ctx context.Context, id int64) error
 	ListLists(ctx context.Context) ([]List, error)

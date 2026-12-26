@@ -24,6 +24,8 @@ type outset struct {
 	parts     []Part
 	knowledge knowledge.Brief
 	mcp       mcps.Brief
+	// links lead to what it does not get.
+	links []knowledge.Link
 }
 
 func (b outset) prompt() string {
@@ -100,7 +102,7 @@ func (s *Service) blocks(ctx context.Context, persona, agent string, projectID i
 	for _, n := range given {
 		switch g := n.Block; g.Kind {
 		case blocks.Skill, blocks.Doc:
-			krefs = append(krefs, knowledge.Ref{Block: g.ID, ItemID: g.ItemID, SourceID: g.SourceID, Always: g.Always, Rank: n.Rank})
+			krefs = append(krefs, knowledge.Ref{Block: g.ID, ItemID: g.ItemID, SourceID: g.SourceID, Rank: n.Rank})
 		case blocks.MCP:
 			mrefs = append(mrefs, mcps.Ref{Block: g.ID, ServerID: g.ServerID, Tools: g.Tools, Rank: n.Rank})
 		}
@@ -111,20 +113,17 @@ func (s *Service) blocks(ctx context.Context, persona, agent string, projectID i
 	if b.mcp, err = s.MCPs.Brief(ctx, mrefs); err != nil {
 		return b, err
 	}
+	var texts []knowledge.Text
 	for _, n := range given {
 		switch g := n.Block; {
 		case g.Kind == blocks.Text:
-			b.add(PartBlock, "", &n, g.Text)
+			b.add(PartBlock, "", &n, b.knowledge.Fill(g.Text, g.ProjectID))
+			texts = append(texts, knowledge.Text{Block: g.ID, ProjectID: g.ProjectID, Text: g.Text})
 		case g.Kind == blocks.Group && g.Heading:
 			b.add(PartBlock, "", &n, "# "+g.Name)
-		case g.Kind == blocks.Doc && g.Always:
-			for _, c := range b.knowledge.Choices {
-				if c.Whole && c.InsteadOf == 0 && c.Blocks[0] == g.ID {
-					b.add(PartBlock, "", &n, c.Prompt)
-				}
-			}
 		}
 	}
+	b.links = b.knowledge.Missing(texts, projectID)
 	for _, g := range []struct {
 		kind PartKind
 		key  config.TextKey
@@ -173,6 +172,8 @@ type Preview struct {
 	Parts     []Part             `json:"parts"`
 	Knowledge []knowledge.Choice `json:"knowledge"`
 	MCP       []mcps.Choice      `json:"mcp"`
+	// Links are the mentions and links that lead to what it does not get.
+	Links []knowledge.Link `json:"links"`
 	// Tokens are about what it all takes, the task and its conversation
 	// aside; MCPTokens the tools of the MCP servers alone.
 	Tokens    int64 `json:"tokens"`
@@ -239,6 +240,7 @@ func (s *Service) Preview(ctx context.Context, projectID int64, name string) (Pr
 	}
 	out.Tree, out.Parts, out.MCPTokens, out.Tokens = b.tree, b.parts, b.mcp.Tokens, b.tokens()
 	out.Knowledge = append([]knowledge.Choice{}, b.knowledge.Choices...)
+	out.Links = b.links
 	out.MCP = append([]mcps.Choice{}, b.mcp.Choices...)
 	if name == "" {
 		return out, nil
@@ -252,5 +254,55 @@ func (s *Service) Preview(ctx context.Context, projectID int64, name string) (Pr
 	}
 	out.Measured = &Measured{TaskID: r.TaskID, Persona: r.Persona, At: r.CreatedAt, Start: r.Usage.ContextStart, Size: r.Usage.ContextSize,
 		Own: max(0, r.Usage.ContextStart-r.GivenTokens)}
+	return out, nil
+}
+
+// Agent is a persona in a project, with what it gets there.
+type Agent struct {
+	ProjectID int64  `json:"project_id"`
+	Persona   string `json:"persona"`
+	// Blocks are those it gets, as placed and as replaced; Items and
+	// Servers what they give.
+	Blocks  []int64          `json:"blocks"`
+	Items   []int64          `json:"items"`
+	Servers []int64          `json:"servers"`
+	Links   []knowledge.Link `json:"links"`
+}
+
+// Agents is what every persona gets in every project it works in.
+func (s *Service) Agents(ctx context.Context) ([]Agent, error) {
+	ps, err := s.Projects.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []Agent{}
+	for _, p := range ps {
+		for _, m := range p.Members() {
+			persona, err := s.Config.Persona(ctx, m)
+			if err != nil {
+				return nil, err
+			}
+			b, err := s.blocks(ctx, m, persona.Agent, p.ID)
+			if err != nil {
+				return nil, err
+			}
+			a := Agent{ProjectID: p.ID, Persona: m, Blocks: []int64{}, Items: []int64{}, Servers: []int64{}, Links: b.links}
+			for _, n := range b.tree.Given() {
+				a.Blocks = append(a.Blocks, n.BlockID)
+				if n.Block.ID != n.BlockID {
+					a.Blocks = append(a.Blocks, n.Block.ID)
+				}
+			}
+			for _, c := range b.knowledge.Choices {
+				if c.InsteadOf == 0 {
+					a.Items = append(a.Items, c.ItemID)
+				}
+			}
+			for _, c := range b.mcp.Choices {
+				a.Servers = append(a.Servers, c.ServerID)
+			}
+			out = append(out, a)
+		}
+	}
 	return out, nil
 }

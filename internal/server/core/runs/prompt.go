@@ -25,7 +25,7 @@ type Part struct {
 type PartKind string
 
 const (
-	// PartBlock is a text, a group's heading or a whole document.
+	// PartBlock is a text or a group's heading.
 	PartBlock   PartKind = "block"
 	PartSkills  PartKind = "skills"
 	PartDocs    PartKind = "docs"
