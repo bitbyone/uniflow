@@ -210,7 +210,6 @@ export interface Persona {
   display_name: string
   icon: string
   description: string
-  prompt_template: string
   agent: string
   model: string
   effort: string
@@ -411,21 +410,9 @@ export interface ItemDetail extends Item {
   files: { path: string; text: string; size: number; executable: boolean }[]
 }
 
-// An item, or all of a source, given to a persona, a project's team, or a
-// persona in a project. always puts documents in the prompt itself.
-export interface Assignment {
-  id: number
-  item_id: number
-  source_id: number
-  persona: string
-  project_id: number
-  always: boolean
-}
-
 export interface Registry {
   sources: Source[] | null
   items: Item[] | null
-  assignments: Assignment[] | null
 }
 
 // What an update does to a skill, with the lines of its files that differ.
@@ -482,18 +469,8 @@ export interface MCPTool {
   decided: boolean
 }
 
-export interface MCPAssignment {
-  id: number
-  server_id: number
-  persona: string
-  project_id: number
-  // The only ones of the allowed tools it gives, null for all of them.
-  tools: string[] | null
-}
-
 export interface MCPRegistry {
   servers: MCPServer[] | null
-  assignments: MCPAssignment[] | null
 }
 
 export type MCPServerChange = Pick<MCPServer, 'project_id' | 'name' | 'url' | 'auth' | 'header'> & { secret: string }
@@ -523,14 +500,81 @@ export interface LiveEvent {
   id?: number
 }
 
-// PersonaPreview is all a run of a persona in a project would be given now.
+// Blocks are what personas are told and given (ADR 0028).
+export type BlockKind = 'text' | 'group' | 'skill' | 'doc' | 'mcp'
+export interface Block {
+  id: number
+  kind: BlockKind
+  // The one project that may use it, 0 for the company.
+  project_id: number
+  // A text's or a group's; that of what a skill, a document or a server
+  // gives otherwise.
+  name: string
+  text: string
+  // A group's, in order.
+  blocks: number[] | null
+  heading: boolean
+  library: boolean
+  item_id: number
+  source_id: number
+  always: boolean
+  server_id: number
+  // The only tools of the server it gives, null for all allowed.
+  tools: string[] | null
+  updated_at?: string
+}
+// Where a list is: the company's with neither, a persona's, a project's,
+// or a persona's in a project.
+export interface Level {
+  persona: string
+  project_id: number
+}
+export interface BlockList extends Level {
+  blocks: number[]
+}
+export interface Override extends Level {
+  block_id: number
+  off: boolean
+  replacement: number
+}
+export interface Layout {
+  blocks: Block[] | null
+  lists: BlockList[] | null
+  overrides: Override[] | null
+}
+// A change, at once; a new block has an id below 0.
+export interface BlockChange {
+  blocks?: Block[]
+  lists?: BlockList[]
+  overrides?: Override[]
+  delete?: number[]
+}
+// A block as a persona gets it.
+export interface BlockNode {
+  block_id: number
+  // The one it gives, another where a level replaces it.
+  block: Block
+  level: Level
+  rank: number
+  path: string[]
+  off_at: Level | null
+  replaced_at: Level | null
+  repeated: boolean
+  under: boolean
+  blocks: BlockNode[] | null
+}
+export interface BlockTree {
+  levels: (Level & { nodes: BlockNode[] })[]
+}
+
+// PersonaPreview is all a run of a persona in a project would be given now,
+// or, without one of them, what a level's blocks give.
 export interface PersonaPreview {
   persona: Persona
   lead: boolean
   // The project's default flow, whose steps add what they are to do.
   flow: string
-  // What it is told only in this project.
-  instructions: string
+  tree: BlockTree
   // The prompt, part after part.
   parts: PromptPart[]
   knowledge: KnowledgeChoice[]
@@ -542,19 +586,21 @@ export interface PersonaPreview {
   // when none did.
   measured: { task_id: number; persona: string; at: string; start: number; size: number; own: number } | null
 }
-export type PartKind = 'instructions' | 'project' | 'task' | 'thread' | 'work' | 'team' | 'operator' | 'step' | 'skills' | 'docs' | 'always' | 'mcp'
+export type PartKind = 'block' | 'skills' | 'docs' | 'mcp' | 'task' | 'thread' | 'work' | 'team' | 'operator' | 'step'
 export interface PromptPart {
   kind: PartKind
-  // The text of uniflow's it was made with, '' for the persona's own.
+  // The text of uniflow's it was made with, '' for a block.
   said: string
+  block?: BlockNode
   text: string
   tokens: number
 }
 export interface KnowledgeChoice extends Given {
   item_id: number
   source_id: number
-  // Those that give it, the narrowest first.
-  assignments: number[]
+  // The blocks that give it, the narrowest first.
+  blocks: number[]
+  whole: boolean
   // The item of its name it gets and not this one, 0 when it gets this.
   instead_of: number
   prompt: string
@@ -563,7 +609,7 @@ export interface KnowledgeChoice extends Given {
   on_use: number
 }
 export interface MCPChoice extends MCPGiven {
-  assignments: number[]
+  blocks: number[]
   allowed: number
   // Why it does not get it, '' when it does.
   left_out: string

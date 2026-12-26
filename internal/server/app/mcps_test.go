@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bitbyone/uniflow/internal/server/core/blocks"
+
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/mcps"
@@ -41,7 +43,7 @@ func TestARunGetsTheServersOfItsPersonaTeamAndProject(t *testing.T) {
 	f.must(err)
 	me := config.DefaultPersona().Name
 	f.mcp.tools = []mcps.Offer{offered("search"), offered("delete")}
-	for name, a := range map[string]mcps.Assignment{
+	for name, a := range map[string]blocks.Level{
 		"everywhere": {Persona: me}, "team": {ProjectID: f.project.ID}, "both": {Persona: me, ProjectID: f.project.ID},
 		"elsewhere": {ProjectID: other.ID},
 	} {
@@ -73,12 +75,11 @@ func TestAPersonaGetsOnlyTheToolsChosenForIt(t *testing.T) {
 	srv := f.tracker(mcps.Server{})
 	f.allow(srv, "search", "create", "comment")
 	give := func(persona string, project int64, tools ...string) error {
-		_, err := f.d.MCPs.Assign(f.ctx, mcps.Assignment{ServerID: srv.ID, Persona: persona, ProjectID: project, Tools: tools})
-		return err
+		return f.assignTools(srv, persona, project, tools)
 	}
 	// Given most narrowly wins: everywhere all, in the team one, here two,
 	// of which one is not allowed.
-	f.must(give(me, 0))
+	f.must(f.assignTools(srv, me, 0, nil))
 	f.must(give("", f.project.ID, "search"))
 	f.must(give(me, f.project.ID, "create", "delete"))
 	f.worker("w1", 3)
@@ -98,7 +99,7 @@ func TestAPersonaGetsOnlyTheToolsChosenForIt(t *testing.T) {
 	}
 
 	for _, tools := range [][]string{{}, {"nothing"}} {
-		if _, err := f.d.MCPs.Assign(f.ctx, mcps.Assignment{ServerID: srv.ID, Persona: me, Tools: tools}); !errors.Is(err, core.ErrInvalid) {
+		if err := f.assignTools(srv, me, 0, tools); !errors.Is(err, core.ErrInvalid) {
 			t.Errorf("tools %v: %v", tools, err)
 		}
 	}
@@ -109,8 +110,7 @@ func TestChosenToolsThatAreGoneDoNotBecomeAll(t *testing.T) {
 	f.mcp.tools = []mcps.Offer{offered("search"), offered("create")}
 	srv := f.tracker(mcps.Server{})
 	f.allow(srv, "search", "create")
-	_, err := f.d.MCPs.Assign(f.ctx, mcps.Assignment{ServerID: srv.ID, ProjectID: f.project.ID, Tools: []string{"search"}})
-	f.must(err)
+	f.must(f.assignTools(srv, "", f.project.ID, []string{"search"}))
 	f.mcp.tools = f.mcp.tools[1:]
 	f.must(f.d.MCPs.Check(f.ctx, srv.ID))
 
@@ -249,13 +249,12 @@ func TestSigningInToAServer(t *testing.T) {
 func TestAProjectsServerIsItsOwnUntilShared(t *testing.T) {
 	f := newFixture(t)
 	srv := f.tracker(mcps.Server{ProjectID: f.project.ID})
-	persona := mcps.Assignment{ServerID: srv.ID, Persona: config.DefaultPersona().Name}
-	if _, err := f.d.MCPs.Assign(f.ctx, persona); !errors.Is(err, core.ErrInvalid) {
+	me := config.DefaultPersona().Name
+	if err := f.assignTools(srv, me, 0, nil); !errors.Is(err, core.ErrInvalid) {
 		t.Fatalf("given everywhere: %v", err)
 	}
 	f.must(f.d.MCPs.Share(f.ctx, srv.ID))
-	_, err := f.d.MCPs.Assign(f.ctx, persona)
-	f.must(err)
+	f.must(f.assignTools(srv, me, 0, nil))
 }
 
 func TestAServerThatCannotBeKeptIsRefused(t *testing.T) {
@@ -314,12 +313,6 @@ func (f *fixture) allow(srv mcps.Server, names ...string) {
 		}
 	}
 	f.must(f.d.MCPs.Allow(f.ctx, srv.ID, allowed))
-}
-
-func (f *fixture) assign(srv mcps.Server, persona string, project int64) {
-	f.t.Helper()
-	_, err := f.d.MCPs.Assign(f.ctx, mcps.Assignment{ServerID: srv.ID, Persona: persona, ProjectID: project})
-	f.must(err)
 }
 
 // fakeMCP is every MCP server there is: they have the same tools, which

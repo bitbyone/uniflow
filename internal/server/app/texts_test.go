@@ -12,7 +12,7 @@ import (
 func TestAPersonChangesWhatUniflowTellsAgents(t *testing.T) {
 	f := newFixture(t)
 	me := config.DefaultPersona().Name
-	f.savePersona(config.Persona{Name: me, Agent: "claude", PromptTemplate: "Work well."})
+	f.tell(me, 0, "Role", "Work well.")
 	f.must(f.d.Config.SaveText(f.ctx, config.TextWork, "Your token is {{.JobToken}}."))
 	f.must(f.d.Config.SaveText(f.ctx, config.TextNotify, "{{.From}} wrote: read_messages!"))
 	f.worker("w1", 1)

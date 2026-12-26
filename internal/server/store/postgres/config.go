@@ -47,10 +47,10 @@ func (s *Store) SaveSettings(ctx context.Context, v config.Settings) error {
 	return err
 }
 
-const personaCols = `name, display_name, icon, description, prompt_template, agent, model, effort, updated_at`
+const personaCols = `name, display_name, icon, description, agent, model, effort, updated_at`
 
 func scanPersona(r pgx.CollectableRow) (p config.Persona, err error) {
-	err = r.Scan(&p.Name, &p.DisplayName, &p.Icon, &p.Description, &p.PromptTemplate, &p.Agent, &p.Model, &p.Effort, &p.UpdatedAt)
+	err = r.Scan(&p.Name, &p.DisplayName, &p.Icon, &p.Description, &p.Agent, &p.Model, &p.Effort, &p.UpdatedAt)
 	return p, err
 }
 
@@ -66,11 +66,11 @@ func (s *Store) GetPersona(ctx context.Context, name string) (config.Persona, er
 
 func (s *Store) UpsertPersona(ctx context.Context, p config.Persona) error {
 	_, err := s.q(ctx).Exec(ctx, `
-		INSERT INTO personas (name, display_name, icon, description, prompt_template, agent, model, effort)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		ON CONFLICT (name) DO UPDATE SET display_name = $2, icon = $3, description = $4, prompt_template = $5,
-			agent = $6, model = $7, effort = $8, updated_at = now()`,
-		p.Name, p.DisplayName, p.Icon, p.Description, p.PromptTemplate, p.Agent, p.Model, p.Effort)
+		INSERT INTO personas (name, display_name, icon, description, agent, model, effort)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (name) DO UPDATE SET display_name = $2, icon = $3, description = $4,
+			agent = $5, model = $6, effort = $7, updated_at = now()`,
+		p.Name, p.DisplayName, p.Icon, p.Description, p.Agent, p.Model, p.Effort)
 	return refused(err, "persona "+p.Name)
 }
 
@@ -186,26 +186,6 @@ func (s *Store) ProjectBySlackChannel(ctx context.Context, channel string) (proj
 
 // projects reads the projects a condition picks, each
 // with its repositories, team and flows.
-func (s *Store) Instructions(ctx context.Context, projectID int64, persona string) (string, error) {
-	var text string
-	err := s.q(ctx).QueryRow(ctx, `SELECT text FROM project_instructions WHERE project_id = $1 AND persona = $2`, projectID, persona).Scan(&text)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	return text, err
-}
-
-func (s *Store) PutInstructions(ctx context.Context, projectID int64, persona, text string) error {
-	if text == "" {
-		_, err := s.q(ctx).Exec(ctx, `DELETE FROM project_instructions WHERE project_id = $1 AND persona = $2`, projectID, persona)
-		return err
-	}
-	_, err := s.q(ctx).Exec(ctx, `
-		INSERT INTO project_instructions (project_id, persona, text) VALUES ($1, $2, $3)
-		ON CONFLICT (project_id, persona) DO UPDATE SET text = $3, updated_at = now()`, projectID, persona, text)
-	return refused(err, "the instructions of "+persona)
-}
-
 func (s *Store) projects(ctx context.Context, where string, args ...any) ([]projects.Project, error) {
 	rows, err := s.q(ctx).Query(ctx, `
 		SELECT id, name, coalesce(slack_channel, ''), env, lead, coalesce(default_flow, ''), operator, created_at

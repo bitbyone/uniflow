@@ -159,13 +159,6 @@
   --uf-good: #0b8a3e;
   --uf-critical: #d03b3b;
 
-  /* What fills a persona's context, from the agent's own to the tools'. */
-  --uf-context-agent: #8a8984;
-  --uf-context-uniflow: #0d366b;
-  --uf-context-told: #1c5cab;
-  --uf-context-skills: #2a78d6;
-  --uf-context-docs: #5598e7;
-  --uf-context-mcp: #86b6ef;
 }
 
 .wa-dark {
@@ -220,22 +213,17 @@
   --uf-good: #3fb46a;
   --uf-critical: #e66767;
 
-  --uf-context-agent: #8f8e88;
-  --uf-context-uniflow: #cde2fb;
-  --uf-context-told: #86b6ef;
-  --uf-context-skills: #5598e7;
-  --uf-context-docs: #2a78d6;
-  --uf-context-mcp: #1c5cab;
 }
 
-/* Where a skill, a document or a tool comes from. */
+/* The level a block is placed at, and what uniflow says itself. */
 :root,
 .wa-light,
 .wa-dark {
-  --uf-scope-everywhere: var(--uf-series-7);
-  --uf-scope-team: var(--uf-series-2);
-  --uf-scope-here: var(--uf-series-3);
-  --uf-scope-builtin: var(--uf-series-other);
+  --uf-level-company: var(--uf-series-7);
+  --uf-level-persona: var(--uf-series-1);
+  --uf-level-project: var(--uf-series-2);
+  --uf-level-here: var(--uf-series-3);
+  --uf-level-uniflow: var(--uf-series-other);
 }
 
 @media (max-width: 700px) {

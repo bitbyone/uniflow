@@ -15,8 +15,8 @@ import (
 // persona gets.
 type Choice struct {
 	Given
-	// Assignments give it, the narrowest, which says the tools, first.
-	Assignments []int64 `json:"assignments"`
+	// Blocks give it, the narrowest, which says the tools, first.
+	Blocks []int64 `json:"blocks"`
 	// Allowed is how many of its tools the person allows.
 	Allowed int `json:"allowed"`
 	// LeftOut is why the persona does not get it, "" when it does.
@@ -48,27 +48,27 @@ func (b Brief) Given() []Given {
 	return out
 }
 
-// Brief settles which servers a run of a persona in a project would get
-// now. Of a server given more than once, the assignment given most
-// narrowly says the tools. A server without a tool to give, or not signed
-// in to, is left out.
-func (s *Service) Brief(ctx context.Context, persona string, projectID int64) (Brief, error) {
+// Brief settles which servers a run whose blocks give these would get
+// now. Of a server given more than once, the block given most narrowly
+// says the tools. A server without a tool to give, or not signed in to, is
+// left out.
+func (s *Service) Brief(ctx context.Context, refs []Ref) (Brief, error) {
 	r, err := s.Registry(ctx)
 	if err != nil {
 		return Brief{}, err
 	}
 	b := Brief{}
 	for _, srv := range r.Servers {
-		var as []Assignment
-		for _, a := range r.Assignments {
-			if a.ServerID == srv.ID && (a.Persona == "" || a.Persona == persona) && (a.ProjectID == 0 || a.ProjectID == projectID) {
+		var as []Ref
+		for _, a := range refs {
+			if a.ServerID == srv.ID {
 				as = append(as, a)
 			}
 		}
 		if len(as) == 0 {
 			continue
 		}
-		slices.SortStableFunc(as, func(a, b Assignment) int { return b.narrow() - a.narrow() })
+		slices.SortStableFunc(as, func(a, b Ref) int { return b.Rank - a.Rank })
 		c := choice(srv, as)
 		b.Choices = append(b.Choices, c)
 		if c.LeftOut == "" {
@@ -80,11 +80,11 @@ func (s *Service) Brief(ctx context.Context, persona string, projectID int64) (B
 	return b, nil
 }
 
-func choice(srv Server, as []Assignment) Choice {
+func choice(srv Server, as []Ref) Choice {
 	usable := srv.usable()
 	c := Choice{Given: Given{ServerID: srv.ID, Name: srv.Name, Tools: as[0].gives(srv)}, Allowed: len(usable), ByTool: map[string]int64{}}
 	for _, a := range as {
-		c.Assignments = append(c.Assignments, a.ID)
+		c.Blocks = append(c.Blocks, a.Block)
 	}
 	for _, t := range usable {
 		c.ByTool[t.Name] = core.Tokens(t.Name + t.Description + string(t.InputSchema))

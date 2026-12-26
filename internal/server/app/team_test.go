@@ -258,12 +258,13 @@ func TestATasksEventsSayWhoDidWhatToWhom(t *testing.T) {
 	}
 }
 
-func TestAPersonaWhoseTemplateSaysOnlyWhoItIsStillGetsTheTask(t *testing.T) {
+func TestAPersonaToldOnlyWhoItIsStillGetsTheTask(t *testing.T) {
 	f := teamFixture(t)
 	p := config.DefaultPersona()
-	p.Name, p.DisplayName, p.PromptTemplate = "architect", "Architect", "You are an architect, you only consult."
+	p.Name, p.DisplayName = "architect", "Architect"
 	_, err := f.d.Config.SavePersona(f.ctx, p)
 	f.must(err)
+	f.tell("architect", 0, "Role", "You are an architect, you only consult.")
 
 	f.open("architect: sketch the API")
 

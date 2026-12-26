@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitbyone/uniflow/internal/server/core/blocks"
+
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/mcps"
@@ -23,7 +25,7 @@ import (
 func TestMCPServersAreKeptWithTheirSecretSealed(t *testing.T) {
 	ctx := context.Background()
 	st := open(t, ctx)
-	must(t, st.UpsertPersona(ctx, config.Persona{Name: "engineer", DisplayName: "Engineer", Agent: "claude", PromptTemplate: "{{.Task}}"}))
+	must(t, st.UpsertPersona(ctx, config.Persona{Name: "engineer", DisplayName: "Engineer", Agent: "claude"}))
 	p := projects.Project{Name: "web", Env: "dev", Persona: "engineer"}
 	must(t, st.CreateProject(ctx, &p))
 	task := tasks.Task{ProjectID: p.ID, Title: "x", State: tasks.StateDone, Lead: "engineer"}
@@ -58,23 +60,18 @@ func TestMCPServersAreKeptWithTheirSecretSealed(t *testing.T) {
 		t.Fatalf("servers %+v", srvs)
 	}
 
-	a := mcps.Assignment{ServerID: srv.ID, Persona: "engineer"}
-	must(t, st.PutMCPAssignment(ctx, &a))
-	b := mcps.Assignment{ServerID: srv.ID, Persona: "engineer"}
-	must(t, st.PutMCPAssignment(ctx, &b))
-	if a.ID != b.ID {
-		t.Fatalf("the same assignment twice: %d, %d", a.ID, b.ID)
-	}
+	b := blocks.Block{Kind: blocks.MCP, ServerID: srv.ID}
+	must(t, st.CreateBlock(ctx, &b))
 	tools := func() []string {
-		as, err := st.ListMCPAssignments(ctx)
+		bs, err := st.ListBlocks(ctx)
 		must(t, err)
-		return as[0].Tools
+		return bs[0].Tools
 	}
 	if tools() != nil {
 		t.Fatalf("one that gives every tool: %v", tools())
 	}
 	b.Tools = []string{"z", "b"}
-	must(t, st.PutMCPAssignment(ctx, &b))
+	must(t, st.UpdateBlock(ctx, b))
 	must(t, st.PutMCPTools(ctx, srv.ID, []mcps.Tool{tool("b"), tool("z"), tool("new")}))
 	if got := tools(); !slices.Equal(got, []string{"b", "z"}) {
 		t.Fatalf("a look at the server changed what is given: %v", got)
@@ -90,7 +87,7 @@ func TestMCPServersAreKeptWithTheirSecretSealed(t *testing.T) {
 	if len(given) != 1 || given[0].ServerID != 0 || given[0].Name != "issues" || !slices.Equal(given[0].Tools, []string{"z"}) {
 		t.Fatalf("given %+v", given)
 	}
-	if as, _ := st.ListMCPAssignments(ctx); len(as) != 0 {
-		t.Fatalf("assignments of a server that is gone: %+v", as)
+	if bs, _ := st.ListBlocks(ctx); len(bs) != 0 {
+		t.Fatalf("blocks of a server that is gone: %+v", bs)
 	}
 }

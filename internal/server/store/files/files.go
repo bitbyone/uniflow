@@ -32,12 +32,19 @@ const Imported = ".imported"
 // Configuration is what the files held.
 type Configuration struct {
 	Settings      config.Settings
-	Personas      []config.Persona
+	Personas      []Persona
 	Projects      []projects.Project
 	NextProjectID int64
 	Workers       []fleet.Worker
 	// Tokens are opened with the directory's key.
 	Tokens []fleet.Token
+}
+
+// Persona is a persona as the files kept it, with the template it was
+// told.
+type Persona struct {
+	config.Persona `yaml:",inline"`
+	PromptTemplate string `yaml:"prompt_template"`
 }
 
 // Read reads a directory's configuration; ok is false when it holds none.

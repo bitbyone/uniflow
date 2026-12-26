@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/blocks"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
 	"github.com/bitbyone/uniflow/internal/server/core/mcps"
@@ -18,6 +20,7 @@ import (
 // the preview are both made of it, so what a person sees is what an agent
 // gets (ADR 0025).
 type outset struct {
+	tree      blocks.Tree
 	parts     []Part
 	knowledge knowledge.Brief
 	mcp       mcps.Brief
@@ -41,12 +44,10 @@ func (b outset) tokens() int64 {
 }
 
 func (s *Service) outset(ctx context.Context, tm team, persona config.Persona, agent, thread, token string) (outset, error) {
-	var b outset
-	own, err := renderPrompt(promptData{Task: tm.task, Project: tm.project, Persona: persona, Thread: thread, JobToken: token})
+	b, err := s.blocks(ctx, persona.Name, agent, tm.project.ID)
 	if err != nil {
-		return b, fmt.Errorf("%w: %w", err, core.ErrInvalid)
+		return b, err
 	}
-	b.add(PartInstructions, "", own)
 	// say adds a text of uniflow's; everything else a prompt holds is the
 	// person's (ADR 0027). Once one fails, it says nothing more.
 	var failed error
@@ -54,26 +55,12 @@ func (s *Service) outset(ctx context.Context, tm team, persona config.Persona, a
 		if failed == nil {
 			var text string
 			text, failed = s.Config.Say(ctx, key, data)
-			b.add(kind, key, text)
+			b.add(kind, key, nil, text)
 		}
 	}
-	inProject, err := s.Projects.Instructions(ctx, tm.project.ID, persona.Name)
-	if err != nil {
-		return b, err
-	}
-	if inProject != "" {
-		say(PartProject, config.TextProject, map[string]any{"Text": inProject, "Project": tm.project.Name})
-	}
-	leavesOut := func(field string) bool { return !strings.Contains(persona.PromptTemplate, field) }
-	if leavesOut(".Task") {
-		say(PartTask, config.TextTask, map[string]any{"TaskID": tm.task.ID, "Title": tm.task.Title, "Project": tm.project.Name, "Persona": persona.DisplayName})
-	}
-	if leavesOut(".Thread") {
-		say(PartThread, config.TextThread, map[string]any{"Thread": thread})
-	}
-	if leavesOut(".JobToken") {
-		say(PartWork, config.TextWork, map[string]any{"JobToken": token, "Persona": persona.DisplayName})
-	}
+	say(PartTask, config.TextTask, map[string]any{"TaskID": tm.task.ID, "Title": tm.task.Title, "Project": tm.project.Name, "Persona": persona.DisplayName})
+	say(PartThread, config.TextThread, map[string]any{"Thread": thread})
+	say(PartWork, config.TextWork, map[string]any{"JobToken": token, "Persona": persona.DisplayName})
 	key, data, err := s.teamwork(ctx, tm, persona.Name)
 	if err != nil {
 		return b, err
@@ -91,53 +78,97 @@ func (s *Service) outset(ctx context.Context, tm team, persona config.Persona, a
 		}
 		say(PartStep, config.TextStep, data)
 	}
-	if b.knowledge, err = s.Knowledge.Brief(ctx, persona.Name, agent, tm.project.ID); err != nil {
-		return b, err
-	}
-	if b.mcp, err = s.MCPs.Brief(ctx, persona.Name, tm.project.ID); err != nil {
-		return b, err
-	}
-	for _, g := range []struct {
-		kind        PartKind
-		key         config.TextKey
-		field, gets string
-	}{
-		{PartSkills, config.TextSkills, "List", b.knowledge.Skills},
-		{PartDocs, config.TextDocs, "List", b.knowledge.Docs},
-		{PartAlways, config.TextAlways, "Documents", b.knowledge.Always},
-		{PartMCP, config.TextMCP, "List", b.mcp.List},
-	} {
-		if g.gets != "" {
-			say(g.kind, g.key, map[string]any{g.field: g.gets})
-		}
-	}
 	return b, failed
 }
 
+// blocks is what the blocks of a persona in a project give, either of them
+// left out to see a level alone: their texts in order, and uniflow's lists
+// of the skills, documents and MCP servers they give (ADR 0028).
+func (s *Service) blocks(ctx context.Context, persona, agent string, projectID int64) (outset, error) {
+	var b outset
+	var err error
+	if b.tree, err = s.Blocks.Resolve(ctx, persona, projectID); err != nil {
+		return b, err
+	}
+	given := b.tree.Given()
+	var krefs []knowledge.Ref
+	var mrefs []mcps.Ref
+	for _, n := range given {
+		switch g := n.Block; g.Kind {
+		case blocks.Skill, blocks.Doc:
+			krefs = append(krefs, knowledge.Ref{Block: g.ID, ItemID: g.ItemID, SourceID: g.SourceID, Always: g.Always, Rank: n.Rank})
+		case blocks.MCP:
+			mrefs = append(mrefs, mcps.Ref{Block: g.ID, ServerID: g.ServerID, Tools: g.Tools, Rank: n.Rank})
+		}
+	}
+	if b.knowledge, err = s.Knowledge.Brief(ctx, agent, krefs); err != nil {
+		return b, err
+	}
+	if b.mcp, err = s.MCPs.Brief(ctx, mrefs); err != nil {
+		return b, err
+	}
+	for _, n := range given {
+		switch g := n.Block; {
+		case g.Kind == blocks.Text:
+			b.add(PartBlock, "", &n, g.Text)
+		case g.Kind == blocks.Group && g.Heading:
+			b.add(PartBlock, "", &n, "# "+g.Name)
+		case g.Kind == blocks.Doc && g.Always:
+			for _, c := range b.knowledge.Choices {
+				if c.Whole && c.InsteadOf == 0 && c.Blocks[0] == g.ID {
+					b.add(PartBlock, "", &n, c.Prompt)
+				}
+			}
+		}
+	}
+	for _, g := range []struct {
+		kind PartKind
+		key  config.TextKey
+		list string
+	}{
+		{PartSkills, config.TextSkills, b.knowledge.Skills},
+		{PartDocs, config.TextDocs, b.knowledge.Docs},
+		{PartMCP, config.TextMCP, b.mcp.List},
+	} {
+		if g.list == "" {
+			continue
+		}
+		text, err := s.Config.Say(ctx, g.key, map[string]any{"List": g.list})
+		if err != nil {
+			return b, err
+		}
+		b.add(g.kind, g.key, nil, text)
+	}
+	return b, nil
+}
+
 // add puts a part after those there are; an empty one adds nothing.
-func (b *outset) add(kind PartKind, said config.TextKey, text string) {
+func (b *outset) add(kind PartKind, said config.TextKey, n *blocks.Node, text string) {
 	if text == "" {
 		return
 	}
 	if len(b.parts) > 0 {
 		text = "\n\n" + text
 	}
-	b.parts = append(b.parts, Part{Kind: kind, Said: said, Text: text, Tokens: core.Tokens(text)})
+	if n != nil {
+		n = &blocks.Node{BlockID: n.BlockID, Block: blocks.Block{ID: n.Block.ID, Kind: n.Block.Kind, Name: n.Block.Name}, Level: n.Level, Rank: n.Rank, Path: n.Path}
+	}
+	b.parts = append(b.parts, Part{Kind: kind, Said: said, Block: n, Text: text, Tokens: core.Tokens(text)})
 }
 
 // Preview is all a run of a persona in a project would be given now, on a
-// task yet to come.
+// task yet to come. Without the persona or the project, it is what a
+// level's blocks give, uniflow's texts of a run aside.
 type Preview struct {
 	Persona config.Persona `json:"persona"`
 	Lead    bool           `json:"lead"`
 	// Flow is the one the project's tasks run by default: each step then
 	// adds what it is to do.
-	Flow string `json:"flow"`
-	// Instructions are what the persona is told only in the project.
-	Instructions string             `json:"instructions"`
-	Parts        []Part             `json:"parts"`
-	Knowledge    []knowledge.Choice `json:"knowledge"`
-	MCP          []mcps.Choice      `json:"mcp"`
+	Flow      string             `json:"flow"`
+	Tree      blocks.Tree        `json:"tree"`
+	Parts     []Part             `json:"parts"`
+	Knowledge []knowledge.Choice `json:"knowledge"`
+	MCP       []mcps.Choice      `json:"mcp"`
 	// Tokens are about what it all takes, the task and its conversation
 	// aside; MCPTokens the tools of the MCP servers alone.
 	Tokens    int64 `json:"tokens"`
@@ -163,33 +194,52 @@ type Measured struct {
 // previewTask stands for the number of the task yet to come.
 const previewTask = 9876543210
 
-// Preview is what a run of the persona in the project would be given now.
+// Preview is what a run of the persona in the project would be given now;
+// with either left out, what that level's blocks give.
 func (s *Service) Preview(ctx context.Context, projectID int64, name string) (Preview, error) {
-	p, err := s.Projects.Get(ctx, projectID)
-	if err != nil {
-		return Preview{}, err
+	var out Preview
+	var b outset
+	if name != "" {
+		persona, err := s.Config.Persona(ctx, name)
+		if err != nil {
+			return out, err
+		}
+		out.Persona = persona
 	}
-	if !p.Member(name) {
-		return Preview{}, fmt.Errorf("persona %s in project %s: %w", name, p.Name, core.ErrNotFound)
+	if projectID == 0 || name == "" {
+		if projectID != 0 {
+			if _, err := s.Projects.Get(ctx, projectID); err != nil {
+				return out, err
+			}
+		}
+		var err error
+		if b, err = s.blocks(ctx, name, cmp.Or(out.Persona.Agent, "claude"), projectID); err != nil {
+			return out, err
+		}
+	} else {
+		p, err := s.Projects.Get(ctx, projectID)
+		if err != nil {
+			return out, err
+		}
+		if !p.Member(name) {
+			return out, fmt.Errorf("persona %s in project %s: %w", name, p.Name, core.ErrNotFound)
+		}
+		tm := team{task: tasks.Task{ID: previewTask, ProjectID: p.ID, Title: "<the task>"}, project: p, lead: p.Persona}
+		if b, err = s.outset(ctx, tm, out.Persona, out.Persona.Agent, "<the conversation>", "<job token>"); err != nil {
+			return out, err
+		}
+		for i, part := range b.parts {
+			b.parts[i].Text = strings.ReplaceAll(part.Text, fmt.Sprint(previewTask), "<task>")
+		}
+		out.Lead, out.Flow = name == p.Persona, p.DefaultFlow
 	}
-	persona, err := s.Config.Persona(ctx, name)
-	if err != nil {
-		return Preview{}, err
+	out.Tree, out.Parts, out.MCPTokens, out.Tokens = b.tree, b.parts, b.mcp.Tokens, b.tokens()
+	out.Knowledge = append([]knowledge.Choice{}, b.knowledge.Choices...)
+	out.MCP = append([]mcps.Choice{}, b.mcp.Choices...)
+	if name == "" {
+		return out, nil
 	}
-	tm := team{task: tasks.Task{ID: previewTask, ProjectID: p.ID, Title: "<the task>"}, project: p, lead: p.Persona}
-	b, err := s.outset(ctx, tm, persona, persona.Agent, "<the conversation>", "<job token>")
-	if err != nil {
-		return Preview{}, err
-	}
-	for i, part := range b.parts {
-		b.parts[i].Text = strings.ReplaceAll(part.Text, fmt.Sprint(previewTask), "<task>")
-	}
-	out := Preview{Persona: persona, Lead: name == p.Persona, Flow: p.DefaultFlow, Parts: b.parts, MCPTokens: b.mcp.Tokens, Tokens: b.tokens(),
-		Knowledge: append([]knowledge.Choice{}, b.knowledge.Choices...), MCP: append([]mcps.Choice{}, b.mcp.Choices...)}
-	if out.Instructions, err = s.Projects.Instructions(ctx, p.ID, name); err != nil {
-		return out, err
-	}
-	r, err := s.Store.LastMeasured(ctx, persona.Agent, persona.Model)
+	r, err := s.Store.LastMeasured(ctx, out.Persona.Agent, out.Persona.Model)
 	if errors.Is(err, core.ErrNotFound) {
 		return out, nil
 	}

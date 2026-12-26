@@ -4,6 +4,7 @@
   import { createQuery } from '@tanstack/svelte-query'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
+  import { companyTabs } from '#lib/blocks/company.ts'
   import { about } from '#lib/format.ts'
   import TextDialog from '#lib/persona/TextDialog.svelte'
   import { q } from '#lib/queries.ts'
@@ -17,7 +18,7 @@
   const show = (key?: string) => goto(key ? `?text=${key}` : page.url.pathname, { reset: false, replace: true })
 </script>
 
-<Page title="What uniflow says" subtitle="Everything uniflow adds to what you tell agents yourself" crumbs={[{ label: 'Personas', href: '/personas' }]}>
+<Page title="Company" name="What uniflow says" subtitle="Everything uniflow adds to what you tell agents yourself" tabs={companyTabs}>
   <Card title="Texts" hint="In the order a prompt has them" flush>
     <ul class="list">
       {#each told.data?.texts ?? [] as t (t.key)}

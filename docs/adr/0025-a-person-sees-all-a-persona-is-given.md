@@ -1,6 +1,6 @@
 # 0025. A person sees all a persona is given, and what it takes
 
-- Status: accepted
+- Status: accepted; who is given what, superseded by 0028
 - Date: 2026-12-24
 
 ## Context

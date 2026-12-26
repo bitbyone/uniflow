@@ -50,6 +50,11 @@ import commentDots from '@fortawesome/fontawesome-free/svgs/solid/comment-dots.s
 import coins from '@fortawesome/fontawesome-free/svgs/solid/coins.svg?raw'
 import folder from '@fortawesome/fontawesome-free/svgs/solid/folder.svg?raw'
 import bars from '@fortawesome/fontawesome-free/svgs/solid/bars.svg?raw'
+import alignLeft from '@fortawesome/fontawesome-free/svgs/solid/align-left.svg?raw'
+import layerGroup from '@fortawesome/fontawesome-free/svgs/solid/layer-group.svg?raw'
+import eyeSlash from '@fortawesome/fontawesome-free/svgs/solid/eye-slash.svg?raw'
+import clone from '@fortawesome/fontawesome-free/svgs/solid/clone.svg?raw'
+import building from '@fortawesome/fontawesome-free/svgs/solid/building.svg?raw'
 import slack from '@fortawesome/fontawesome-free/svgs/brands/slack.svg?raw'
 
 const icons: Record<string, string> = {
@@ -102,6 +107,11 @@ const icons: Record<string, string> = {
   'coins': coins,
   'folder': folder,
   'bars': bars,
+  'align-left': alignLeft,
+  'layer-group': layerGroup,
+  'eye-slash': eyeSlash,
+  'clone': clone,
+  'building': building,
 }
 
 export function registerIcons() {

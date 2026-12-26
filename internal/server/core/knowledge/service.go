@@ -43,9 +43,8 @@ func (s *Service) commit(ctx context.Context, fn func(ctx context.Context) error
 
 // Registry is all there is, without the files.
 type Registry struct {
-	Sources     []Source     `json:"sources"`
-	Items       []Item       `json:"items"`
-	Assignments []Assignment `json:"assignments"`
+	Sources []Source `json:"sources"`
+	Items   []Item   `json:"items"`
 }
 
 func (s *Service) Registry(ctx context.Context) (Registry, error) {
@@ -54,10 +53,7 @@ func (s *Service) Registry(ctx context.Context) (Registry, error) {
 	if r.Sources, err = s.store.ListSources(ctx); err != nil {
 		return r, err
 	}
-	if r.Items, err = s.store.ListItems(ctx); err != nil {
-		return r, err
-	}
-	r.Assignments, err = s.store.ListAssignments(ctx)
+	r.Items, err = s.store.ListItems(ctx)
 	return r, err
 }
 
@@ -438,44 +434,4 @@ func (s *Service) ShareItem(ctx context.Context, id int64) error {
 		}
 		return s.store.ShareItem(ctx, id)
 	})
-}
-
-// Assign gives an item or a source to a persona, a team, or a persona in
-// one project; given already, it changes how.
-func (s *Service) Assign(ctx context.Context, a Assignment) (Assignment, error) {
-	a.ID = 0
-	if (a.ItemID == 0) == (a.SourceID == 0) {
-		return a, fmt.Errorf("give an item or a source: %w", core.ErrInvalid)
-	}
-	if a.Persona == "" && a.ProjectID == 0 {
-		return a, fmt.Errorf("give it to a persona, a project or both: %w", core.ErrInvalid)
-	}
-	err := s.commit(ctx, func(ctx context.Context) error {
-		kind, project, err := s.assigned(ctx, a)
-		if err != nil {
-			return err
-		}
-		if project != 0 && project != a.ProjectID {
-			return fmt.Errorf("only its own project sees it: make it global first: %w", core.ErrInvalid)
-		}
-		if kind == Skill {
-			a.Always = false // agents load skills themselves
-		}
-		return s.store.PutAssignment(ctx, &a)
-	})
-	return a, err
-}
-
-// assigned is the kind and the project of what an assignment gives.
-func (s *Service) assigned(ctx context.Context, a Assignment) (Kind, int64, error) {
-	if a.SourceID != 0 {
-		src, err := s.store.GetSource(ctx, a.SourceID)
-		return src.Kind, src.ProjectID, err
-	}
-	i, err := s.store.GetItem(ctx, a.ItemID)
-	return i.Kind, i.ProjectID, err
-}
-
-func (s *Service) Unassign(ctx context.Context, id int64) error {
-	return s.commit(ctx, func(ctx context.Context) error { return s.store.DeleteAssignment(ctx, id) })
 }

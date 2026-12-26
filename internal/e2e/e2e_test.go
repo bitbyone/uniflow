@@ -15,6 +15,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/bitbyone/uniflow/internal/server/core/blocks"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
@@ -85,7 +87,10 @@ func TestAnAgentCallsAnMCPServerWithASecretItNeverSees(t *testing.T) {
 	if err := sys.d.MCPs.Allow(sys.ctx, srv.ID, map[string]string{"list_issues": srv.Tools[1].Hash}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sys.d.MCPs.Assign(sys.ctx, mcps.Assignment{ServerID: srv.ID, ProjectID: sys.project.ID}); err != nil {
+	if _, err := sys.d.Blocks.Apply(sys.ctx, blocks.Change{
+		Blocks: []blocks.Block{{ID: -1, Kind: blocks.MCP, ServerID: srv.ID, ProjectID: sys.project.ID}},
+		Lists:  []blocks.List{{Level: blocks.Level{ProjectID: sys.project.ID}, Blocks: []int64{-1}}},
+	}); err != nil {
 		t.Fatal(err)
 	}
 

@@ -1,5 +1,4 @@
-import { q, queryClient } from '#lib/queries.ts'
+import { redirect } from '@sveltejs/kit'
 
-export const load = async () => {
-  await Promise.all([queryClient.ensureQueryData(q.personas()), queryClient.ensureQueryData(q.workers())])
-}
+// Personas are a part of the company now.
+export const load = () => redirect(308, '/company/personas')

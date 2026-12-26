@@ -14,6 +14,7 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/blocks"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
 	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
@@ -30,7 +31,6 @@ type data struct {
 	personas    map[string]config.Persona
 	texts       map[config.TextKey]config.ChangedText
 	projects    map[int64]projects.Project
-	instructed  map[instructed]string
 	workers     map[string]fleet.Worker
 	tokens      map[string]fleet.Token
 	tasks       map[int64]tasks.Task
@@ -45,32 +45,35 @@ type data struct {
 	sources     map[int64]knowledge.Source
 	items       map[int64]knowledge.Item
 	versions    map[int64]version
-	assignments map[int64]knowledge.Assignment
 	given       map[int64][]knowledge.Given // by run
 
-	mcpServers     map[int64]mcps.Server
-	mcpSecrets     map[int64]string // by server
-	mcpAssignments map[int64]mcps.Assignment
-	runMCP         map[int64][]mcps.Given // by run
+	mcpServers map[int64]mcps.Server
+	mcpSecrets map[int64]string       // by server
+	runMCP     map[int64][]mcps.Given // by run
+
+	blocks    map[int64]blocks.Block
+	lists     map[blocks.Level][]int64
+	overrides map[overridden]blocks.Override
 }
 
-// instructed is a persona told something only in a project.
-type instructed struct {
-	project int64
-	persona string
+// overridden is a block a level turns off or replaces.
+type overridden struct {
+	level blocks.Level
+	block int64
 }
 
 func (d *data) clone() *data {
 	c := *d
-	c.instructed, c.texts = maps.Clone(d.instructed), maps.Clone(d.texts)
+	c.texts = maps.Clone(d.texts)
 	c.personas, c.projects, c.workers, c.tokens = maps.Clone(d.personas), maps.Clone(d.projects), maps.Clone(d.workers), maps.Clone(d.tokens)
 	c.tasks, c.messages, c.questions = maps.Clone(d.tasks), maps.Clone(d.messages), maps.Clone(d.questions)
 	c.attachments, c.runs, c.logs = maps.Clone(d.attachments), maps.Clone(d.runs), maps.Clone(d.logs)
 	c.events, c.flows, c.plans = maps.Clone(d.events), maps.Clone(d.flows), maps.Clone(d.plans)
 	c.sources, c.items, c.versions = maps.Clone(d.sources), maps.Clone(d.items), maps.Clone(d.versions)
-	c.assignments, c.given = maps.Clone(d.assignments), maps.Clone(d.given)
+	c.given = maps.Clone(d.given)
 	c.mcpServers, c.mcpSecrets = maps.Clone(d.mcpServers), maps.Clone(d.mcpSecrets)
-	c.mcpAssignments, c.runMCP = maps.Clone(d.mcpAssignments), maps.Clone(d.runMCP)
+	c.runMCP = maps.Clone(d.runMCP)
+	c.blocks, c.lists, c.overrides = maps.Clone(d.blocks), maps.Clone(d.lists), maps.Clone(d.overrides)
 	return &c
 }
 
@@ -82,16 +85,17 @@ type Store struct {
 
 func New() *Store {
 	return &Store{now: time.Now, d: &data{
-		personas: map[string]config.Persona{}, projects: map[int64]projects.Project{}, instructed: map[instructed]string{},
+		personas: map[string]config.Persona{}, projects: map[int64]projects.Project{},
 		texts:   map[config.TextKey]config.ChangedText{},
 		workers: map[string]fleet.Worker{}, tokens: map[string]fleet.Token{}, tasks: map[int64]tasks.Task{},
 		messages: map[int64]tasks.Message{}, questions: map[int64]tasks.Question{},
 		attachments: map[int64]tasks.Attachment{}, runs: map[int64]runs.Run{}, logs: map[int64]runs.LogLine{},
 		events: map[int64]tasks.Event{}, flows: map[int64]tasks.FlowRun{}, plans: map[int64]plans.Plan{},
 		sources: map[int64]knowledge.Source{}, items: map[int64]knowledge.Item{}, versions: map[int64]version{},
-		assignments: map[int64]knowledge.Assignment{}, given: map[int64][]knowledge.Given{},
+		given:      map[int64][]knowledge.Given{},
 		mcpServers: map[int64]mcps.Server{}, mcpSecrets: map[int64]string{},
-		mcpAssignments: map[int64]mcps.Assignment{}, runMCP: map[int64][]mcps.Given{},
+		runMCP: map[int64][]mcps.Given{},
+		blocks: map[int64]blocks.Block{}, lists: map[blocks.Level][]int64{}, overrides: map[overridden]blocks.Override{},
 	}}
 }
 
@@ -211,14 +215,6 @@ func (s *Store) GetProject(ctx context.Context, id int64) (projects.Project, err
 
 func (s *Store) ListProjects(ctx context.Context) ([]projects.Project, error) {
 	return with(s, ctx, func(d *data) ([]projects.Project, error) { return sorted(d.projects, nil), nil })
-}
-
-func (s *Store) Instructions(ctx context.Context, projectID int64, persona string) (string, error) {
-	return with(s, ctx, func(d *data) (string, error) { return d.instructed[instructed{projectID, persona}], nil })
-}
-
-func (s *Store) PutInstructions(ctx context.Context, projectID int64, persona, text string) error {
-	return do(s, ctx, func(d *data) error { d.instructed[instructed{projectID, persona}] = text; return nil })
 }
 
 func (s *Store) ProjectBySlackChannel(ctx context.Context, channel string) (projects.Project, error) {

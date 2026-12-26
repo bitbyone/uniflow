@@ -1,21 +1,17 @@
 <script lang="ts">
-  // One thing that can be given, in a card: to be dragged onto whom it is
-  // for, with its buttons at the end. head for one that holds others.
+  // One skill, document, source or server, in a card, with its buttons at
+  // the end. head for one that holds others.
   import type { Snippet } from 'svelte'
 
-  let { name, about, head = false, ondrag, ondragend, children }: {
+  let { name, about, head = false, children }: {
     name: string
     about?: Snippet
     head?: boolean
-    ondrag: (e: DragEvent) => void
-    ondragend: () => void
     children: Snippet
   } = $props()
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class={['thing', { head }]} draggable="true" ondragstart={ondrag} {ondragend}>
-  <span class="grip quiet"><wa-icon name="grip-vertical"></wa-icon></span>
+<div class={['thing', { head }]}>
   <div class="about">
     <b class="anywhere">{name}</b>
     {#if about}<div class="quiet tiny cut">{@render about()}</div>{/if}
@@ -31,7 +27,6 @@
     padding: 6px var(--uf-card-pad);
     border-top: 1px solid var(--uf-line);
     font-size: var(--wa-font-size-s);
-    cursor: grab;
   }
   .thing:hover {
     background: var(--uf-hover);
@@ -40,11 +35,6 @@
     min-height: var(--uf-card-head);
     border-top: none;
     background: none;
-  }
-  .grip {
-    margin-inline-start: -4px;
-    font-size: var(--uf-icon-s);
-    opacity: 0.6;
   }
   .about {
     flex: 1;
@@ -63,12 +53,8 @@
     gap: 2px;
     margin-inline-end: -6px;
   }
-  /* A phone: things are given by their menu, and the buttons of one that
-     holds others go under its name. */
+  /* A phone: the buttons of one that holds others go under its name. */
   @media (max-width: 700px) {
-    .grip {
-      display: none;
-    }
     .head {
       flex-wrap: wrap;
     }

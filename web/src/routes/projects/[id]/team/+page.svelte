@@ -49,7 +49,7 @@
   <p class="quiet small">
     The lead takes each task, unless its first message names another of the team (<code>reviewer: …</code>), and
     hands parts of it to the team. Each works on a branch of its own. Personas themselves are edited under
-    <a href="/personas">Personas</a>.
+    <a href="/company/personas">Company</a>.
   </p>
 
   <div class="cards">
@@ -64,7 +64,7 @@
           <span class="grow"></span>
           {#if !isLead}<wa-button size="s" appearance="plain" onclick={() => makeLead(p.name)}><wa-icon slot="start" name="crown"></wa-icon> Make lead</wa-button>{/if}
           {#if project.persona === p.name || project.team?.includes(p.name)}
-            <wa-button size="s" href="/projects/{data.id}/team/{encodeURIComponent(p.name)}"><wa-icon slot="start" name="eye"></wa-icon> What it gets</wa-button>
+            <wa-button size="s" href="/projects/{data.id}/team/{encodeURIComponent(p.name)}"><wa-icon slot="start" name="layer-group"></wa-icon> What it gets here</wa-button>
           {/if}
         </div>
       </PersonaCard>

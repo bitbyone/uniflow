@@ -41,14 +41,14 @@ func New(ctx context.Context, st Store, spa fs.FS, log *slog.Logger) (*Server, e
 	kroki := render.NewKroki(func() string { return s.current().KrokiURL })
 	s.Domain = NewDomain(st, s.events, h, kroki, gitrepo.Git{}, mcpclient.Client{}, log)
 	h.SetHandler(s.Domain.Runs, s.Domain.Fleet)
-	if err := s.Domain.Config.EnsureDefaults(ctx); err != nil {
+	if err := s.Domain.EnsureDefaults(ctx); err != nil {
 		return nil, err
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET "+protocol.ConnectPath, h)
 	api.Routes(mux, api.Deps{
 		Config: s.Domain.Config, Projects: s.Domain.Projects, Fleet: s.Domain.Fleet,
-		Tasks: s.Domain.Tasks, Plans: s.Domain.Plans, Runs: s.Domain.Runs, Knowledge: s.Domain.Knowledge, MCPs: s.Domain.MCPs, Events: s.events, SPA: spa, Log: log,
+		Tasks: s.Domain.Tasks, Plans: s.Domain.Plans, Runs: s.Domain.Runs, Knowledge: s.Domain.Knowledge, MCPs: s.Domain.MCPs, Blocks: s.Domain.Blocks, Events: s.events, SPA: spa, Log: log,
 		SlackManifest: slack.Manifest,
 	})
 	s.Handler = mux

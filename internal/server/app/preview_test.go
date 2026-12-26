@@ -1,31 +1,29 @@
 package app_test
 
 import (
-	"errors"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
-	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
 	"github.com/bitbyone/uniflow/internal/server/core/mcps"
-	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
 )
 
 func TestThePreviewIsWhatARunIsGiven(t *testing.T) {
 	f := newFixture(t)
 	me := config.DefaultPersona().Name
-	f.savePersona(config.Persona{Name: "reviewer", Agent: "claude", PromptTemplate: "Review."})
-	f.savePersona(config.Persona{Name: me, Agent: "claude", PromptTemplate: "Work well."})
+	f.savePersona(config.Persona{Name: "reviewer", Agent: "claude"})
+	f.tell("reviewer", 0, "Role", "Review.")
+	f.tell(me, 0, "Role", "Work well.")
 	f.project.Team = []string{"reviewer"}
 	var err error
 	f.project, err = f.d.Projects.Save(f.ctx, f.project)
 	f.must(err)
-	f.must(f.d.Projects.Instruct(f.ctx, f.project.ID, me, "Never touch {{.Task}} by hand.\n"))
+	f.tell(me, f.project.ID, "Here", "Never touch {{.Task}} by hand.\n")
 	f.give(f.write(knowledge.Skill, 0, "", skillText("review", "Reviews")), me, 0, false)
 	f.give(f.write(knowledge.Doc, 0, "style.md", "Use tabs."), me, f.project.ID, true)
 	f.give(f.write(knowledge.Doc, 0, "map.md", "# The map"), "", f.project.ID, false)
@@ -47,7 +45,10 @@ func TestThePreviewIsWhatARunIsGiven(t *testing.T) {
 		kinds = append(kinds, part.Kind)
 		sum += part.Tokens
 	}
-	if want := []runs.PartKind{runs.PartInstructions, runs.PartProject, runs.PartTask, runs.PartThread, runs.PartWork, runs.PartTeam, runs.PartSkills, runs.PartDocs, runs.PartAlways, runs.PartMCP}; !slices.Equal(kinds, want) {
+	// The default persona's role, its own text, and what it is told and
+	// given whole only here.
+	if want := []runs.PartKind{runs.PartBlock, runs.PartBlock, runs.PartBlock, runs.PartBlock, runs.PartSkills, runs.PartDocs, runs.PartMCP,
+		runs.PartTask, runs.PartThread, runs.PartWork, runs.PartTeam}; !slices.Equal(kinds, want) {
 		t.Fatalf("parts %v", kinds)
 	}
 	text = strings.NewReplacer("#<task>", "#"+strconv.FormatInt(task.ID, 10), "task-<task>", "task-"+strconv.FormatInt(task.ID, 10),
@@ -55,7 +56,7 @@ func TestThePreviewIsWhatARunIsGiven(t *testing.T) {
 	if text != got.Prompt {
 		t.Fatalf("preview\n%s\n\nrun\n%s", text, got.Prompt)
 	}
-	if !strings.Contains(got.Prompt, "# In this project\nNever touch {{.Task}} by hand.") {
+	if !strings.Contains(got.Prompt, "Work well.\n\nNever touch {{.Task}} by hand.\n\n<document path=\"uniflow-knowledge/style.md\">\nUse tabs.\n</document>\n\n# Your skills") {
 		t.Fatalf("prompt %s", got.Prompt)
 	}
 	if p.MCPTokens == 0 || p.Tokens != sum || !p.Lead || p.Measured != nil {
@@ -111,36 +112,11 @@ func TestThePreviewMeasuresTheAgentByItsLastRun(t *testing.T) {
 	}
 }
 
-func TestInstructionsOfAProjectAreItsOwn(t *testing.T) {
-	f := newFixture(t)
-	me := config.DefaultPersona().Name
-	other, err := f.d.Projects.Save(f.ctx, projects.Project{Name: "other", Env: "dev", Persona: me})
-	f.must(err)
-	f.must(f.d.Projects.Instruct(f.ctx, other.ID, me, "Only there"))
-
-	if p := f.preview(me); p.Instructions != "" {
-		t.Fatalf("instructions %q", p.Instructions)
-	}
-	if err := f.d.Projects.Instruct(f.ctx, other.ID, "stranger", "x"); !errors.Is(err, core.ErrInvalid) {
-		t.Fatalf("one not on the team: %v", err)
-	}
-	f.must(f.d.Projects.Instruct(f.ctx, other.ID, me, " "))
-	if got, _ := f.d.Projects.Instructions(f.ctx, other.ID, me); got != "" {
-		t.Fatalf("not taken away: %q", got)
-	}
-}
-
 func (f *fixture) preview(persona string) runs.Preview {
 	f.t.Helper()
 	p, err := f.d.Runs.Preview(f.ctx, f.project.ID, persona)
 	f.must(err)
 	return p
-}
-
-func (f *fixture) give(i knowledge.Item, persona string, project int64, always bool) {
-	f.t.Helper()
-	_, err := f.d.Knowledge.Assign(f.ctx, knowledge.Assignment{ItemID: i.ID, Persona: persona, ProjectID: project, Always: always})
-	f.must(err)
 }
 
 func (f *fixture) savePersona(p config.Persona) {

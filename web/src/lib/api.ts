@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { AgentText, AgentTool, Assignment, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, LiveEvent, LogLine, MCPAssignment, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
+import type { AgentText, AgentTool, BlockChange, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, Layout, LiveEvent, LogLine, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -61,11 +61,12 @@ export const api = {
   slackManifest: async () => (await fetch('/api/slack/manifest')).text(),
 
   personas: () => call<Persona[] | null>('GET', '/api/personas'),
-  // A persona in a project: all a run of it would be given now, and what
-  // it is told only there.
-  personaPreview: (project: number, name: string) => call<PersonaPreview>('GET', `/api/projects/${project}/personas/${encodeURIComponent(name)}`),
-  instruct: (project: number, name: string, text: string) =>
-    call<void>('PUT', `/api/projects/${project}/personas/${encodeURIComponent(name)}/instructions`, { text }),
+  // What a level gives: a persona in a project gets all a run of it would.
+  preview: (project: number, persona: string) =>
+    call<PersonaPreview>('GET', `/api/blocks/preview?project=${project || ''}&persona=${encodeURIComponent(persona)}`),
+  blocks: () => call<Layout>('GET', '/api/blocks'),
+  changeBlocks: (c: BlockChange) => call<{ made: Record<string, number> }>('POST', '/api/blocks/change', c),
+  reach: (id: number) => call<{ project_id: number; persona: string }[]>('GET', `/api/blocks/${id}/reach`),
   texts: () => call<{ texts: AgentText[]; tools: AgentTool[] }>('GET', '/api/texts'),
   saveText: (key: string, text: string) => call<void>('PUT', `/api/texts/${key}`, { text }),
   savePersona: (p: Persona) => call<Persona>('PUT', `/api/personas/${encodeURIComponent(p.name)}`, p),
@@ -82,8 +83,6 @@ export const api = {
     i.id ? call<Item>('PUT', `/api/knowledge/items/${i.id}`, i) : call<Item>('POST', '/api/knowledge/items', i),
   removeItem: (id: number) => call<void>('DELETE', `/api/knowledge/items/${id}`),
   shareItem: (id: number) => call<void>('POST', `/api/knowledge/items/${id}/share`),
-  assign: (a: Omit<Assignment, 'id'>) => call<Assignment>('PUT', '/api/knowledge/assignments', a),
-  unassign: (id: number) => call<void>('DELETE', `/api/knowledge/assignments/${id}`),
   given: (run: number) => call<Given[]>('GET', `/api/runs/${run}/knowledge`),
 
   mcp: () => call<MCPRegistry>('GET', '/api/mcp'),
@@ -96,8 +95,6 @@ export const api = {
   // By name, the hash of each tool agents may use.
   allowMCP: (id: number, tools: Record<string, string>) => call<void>('PUT', `/api/mcp/servers/${id}/tools`, tools),
   signInToMCP: (id: number) => call<{ url: string }>('POST', `/api/mcp/servers/${id}/sign-in`),
-  assignMCP: (a: Omit<MCPAssignment, 'id'>) => call<MCPAssignment>('PUT', '/api/mcp/assignments', a),
-  unassignMCP: (id: number) => call<void>('DELETE', `/api/mcp/assignments/${id}`),
   givenMCP: (run: number) => call<MCPGiven[]>('GET', `/api/runs/${run}/mcp`),
 }
 

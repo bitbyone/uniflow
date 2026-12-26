@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitbyone/uniflow/internal/server/core/blocks"
+
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
@@ -23,7 +25,7 @@ func TestTheConfigurationIsKeptWithItsPartsInOrder(t *testing.T) {
 	ctx := context.Background()
 	st := open(t, ctx)
 	for _, name := range []string{"engineer", "architect", "reviewer"} {
-		must(t, st.UpsertPersona(ctx, config.Persona{Name: name, DisplayName: name, Agent: "claude", PromptTemplate: "{{.Task}}"}))
+		must(t, st.UpsertPersona(ctx, config.Persona{Name: name, DisplayName: name, Agent: "claude"}))
 	}
 	p := projects.Project{Name: "web", Env: "dev", Persona: "engineer", SlackChannel: "C1", Operator: true,
 		Repos:       []projects.Repo{{URL: "https://x/b.git", BaseBranch: "main"}, {URL: "https://x/a.git"}},
@@ -48,12 +50,6 @@ func TestTheConfigurationIsKeptWithItsPartsInOrder(t *testing.T) {
 	if len(again.Team) != 1 || len(again.Flows) != 0 || again.SlackChannel != "" || len(again.Repos) != 2 {
 		t.Fatalf("updated %+v", again)
 	}
-	for _, text := range []string{"Use tabs.", "Use spaces.", ""} {
-		must(t, st.PutInstructions(ctx, p.ID, "engineer", text))
-		if kept, err := st.Instructions(ctx, p.ID, "engineer"); err != nil || kept != text {
-			t.Fatalf("instructions %q, %v", kept, err)
-		}
-	}
 	w, err := st.GetWorker(ctx, "box")
 	must(t, err)
 	if w.Settings != fleet.DefaultSettings() || !w.Approved {
@@ -68,12 +64,14 @@ func TestTheDatabaseRefusesWhatTheConfigurationDoesNotHave(t *testing.T) {
 	a := projects.Project{Name: "a", Env: "dev", Persona: "engineer", SlackChannel: "C1"}
 	must(t, st.CreateProject(ctx, &a))
 
+	b := blocks.Block{Kind: blocks.Text, Name: "x"}
+	must(t, st.CreateBlock(ctx, &b))
 	for what, err := range map[string]error{
 		"a lead that is no persona":  st.CreateProject(ctx, &projects.Project{Name: "b", Env: "dev", Persona: "nobody"}),
 		"a name taken":               st.CreateProject(ctx, &projects.Project{Name: "a", Env: "dev", Persona: "engineer"}),
 		"a channel taken":            st.CreateProject(ctx, &projects.Project{Name: "c", Env: "dev", Persona: "engineer", SlackChannel: "C1"}),
 		"a default flow it lacks":    st.UpdateProject(ctx, projects.Project{ID: a.ID, Name: "a", Env: "dev", Persona: "engineer", DefaultFlow: "nope"}),
-		"instructions of nobody":     st.PutInstructions(ctx, a.ID, "nobody", "x"),
+		"a list of nobody":           st.PutList(ctx, blocks.List{Level: blocks.Level{Persona: "nobody"}, Blocks: []int64{b.ID}}),
 		"a task of no project":       st.CreateTask(ctx, &tasks.Task{ProjectID: 99, Title: "x", State: tasks.StateQueued}),
 		"a run of a persona not had": st.CreateRun(ctx, &runs.Run{TaskID: task(t, st, a.ID), Persona: "nobody", State: runs.StateQueued}),
 	} {
@@ -127,6 +125,7 @@ func TestTheConfigurationOfFilesIsImportedUnderTheStateThatReferredToIt(t *testi
 		}
 		return st.Restore(ctx, postgres.Configuration{
 			Personas:      []config.Persona{config.DefaultPersona()},
+			Instructions:  map[string]string{"engineer": "You are {{.Persona.DisplayName}}.\n"},
 			Projects:      []projects.Project{{ID: 3, Name: "web", Env: "dev", Persona: "engineer", CreatedAt: created}},
 			NextProjectID: 5,
 			Workers:       []fleet.Worker{{ID: "box", Approved: true, SecretHash: "h", Settings: fleet.DefaultSettings()}},
@@ -147,6 +146,14 @@ func TestTheConfigurationOfFilesIsImportedUnderTheStateThatReferredToIt(t *testi
 	must(t, st.CreateProject(ctx, &next))
 	if next.ID != 5 {
 		t.Fatalf("a new project took id %d", next.ID)
+	}
+	// The persona's template is the first block of its list.
+	bs, err := st.ListBlocks(ctx)
+	must(t, err)
+	ls, err := st.ListLists(ctx)
+	must(t, err)
+	if len(bs) != 1 || bs[0].Text != "You are Engineer." || len(ls) != 1 || ls[0].Persona != "engineer" || ls[0].Blocks[0] != bs[0].ID {
+		t.Fatalf("blocks %+v, lists %+v", bs, ls)
 	}
 }
 

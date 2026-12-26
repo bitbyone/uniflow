@@ -1,6 +1,7 @@
-import { q, queryClient } from '#lib/queries.ts'
+import { loadEditor } from '#lib/blocks/load.ts'
 
-export const load = async ({ params }) => {
-  await Promise.all([queryClient.ensureQueryData(q.knowledge()), queryClient.ensureQueryData(q.mcp())])
+export const load = async ({ params, parent }) => {
+  const { id } = await parent()
+  await loadEditor(id, params.name)
   return { name: params.name }
 }

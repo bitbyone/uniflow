@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bitbyone/uniflow/internal/server/core/blocks"
+
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
@@ -134,7 +136,7 @@ func TestARunGetsWhatItsPersonaAndItsTeamWereGiven(t *testing.T) {
 	f := newFixture(t)
 	other, err := f.d.Projects.Save(f.ctx, projects.Project{Name: "other", Env: "dev", Persona: "engineer"})
 	f.must(err)
-	_, err = f.d.Config.SavePersona(f.ctx, config.Persona{Name: "reviewer", DisplayName: "Reviewer", Agent: "claude", PromptTemplate: "{{.Task}}"})
+	_, err = f.d.Config.SavePersona(f.ctx, config.Persona{Name: "reviewer", DisplayName: "Reviewer", Agent: "claude"})
 	f.must(err)
 	f.repos.commit("main", map[string]string{"docs/api.md": "# The API", "docs/db.md": "# The database"})
 	docs, err := f.d.Knowledge.AddSource(f.ctx, knowledge.Source{Kind: knowledge.Doc, URL: skillsRepo, Dir: "docs"})
@@ -142,14 +144,17 @@ func TestARunGetsWhatItsPersonaAndItsTeamWereGiven(t *testing.T) {
 	everywhere := f.write(knowledge.Skill, 0, "", skillText("commit", "Writes commits"))
 	mine := f.write(knowledge.Doc, f.project.ID, "rules", "# Rules\nAlways test.")
 	not := f.write(knowledge.Skill, 0, "", skillText("others", "Not for this one"))
-	for _, a := range []knowledge.Assignment{
-		{ItemID: everywhere.ID, Persona: "engineer"},
-		{ItemID: mine.ID, ProjectID: f.project.ID, Always: true},
-		{SourceID: docs.ID, Persona: "engineer", ProjectID: f.project.ID},
-		{ItemID: not.ID, Persona: "reviewer"},
-		{ItemID: not.ID, ProjectID: other.ID},
+	for _, a := range []struct {
+		at blocks.Level
+		b  blocks.Block
+	}{
+		{blocks.Level{Persona: "engineer"}, blocks.Block{Kind: blocks.Skill, ItemID: everywhere.ID}},
+		{blocks.Level{ProjectID: f.project.ID}, blocks.Block{Kind: blocks.Doc, ItemID: mine.ID, Always: true}},
+		{blocks.Level{Persona: "engineer", ProjectID: f.project.ID}, blocks.Block{Kind: blocks.Doc, SourceID: docs.ID}},
+		{blocks.Level{Persona: "reviewer"}, blocks.Block{Kind: blocks.Skill, ItemID: not.ID}},
+		{blocks.Level{ProjectID: other.ID}, blocks.Block{Kind: blocks.Skill, ItemID: not.ID}},
 	} {
-		_, err := f.d.Knowledge.Assign(f.ctx, a)
+		_, err := f.place(a.at.Persona, a.at.ProjectID, a.b)
 		f.must(err)
 	}
 	f.worker("w1", 1)
@@ -197,10 +202,8 @@ func TestTheSkillGivenMoreNarrowlyWinsOverOneOfTheSameName(t *testing.T) {
 	f := newFixture(t)
 	wide := f.write(knowledge.Skill, 0, "", skillText("review", "For all"))
 	narrow := f.write(knowledge.Skill, f.project.ID, "", skillText("review", "For the project"))
-	for _, a := range []knowledge.Assignment{{ItemID: wide.ID, Persona: "engineer"}, {ItemID: narrow.ID, ProjectID: f.project.ID}} {
-		_, err := f.d.Knowledge.Assign(f.ctx, a)
-		f.must(err)
-	}
+	f.give(wide, "engineer", 0, false)
+	f.give(narrow, "", f.project.ID, false)
 	f.worker("w1", 1)
 
 	f.open("Do it")
@@ -217,21 +220,22 @@ func TestAProjectsItemIsItsOwnUntilMadeGlobal(t *testing.T) {
 	other, err := f.d.Projects.Save(f.ctx, projects.Project{Name: "other", Env: "dev", Persona: "engineer"})
 	f.must(err)
 	item := f.write(knowledge.Skill, f.project.ID, "", skillText("mine", "Mine"))
-	kept, err := f.d.Knowledge.Assign(f.ctx, knowledge.Assignment{ItemID: item.ID, ProjectID: f.project.ID})
-	f.must(err)
-	for _, a := range []knowledge.Assignment{{ItemID: item.ID, ProjectID: other.ID}, {ItemID: item.ID, Persona: "engineer"}} {
-		if _, err := f.d.Knowledge.Assign(f.ctx, a); !errors.Is(err, core.ErrInvalid) {
+	f.give(item, "", f.project.ID, false)
+	skill := blocks.Block{Kind: blocks.Skill, ItemID: item.ID}
+	for _, at := range []blocks.Level{{ProjectID: other.ID}, {Persona: "engineer"}} {
+		if _, err := f.place(at.Persona, at.ProjectID, skill); !errors.Is(err, core.ErrInvalid) {
 			t.Fatalf("given outside of its project: %v", err)
 		}
 	}
 
 	f.must(f.d.Knowledge.ShareItem(f.ctx, item.ID))
 
-	_, err = f.d.Knowledge.Assign(f.ctx, knowledge.Assignment{ItemID: item.ID, ProjectID: other.ID})
+	_, err = f.place("", other.ID, skill)
 	f.must(err)
-	as := f.registry().Assignments
-	if len(as) != 2 || as[0].ID != kept.ID {
-		t.Fatalf("assignments %+v", as)
+	l, err := f.d.Blocks.Layout(f.ctx)
+	f.must(err)
+	if len(l.Blocks) != 3 || len(l.Lists) != 3 {
+		t.Fatalf("layout %+v", l)
 	}
 }
 

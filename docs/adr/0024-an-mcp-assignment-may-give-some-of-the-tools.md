@@ -1,6 +1,6 @@
 # 0024. An MCP assignment may give some of the tools
 
-- Status: accepted
+- Status: accepted; who is given what, superseded by 0028
 - Date: 2026-12-24
 
 ## Context

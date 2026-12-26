@@ -129,41 +129,6 @@ func (s *Store) PutMCPSecret(ctx context.Context, serverID int64, secret string)
 	return affected(tag, err, "MCP server", serverID)
 }
 
-func (s *Store) ListMCPAssignments(ctx context.Context) ([]mcps.Assignment, error) {
-	rows, err := s.q(ctx).Query(ctx, `
-		SELECT id, server_id, coalesce(persona, ''), coalesce(project_id, 0),
-			CASE WHEN only_some THEN ARRAY(SELECT tool FROM mcp_assignment_tools t WHERE t.assignment_id = a.id ORDER BY tool COLLATE "C") END
-		FROM mcp_assignments a ORDER BY id`)
-	return all(rows, err, func(r pgx.CollectableRow) (a mcps.Assignment, err error) {
-		err = r.Scan(&a.ID, &a.ServerID, &a.Persona, &a.ProjectID, &a.Tools)
-		return a, err
-	})
-}
-
-func (s *Store) PutMCPAssignment(ctx context.Context, a *mcps.Assignment) error {
-	return s.InTx(ctx, func(ctx context.Context) error {
-		if err := s.q(ctx).QueryRow(ctx, `
-			INSERT INTO mcp_assignments (server_id, persona, project_id, only_some)
-			VALUES ($1, NULLIF($2::text, ''), NULLIF($3::bigint, 0), $4)
-			ON CONFLICT ON CONSTRAINT mcp_assignment DO UPDATE SET only_some = $4 RETURNING id`,
-			a.ServerID, a.Persona, a.ProjectID, a.Tools != nil).Scan(&a.ID); err != nil {
-			return refused(err, "assignment")
-		}
-		if _, err := s.q(ctx).Exec(ctx, `DELETE FROM mcp_assignment_tools WHERE assignment_id = $1`, a.ID); err != nil {
-			return err
-		}
-		_, err := s.q(ctx).Exec(ctx, `
-			INSERT INTO mcp_assignment_tools (assignment_id, server_id, tool) SELECT DISTINCT $1::bigint, $2::bigint, unnest($3::text[])`,
-			a.ID, a.ServerID, a.Tools)
-		return refused(err, "assignment")
-	})
-}
-
-func (s *Store) DeleteMCPAssignment(ctx context.Context, id int64) error {
-	tag, err := s.q(ctx).Exec(ctx, `DELETE FROM mcp_assignments WHERE id = $1`, id)
-	return affected(tag, err, "assignment", id)
-}
-
 func (s *Store) PutRunMCP(ctx context.Context, runID int64, given []mcps.Given) error {
 	return s.InTx(ctx, func(ctx context.Context) error {
 		if _, err := s.q(ctx).Exec(ctx, `DELETE FROM run_mcp WHERE run_id = $1`, runID); err != nil {

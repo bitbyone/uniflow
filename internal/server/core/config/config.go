@@ -7,23 +7,22 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"text/template"
 	"time"
 
 	"github.com/bitbyone/uniflow/internal/server/core"
 )
 
-// Persona is how an agent is set up: what it is told and what runs it.
+// Persona is who an agent is and what runs it; what it is told are blocks
+// (ADR 0028).
 type Persona struct {
-	Name           string    `json:"name" yaml:"name"`
-	DisplayName    string    `json:"display_name" yaml:"display_name"`
-	Icon           string    `json:"icon" yaml:"icon"`
-	Description    string    `json:"description" yaml:"description"`
-	PromptTemplate string    `json:"prompt_template" yaml:"prompt_template"`
-	Agent          string    `json:"agent" yaml:"agent"`
-	Model          string    `json:"model" yaml:"model"`
-	Effort         string    `json:"effort" yaml:"effort"`
-	UpdatedAt      time.Time `json:"updated_at" yaml:"updated_at"`
+	Name        string    `json:"name" yaml:"name"`
+	DisplayName string    `json:"display_name" yaml:"display_name"`
+	Icon        string    `json:"icon" yaml:"icon"`
+	Description string    `json:"description" yaml:"description"`
+	Agent       string    `json:"agent" yaml:"agent"`
+	Model       string    `json:"model" yaml:"model"`
+	Effort      string    `json:"effort" yaml:"effort"`
+	UpdatedAt   time.Time `json:"updated_at" yaml:"updated_at"`
 }
 
 type Store interface {
@@ -56,7 +55,7 @@ func (s *Service) Persona(ctx context.Context, name string) (Persona, error) {
 
 var nameRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
-// SavePersona creates or replaces a persona, once its template parses.
+// SavePersona creates or replaces a persona.
 func (s *Service) SavePersona(ctx context.Context, p Persona) (Persona, error) {
 	p.Name = strings.TrimSpace(p.Name)
 	if !nameRE.MatchString(p.Name) {
@@ -64,9 +63,6 @@ func (s *Service) SavePersona(ctx context.Context, p Persona) (Persona, error) {
 	}
 	if p.Agent == "" {
 		return p, fmt.Errorf("persona %s needs an agent: %w", p.Name, core.ErrInvalid)
-	}
-	if _, err := template.New(p.Name).Parse(p.PromptTemplate); err != nil {
-		return p, fmt.Errorf("persona %s template: %w: %w", p.Name, err, core.ErrInvalid)
 	}
 	if p.DisplayName == "" {
 		p.DisplayName = p.Name
@@ -81,13 +77,13 @@ func (s *Service) SavePersona(ctx context.Context, p Persona) (Persona, error) {
 	return p, err
 }
 
-// EnsureDefaults seeds the default persona when there is none yet; from
-// then on it is configuration like any other.
-func (s *Service) EnsureDefaults(ctx context.Context) error {
+// EnsureDefaults seeds the default persona when there is none yet, and
+// says whether it did; from then on it is configuration like any other.
+func (s *Service) EnsureDefaults(ctx context.Context) (bool, error) {
 	ps, err := s.store.ListPersonas(ctx)
 	if err != nil || len(ps) > 0 {
-		return err
+		return false, err
 	}
 	_, err = s.SavePersona(ctx, DefaultPersona())
-	return err
+	return err == nil, err
 }

@@ -101,19 +101,6 @@ func (c Content) Size() int64 {
 	return n
 }
 
-// Assignment gives an item, or all of a source, to a persona in every
-// project, to a project's whole team, or to a persona in one project.
-type Assignment struct {
-	ID        int64  `json:"id"`
-	ItemID    int64  `json:"item_id"`
-	SourceID  int64  `json:"source_id"`
-	Persona   string `json:"persona"`
-	ProjectID int64  `json:"project_id"`
-	// Always puts documents in the prompt itself; otherwise the agent is
-	// told of them and reads what it needs.
-	Always bool `json:"always"`
-}
-
 // Given is an item a run got, in the version it got.
 type Given struct {
 	VersionID   int64  `json:"version_id"`
@@ -137,7 +124,8 @@ type Store interface {
 	LockSource(ctx context.Context, id int64) (Source, error)
 	CreateSource(ctx context.Context, s *Source) error
 	UpdateSource(ctx context.Context, s Source) error
-	// DeleteSource removes a source with its items and their assignments.
+	// DeleteSource removes a source with its items and the blocks that give
+	// them.
 	DeleteSource(ctx context.Context, id int64) error
 
 	ListItems(ctx context.Context) ([]Item, error)
@@ -150,12 +138,6 @@ type Store interface {
 	// description with it. The one before stays only if a run got it.
 	PutVersion(ctx context.Context, itemID int64, commit string, c Content) error
 	Files(ctx context.Context, versionID int64) ([]File, error)
-
-	ListAssignments(ctx context.Context) ([]Assignment, error)
-	// PutAssignment creates one, or changes the one there is of the same
-	// thing to the same target.
-	PutAssignment(ctx context.Context, a *Assignment) error
-	DeleteAssignment(ctx context.Context, id int64) error
 
 	// PutGiven keeps what a run gets, instead of what it had before.
 	PutGiven(ctx context.Context, runID int64, given []Given) error
