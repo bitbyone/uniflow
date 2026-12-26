@@ -61,17 +61,13 @@ func (s *Service) commit(ctx context.Context, fn func(ctx context.Context) error
 
 // Registry is all there is, without the secrets.
 type Registry struct {
-	Servers     []Server     `json:"servers"`
-	Assignments []Assignment `json:"assignments"`
+	Servers []Server `json:"servers"`
 }
 
 func (s *Service) Registry(ctx context.Context) (Registry, error) {
 	var r Registry
 	var err error
-	if r.Servers, err = s.store.ListMCPServers(ctx); err != nil {
-		return r, err
-	}
-	r.Assignments, err = s.store.ListMCPAssignments(ctx)
+	r.Servers, err = s.store.ListMCPServers(ctx)
 	return r, err
 }
 
@@ -352,36 +348,4 @@ func merge(had []Tool, offers []Offer) []Tool {
 		out = append(out, t)
 	}
 	return out
-}
-
-// Assign gives a server to a persona, a team, or a persona in one project;
-// or changes which tools of it they have.
-func (s *Service) Assign(ctx context.Context, a Assignment) (Assignment, error) {
-	a.ID = 0
-	if a.Persona == "" && a.ProjectID == 0 {
-		return a, fmt.Errorf("give it to a persona, a project or both: %w", core.ErrInvalid)
-	}
-	err := s.commit(ctx, func(ctx context.Context) error {
-		srv, err := s.store.GetMCPServer(ctx, a.ServerID)
-		if err != nil {
-			return err
-		}
-		if srv.ProjectID != 0 && srv.ProjectID != a.ProjectID {
-			return fmt.Errorf("only its own project sees it: make it global first: %w", core.ErrInvalid)
-		}
-		if a.Tools != nil && len(a.Tools) == 0 {
-			return fmt.Errorf("choose a tool, or take the server away: %w", core.ErrInvalid)
-		}
-		for _, name := range a.Tools {
-			if !slices.ContainsFunc(srv.Tools, func(t Tool) bool { return t.Name == name }) {
-				return fmt.Errorf("%s has no tool %s: %w", srv.Name, name, core.ErrInvalid)
-			}
-		}
-		return s.store.PutMCPAssignment(ctx, &a)
-	})
-	return a, err
-}
-
-func (s *Service) Unassign(ctx context.Context, id int64) error {
-	return s.commit(ctx, func(ctx context.Context) error { return s.store.DeleteMCPAssignment(ctx, id) })
 }

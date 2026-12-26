@@ -9,7 +9,7 @@ function invalidate(e: LiveEvent) {
   // What a persona is given is put together from all of these, and a run
   // measures it.
   if (['knowledge.updated', 'mcp.updated', 'config.updated', 'run.updated'].includes(e.kind)) {
-    void queryClient.invalidateQueries({ queryKey: keys.projects, predicate: (q) => q.queryKey[2] === 'personas' })
+    void queryClient.invalidateQueries({ queryKey: keys.blocks })
   }
   switch (e.kind) {
     case 'task.updated':

@@ -80,17 +80,6 @@ func (a *API) knowledgeRoutes(mux *http.ServeMux) {
 		return nil, a.Knowledge.ShareItem(r.Context(), id)
 	}))
 
-	mux.HandleFunc("PUT /api/knowledge/assignments", handle(func(r *http.Request) (any, error) {
-		var as knowledge.Assignment
-		if err := decode(r, &as); err != nil {
-			return nil, err
-		}
-		return a.Knowledge.Assign(r.Context(), as)
-	}))
-	mux.HandleFunc("DELETE /api/knowledge/assignments/{id}", byID(func(r *http.Request, id int64) (any, error) {
-		return nil, a.Knowledge.Unassign(r.Context(), id)
-	}))
-
 	mux.HandleFunc("GET /api/runs/{id}/knowledge", byID(func(r *http.Request, id int64) (any, error) {
 		given, err := a.Knowledge.Given(r.Context(), id)
 		return append([]knowledge.Given{}, given...), err

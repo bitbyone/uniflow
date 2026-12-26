@@ -123,6 +123,12 @@
   --uf-card: white;
   /* A wash on a card: a table's head, code, a well. */
   --uf-sunken: oklch(97.4% 0.005 262);
+  /* A block, one that is inherited, a group that is open, and the step from
+     a group to what is in it: lighter here, darker in the dark. */
+  --uf-block: var(--uf-card);
+  --uf-block-inherited: var(--uf-sunken);
+  --uf-block-open: oklch(94.8% 0.01 262);
+  --uf-block-step: rgb(255 255 255 / 0.7);
   --uf-hover: oklch(97.8% 0.006 262);
   --uf-tray: oklch(94.6% 0.009 262 / 0.85);
   --uf-line: oklch(92.6% 0.007 262);
@@ -159,13 +165,6 @@
   --uf-good: #0b8a3e;
   --uf-critical: #d03b3b;
 
-  /* What fills a persona's context, from the agent's own to the tools'. */
-  --uf-context-agent: #8a8984;
-  --uf-context-uniflow: #0d366b;
-  --uf-context-told: #1c5cab;
-  --uf-context-skills: #2a78d6;
-  --uf-context-docs: #5598e7;
-  --uf-context-mcp: #86b6ef;
 }
 
 .wa-dark {
@@ -175,6 +174,10 @@
   --uf-panel: oklch(29% 0.008 285);
   --uf-card: oklch(33.5% 0.009 285);
   --uf-sunken: oklch(30.8% 0.008 285);
+  --uf-block: oklch(38% 0.009 285);
+  --uf-block-inherited: oklch(35.5% 0.009 285);
+  --uf-block-open: var(--uf-block);
+  --uf-block-step: rgb(0 0 0 / 0.17);
   --uf-hover: oklch(33.5% 0.01 285);
   --uf-tray: oklch(24.5% 0.008 285 / 0.75);
   --uf-line: oklch(100% 0 0 / 0.085);
@@ -220,22 +223,17 @@
   --uf-good: #3fb46a;
   --uf-critical: #e66767;
 
-  --uf-context-agent: #8f8e88;
-  --uf-context-uniflow: #cde2fb;
-  --uf-context-told: #86b6ef;
-  --uf-context-skills: #5598e7;
-  --uf-context-docs: #2a78d6;
-  --uf-context-mcp: #1c5cab;
 }
 
-/* Where a skill, a document or a tool comes from. */
+/* The level a block is placed at, and what uniflow says itself. */
 :root,
 .wa-light,
 .wa-dark {
-  --uf-scope-everywhere: var(--uf-series-7);
-  --uf-scope-team: var(--uf-series-2);
-  --uf-scope-here: var(--uf-series-3);
-  --uf-scope-builtin: var(--uf-series-other);
+  --uf-level-company: var(--uf-series-7);
+  --uf-level-persona: var(--uf-series-1);
+  --uf-level-project: var(--uf-series-2);
+  --uf-level-here: var(--uf-series-3);
+  --uf-level-uniflow: var(--uf-series-other);
 }
 
 @media (max-width: 700px) {

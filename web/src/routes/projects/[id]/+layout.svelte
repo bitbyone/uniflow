@@ -22,6 +22,7 @@
   const tabs = $derived([
     { href: base, label: 'Overview' },
     { href: `${base}/team`, label: 'Team' },
+    { href: `${base}/blocks`, label: 'For the team' },
     { href: `${base}/knowledge`, label: 'Knowledge' },
     { href: `${base}/flows`, label: 'Flows' },
     { href: `${base}/settings`, label: 'Settings' },

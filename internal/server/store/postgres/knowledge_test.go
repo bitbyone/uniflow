@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitbyone/uniflow/internal/server/core/blocks"
+
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
@@ -20,7 +22,7 @@ import (
 func TestARunKeepsTheVersionItGot(t *testing.T) {
 	ctx := context.Background()
 	st := open(t, ctx)
-	must(t, st.UpsertPersona(ctx, config.Persona{Name: "engineer", DisplayName: "Engineer", Agent: "claude", PromptTemplate: "{{.Task}}"}))
+	must(t, st.UpsertPersona(ctx, config.Persona{Name: "engineer", DisplayName: "Engineer", Agent: "claude"}))
 	p := projects.Project{Name: "web", Env: "dev", Persona: "engineer"}
 	must(t, st.CreateProject(ctx, &p))
 	task := tasks.Task{ProjectID: p.ID, Title: "x", State: tasks.StateDone, Lead: "engineer"}
@@ -72,25 +74,23 @@ func TestARunKeepsTheVersionItGot(t *testing.T) {
 	}
 }
 
-func TestGivingAThingAgainChangesHow(t *testing.T) {
+func TestABlockOfAnItemThatIsGoneIsGone(t *testing.T) {
 	ctx := context.Background()
 	st := open(t, ctx)
-	must(t, st.UpsertPersona(ctx, config.Persona{Name: "engineer", DisplayName: "Engineer", Agent: "claude", PromptTemplate: "{{.Task}}"}))
+	must(t, st.UpsertPersona(ctx, config.Persona{Name: "engineer", DisplayName: "Engineer", Agent: "claude"}))
 	item := knowledge.Item{Kind: knowledge.Doc}
 	must(t, st.CreateItem(ctx, &item))
-	a := knowledge.Assignment{ItemID: item.ID, Persona: "engineer"}
-	must(t, st.PutAssignment(ctx, &a))
-	b := knowledge.Assignment{ItemID: item.ID, Persona: "engineer", Always: true}
-	must(t, st.PutAssignment(ctx, &b))
+	b := blocks.Block{Kind: blocks.Doc, ItemID: item.ID, Always: true}
+	must(t, st.CreateBlock(ctx, &b))
+	must(t, st.PutList(ctx, blocks.List{Level: blocks.Level{Persona: "engineer"}, Blocks: []int64{b.ID}}))
 
-	as, err := st.ListAssignments(ctx)
-	must(t, err)
-
-	if len(as) != 1 || a.ID != b.ID || !as[0].Always {
-		t.Fatalf("assignments %+v", as)
-	}
 	must(t, st.DeleteItem(ctx, item.ID))
-	if as, _ = st.ListAssignments(ctx); len(as) != 0 {
-		t.Fatalf("assignments of an item that is gone: %+v", as)
+
+	bs, err := st.ListBlocks(ctx)
+	must(t, err)
+	ls, err := st.ListLists(ctx)
+	must(t, err)
+	if len(bs) != 0 || len(ls) != 0 {
+		t.Fatalf("blocks %+v, lists %+v", bs, ls)
 	}
 }

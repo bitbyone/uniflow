@@ -38,8 +38,11 @@ type Choice struct {
 	Given
 	ItemID   int64 `json:"item_id"`
 	SourceID int64 `json:"source_id"`
-	// Assignments give it, the narrowest first.
-	Assignments []int64 `json:"assignments"`
+	// Blocks give it, the narrowest first.
+	Blocks []int64 `json:"blocks"`
+	// Whole is a document that is in the prompt itself, where the first of
+	// its blocks is.
+	Whole bool `json:"whole"`
 	// InsteadOf says which item of its name, given more narrowly, the
 	// persona gets and not this one; 0 is none.
 	InsteadOf int64 `json:"instead_of"`
@@ -54,9 +57,9 @@ type Choice struct {
 type Brief struct {
 	// Choices holds also those that lost to one given more narrowly.
 	Choices []Choice
-	// Skills and Docs name what it gets, a line each, and Always holds the
-	// documents that go to the prompt whole.
-	Skills, Docs, Always string
+	// Skills and Docs name what it gets, a line each; the documents that go
+	// to the prompt whole are in their choices.
+	Skills, Docs string
 }
 
 // Given are the items it gets.
@@ -70,13 +73,23 @@ func (b Brief) Given() []Given {
 	return out
 }
 
-// Brief settles what a run of a persona in a project would get now.
-func (s *Service) Brief(ctx context.Context, persona, agent string, projectID int64) (Brief, error) {
+// Ref is a skill or a document a block gives: an item, or all of a
+// source. Rank is how narrowly it is given: the higher, the narrower.
+type Ref struct {
+	Block    int64
+	ItemID   int64
+	SourceID int64
+	Always   bool
+	Rank     int
+}
+
+// Brief settles what a run whose blocks give these would get now.
+func (s *Service) Brief(ctx context.Context, agent string, refs []Ref) (Brief, error) {
 	r, err := s.Registry(ctx)
 	if err != nil {
 		return Brief{}, err
 	}
-	b := Brief{Choices: choose(r, persona, agent, projectID)}
+	b := Brief{Choices: choose(r, agent, refs)}
 	return b, s.write(ctx, &b)
 }
 
@@ -114,25 +127,12 @@ func (s *Service) RunFiles(ctx context.Context, runID int64) ([]File, error) {
 	return out, nil
 }
 
-// choose is the union of what is given to the persona, to the project's
-// team, and to the persona in the project. Of two skills of one name the
-// one given more narrowly wins: agents take one of a name. The other comes
-// along, saying which it lost to.
-func choose(r Registry, persona, agent string, projectID int64) []Choice {
-	as := slices.DeleteFunc(slices.Clone(r.Assignments), func(a Assignment) bool {
-		return a.Persona != "" && a.Persona != persona || a.ProjectID != 0 && a.ProjectID != projectID
-	})
-	narrow := func(a Assignment) int {
-		n := 0
-		if a.ProjectID != 0 {
-			n += 2
-		}
-		if a.Persona != "" {
-			n++
-		}
-		return -n
-	}
-	slices.SortStableFunc(as, func(a, b Assignment) int { return cmp.Compare(narrow(a), narrow(b)) })
+// choose is the union of what the blocks give. Of two skills of one name
+// the one given more narrowly wins: agents take one of a name. The other
+// comes along, saying which it lost to.
+func choose(r Registry, agent string, refs []Ref) []Choice {
+	as := slices.Clone(refs)
+	slices.SortStableFunc(as, func(a, b Ref) int { return cmp.Compare(b.Rank, a.Rank) })
 	dirs := docDirs(r.Sources)
 	out := []Choice{}
 	taken := map[string]int{}
@@ -142,7 +142,7 @@ func choose(r Registry, persona, agent string, projectID int64) []Choice {
 			if a.ItemID != i.ID && (a.SourceID == 0 || a.SourceID != i.SourceID) || i.VersionID == 0 {
 				continue
 			}
-			g := Choice{ItemID: i.ID, SourceID: i.SourceID, Assignments: []int64{a.ID}, Given: Given{VersionID: i.VersionID, Kind: i.Kind, Name: i.Name, Description: i.Description, Commit: i.Commit, Hash: i.Hash,
+			g := Choice{ItemID: i.ID, SourceID: i.SourceID, Blocks: []int64{a.Block}, Given: Given{VersionID: i.VersionID, Kind: i.Kind, Name: i.Name, Description: i.Description, Commit: i.Commit, Hash: i.Hash,
 				Always: a.Always, Size: i.Size, Path: path.Join(skillsDir(agent), i.Name)}}
 			if i.Kind == Doc {
 				g.Path = path.Join(docsDir, dirs[i.SourceID], i.Name)
@@ -153,11 +153,11 @@ func choose(r Registry, persona, agent string, projectID int64) []Choice {
 				taken[g.Path] = len(out)
 			case out[at].ItemID == i.ID:
 				out[at].Always = out[at].Always || a.Always
-				out[at].Assignments = append(out[at].Assignments, a.ID)
+				out[at].Blocks = append(out[at].Blocks, a.Block)
 				continue
 			default:
 				if l, ok := lost[i.ID]; ok {
-					out[l].Assignments = append(out[l].Assignments, a.ID)
+					out[l].Blocks = append(out[l].Blocks, a.Block)
 					continue
 				}
 				lost[i.ID] = len(out)
@@ -242,10 +242,10 @@ func (s *Service) write(ctx context.Context, b *Brief) error {
 			return err
 		}
 		for _, f := range fs {
-			say(c, fmt.Sprintf("<document path=%q>\n%s\n</document>\n\n", c.Path, strings.TrimSpace(strings.ToValidUTF8(string(f.Data), ""))))
+			c.Whole = true
+			say(c, fmt.Sprintf("<document path=%q>\n%s\n</document>", c.Path, strings.TrimSpace(strings.ToValidUTF8(string(f.Data), ""))))
 		}
 	}
-	b.Always = strings.TrimSpace(out.String())
 	return nil
 }
 

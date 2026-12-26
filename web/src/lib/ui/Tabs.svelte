@@ -1,8 +1,12 @@
 <script lang="ts" module>
+  import type { Persona } from '#lib/types.ts'
+
   // href for a tab that is a page, value for one that is a view of this
   // page.
   export interface Tab {
     label: string
+    // Whose it is.
+    persona?: Persona
     href?: string
     value?: string
     count?: number
@@ -13,6 +17,7 @@
 
 <script lang="ts">
   import { page } from '$app/state'
+  import Avatar from './Avatar.svelte'
 
   let { tabs, value, onpick, small = false }: { tabs: Tab[]; value?: string; onpick?: (value: string) => void; small?: boolean } = $props()
 
@@ -24,7 +29,7 @@
 
 <div class={['tabs', { small }]}>
   {#each tabs as t (t.href ?? t.value)}
-    {#snippet inside()}{t.label}{#if t.count !== undefined}<span class="count">{t.count}</span>{/if}{#if t.waiting}<span class="waiting">{t.waiting}</span>{/if}{/snippet}
+    {#snippet inside()}{#if t.persona}<Avatar small icon={t.persona.icon} face={t.persona.face} />{/if}{t.label}{#if t.count !== undefined}<span class="count">{t.count}</span>{/if}{#if t.waiting}<span class="waiting">{t.waiting}</span>{/if}{/snippet}
     {#if t.href}
       <a href={t.href} class:on={t.href === at} aria-current={t.href === at ? 'page' : undefined}>{@render inside()}</a>
     {:else}

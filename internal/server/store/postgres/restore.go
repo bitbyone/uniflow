@@ -13,6 +13,9 @@ import (
 type Configuration struct {
 	Settings config.Settings
 	Personas []config.Persona
+	// Instructions are the template each persona was told, by its name,
+	// which a later migration makes a block (ADR 0028).
+	Instructions map[string]string
 	// Projects keep their ids, which tasks refer to; NextProjectID is the
 	// least a new one may take, so that none is used again.
 	Projects      []projects.Project
@@ -21,7 +24,8 @@ type Configuration struct {
 	Tokens        []fleet.Token
 }
 
-// Restore keeps a configuration as it was, ids and times with it.
+// Restore keeps a configuration as it was, ids and times with it, in the
+// tables as they were when uniflow moved to PostgreSQL.
 func (s *Store) Restore(ctx context.Context, c Configuration) error {
 	return s.InTx(ctx, func(ctx context.Context) error {
 		q := s.q(ctx)
@@ -30,8 +34,9 @@ func (s *Store) Restore(ctx context.Context, c Configuration) error {
 		}
 		for _, p := range c.Personas {
 			if _, err := q.Exec(ctx, `
-				INSERT INTO personas (`+personaCols+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-				p.Name, p.DisplayName, p.Icon, p.Description, p.PromptTemplate, p.Agent, p.Model, p.Effort, p.UpdatedAt); err != nil {
+				INSERT INTO personas (name, display_name, icon, description, agent, model, effort, updated_at, prompt_template)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+				p.Name, p.DisplayName, p.Icon, p.Description, p.Agent, p.Model, p.Effort, p.UpdatedAt, c.Instructions[p.Name]); err != nil {
 				return refused(err, "persona "+p.Name)
 			}
 		}

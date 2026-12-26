@@ -23,7 +23,7 @@ func TestTheFilesOfAnEarlierUniflowAreReadToImport(t *testing.T) {
 	c, ok, err := files.Read(dir, box)
 	must(t, err)
 
-	if !ok || len(c.Personas) != 1 || c.Personas[0].PromptTemplate != "{{.Task}}" {
+	if !ok || len(c.Personas) != 1 || c.Personas[0].PromptTemplate != "{{.Task}}" || c.Personas[0].Agent != "claude" {
 		t.Fatalf("personas %+v", c.Personas)
 	}
 	p := c.Projects[0]

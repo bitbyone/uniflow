@@ -168,7 +168,7 @@ func newFixture(t *testing.T) *fixture {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	st := memstore.New()
 	f.d = app.NewDomain(st, nop{}, nopGateway{}, nil, nil, nil, log)
-	f.must(f.d.Config.EnsureDefaults(f.ctx))
+	f.must(f.d.EnsureDefaults(f.ctx))
 	_, err := f.d.Projects.Save(f.ctx, projects.Project{Name: "web", SlackChannel: "C1", Env: "dev", Persona: "engineer"})
 	f.must(err)
 	f.slack = slack.New(f.api.client(), f.d.Tasks, f.d.Projects, log)

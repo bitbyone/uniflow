@@ -22,9 +22,10 @@ var sliceRank = map[string]int{
 	"fleet":     0,
 	"knowledge": 0,
 	"mcps":      0,
-	"tasks":     1,
-	"plans":     2,
-	"runs":      3,
+	"blocks":    1,
+	"tasks":     2,
+	"plans":     3,
+	"runs":      4,
 }
 
 const (

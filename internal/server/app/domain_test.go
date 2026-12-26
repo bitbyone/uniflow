@@ -319,7 +319,7 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, ctx: context.Background(), gw: &fakeGateway{}, render: &fakeRenderer{}, repos: &fakeRepositories{}, mcp: &fakeMCP{}}
 	st := memstore.New()
 	f.d = app.NewDomain(st, nopPublisher{}, f.gw, f.render, f.repos, f.mcp, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	f.must(f.d.Config.EnsureDefaults(f.ctx))
+	f.must(f.d.EnsureDefaults(f.ctx))
 	p, err := f.d.Projects.Save(f.ctx, projects.Project{
 		Name: "demo", Env: "dev", Persona: config.DefaultPersona().Name,
 		Repos: []projects.Repo{{URL: "https://github.com/example/demo.git", BaseBranch: "main"}},

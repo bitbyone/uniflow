@@ -99,33 +99,19 @@ func (s Server) usable() []Tool {
 	return out
 }
 
-// Assignment gives a server to a persona in every project, to a project's
-// whole team, or to a persona in one project.
-type Assignment struct {
-	ID        int64  `json:"id"`
-	ServerID  int64  `json:"server_id"`
-	Persona   string `json:"persona"`
-	ProjectID int64  `json:"project_id"`
+// Ref is a server a block gives. Rank is how narrowly it is given: the
+// higher, the narrower.
+type Ref struct {
+	Block    int64
+	ServerID int64
 	// Tools are the only ones of the allowed tools it gives; nil is all of
 	// them, those allowed later too.
-	Tools []string `json:"tools"`
-}
-
-// narrow is how narrowly it is given: to a persona in a project, to a
-// project's team, to a persona everywhere.
-func (a Assignment) narrow() int {
-	n := 0
-	if a.ProjectID != 0 {
-		n += 2
-	}
-	if a.Persona != "" {
-		n++
-	}
-	return n
+	Tools []string
+	Rank  int
 }
 
 // gives are the tools it gives of its server now.
-func (a Assignment) gives(srv Server) []string {
+func (a Ref) gives(srv Server) []string {
 	var out []string
 	for _, t := range srv.usable() {
 		if a.Tools == nil || slices.Contains(a.Tools, t.Name) {
@@ -154,18 +140,12 @@ type Store interface {
 	CreateMCPServer(ctx context.Context, s *Server) error
 	UpdateMCPServer(ctx context.Context, s Server) error
 	DeleteMCPServer(ctx context.Context, id int64) error
-	// PutMCPTools makes a server's tools these. An assignment no longer
-	// gives those that are gone.
+	// PutMCPTools makes a server's tools these. A block no longer gives
+	// those that are gone.
 	PutMCPTools(ctx context.Context, serverID int64, tools []Tool) error
 
 	MCPSecret(ctx context.Context, serverID int64) (string, error)
 	PutMCPSecret(ctx context.Context, serverID int64, secret string) error
-
-	ListMCPAssignments(ctx context.Context) ([]Assignment, error)
-	// PutMCPAssignment creates one, or changes the tools of the one there
-	// is of the server to the same persona and project.
-	PutMCPAssignment(ctx context.Context, a *Assignment) error
-	DeleteMCPAssignment(ctx context.Context, id int64) error
 
 	// PutRunMCP keeps what a run gets, instead of what it had before.
 	PutRunMCP(ctx context.Context, runID int64, given []Given) error

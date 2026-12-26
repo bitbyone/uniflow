@@ -74,17 +74,6 @@ func (a *API) mcpRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET "+signedInPath, a.signedIn)
 
-	mux.HandleFunc("PUT /api/mcp/assignments", handle(func(r *http.Request) (any, error) {
-		var as mcps.Assignment
-		if err := decode(r, &as); err != nil {
-			return nil, err
-		}
-		return a.MCPs.Assign(r.Context(), as)
-	}))
-	mux.HandleFunc("DELETE /api/mcp/assignments/{id}", byID(func(r *http.Request, id int64) (any, error) {
-		return nil, a.MCPs.Unassign(r.Context(), id)
-	}))
-
 	mux.HandleFunc("GET /api/runs/{id}/mcp", byID(func(r *http.Request, id int64) (any, error) {
 		given, err := a.MCPs.Given(r.Context(), id)
 		return append([]mcps.Given{}, given...), err

@@ -1,29 +1,26 @@
 <script lang="ts">
-  // The skills, documents and MCP servers there are, and whom they are given to: drag
-  // one onto a persona or a team, or give it by its menu. For every project
-  // (project 0), or as one project sees them.
+  // The skills, documents and MCP servers there are, for every project
+  // (project 0), or as one project sees them. They are given as blocks.
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { page } from '$app/state'
   import { api } from '#lib/api.ts'
   import { value } from '#lib/dom.ts'
-  import { kindIcon, sourceName, thingKey, type Gift, type Target, type Thing as Given } from '#lib/knowledge.ts'
+  import { kindIcon, sourceName } from '#lib/knowledge.ts'
   import { waiting } from '#lib/mcp.ts'
   import { q } from '#lib/queries.ts'
-  import type { Assignment, Item, KnowledgeKind, Source } from '#lib/types.ts'
+  import type { Item, KnowledgeKind } from '#lib/types.ts'
   import Card from '#lib/ui/Card.svelte'
   import Empty from '#lib/ui/Empty.svelte'
   import ErrorNote from '#lib/ui/ErrorNote.svelte'
   import IconButton from '#lib/ui/IconButton.svelte'
   import Tabs from '#lib/ui/Tabs.svelte'
-  import GiveMenu from './GiveMenu.svelte'
   import ItemDialog from './ItemDialog.svelte'
   import Servers from './Servers.svelte'
   import SourceDialog from './SourceDialog.svelte'
-  import Targets from './Targets.svelte'
   import Thing from './Thing.svelte'
   import UpdateDialog from './UpdateDialog.svelte'
 
-  let { project = 0, targets }: { project?: number; targets: Target[] } = $props()
+  let { project = 0 }: { project?: number } = $props()
 
   const registry = createQuery(() => q.knowledge())
   const servers = createQuery(() => q.mcp())
@@ -47,13 +44,6 @@
   let updating = $state(0)
   const updatingSource = $derived(sources.find((s) => s.id === updating))
 
-  let dragged = $state<Given | null>(null)
-  const drag = (t: Given) => (e: DragEvent) => {
-    e.stopPropagation()
-    e.dataTransfer?.setData('text/plain', thingKey(t))
-    dragged = t
-  }
-
   // One mutation for every small action, so that one place shows what
   // failed.
   const act = createMutation(() => ({ mutationFn: (f: () => Promise<unknown>) => f() }))
@@ -63,34 +53,11 @@
   function remove(name: string, f: () => Promise<void>) {
     if (confirm(`Remove ${name}? Whoever it is given to loses it, from their next run on.`)) act.mutate(f)
   }
-  const give = (t: Given, to: Target, always = false) =>
-    act.mutate(() => api.assign({ item_id: t.item_id, source_id: t.source_id, persona: to.persona, project_id: to.project_id, always }))
-  function drop(to: Target) {
-    if (dragged && !given(dragged).some((a) => a.persona === to.persona && a.project_id === to.project_id)) give(dragged, to)
-    dragged = null
-  }
-  const given = (t: Given): Assignment[] => (registry.data?.assignments ?? []).filter((a) => a.item_id === t.item_id && a.source_id === t.source_id)
-
-  const gifts = $derived((registry.data?.assignments ?? []).flatMap((a): Gift[] => {
-    const i = items.find((i) => i.id === a.item_id)
-    if (i) return i.kind === kind ? [{ ...a, name: i.name, about: i.description }] : []
-    const s = sources.find((s) => s.id === a.source_id)
-    if (s?.kind !== kind) return []
-    return [{ ...a, name: `all of ${sourceName(s)}`, about: `${items.filter((i) => i.source_id === s.id).length} items, and those added to it later` }]
-  }))
-  function always(g: Gift) {
-    const a = registry.data?.assignments?.find((a) => a.id === g.id)
-    if (a) act.mutate(() => api.assign({ ...a, always: !a.always }))
-  }
-
-  const itemThing = (i: Item): Given => ({ item_id: i.id, source_id: 0 })
-  const sourceThing = (s: Source): Given => ({ item_id: 0, source_id: s.id })
 </script>
 
 {#snippet row(i: Item)}
-  <Thing name={i.name} about={i.description ? about : undefined} ondrag={drag(itemThing(i))} ondragend={() => (dragged = null)}>
+  <Thing name={i.name} about={i.description ? about : undefined}>
     <IconButton icon={i.source_id ? 'eye' : 'pen'} label={i.source_id ? 'Show' : 'Edit'} onclick={() => (opened = { id: i.id, kind: i.kind })} />
-    <GiveMenu {targets} ongive={(to) => give(itemThing(i), to)} />
     {#if !i.source_id}
       {#if i.project_id}<IconButton icon="globe" label="Make global: every project sees it then" onclick={() => act.mutate(() => api.shareItem(i.id))} />{/if}
       <IconButton icon="trash" label="Remove" onclick={() => remove(i.name, () => api.removeItem(i.id))} />
@@ -120,21 +87,19 @@
 <ErrorNote {error} />
 
 {#if tab === 'mcp'}
-  <Servers {project} {targets} {search} bind:adding />
+  <Servers {project} {search} bind:adding />
 {:else}
-  <div class="beside">
-    <div class="stack">
+  <div class="stack">
       {#each shownSources as s (s.id)}
         {@const its = found.filter((i) => i.source_id === s.id)}
         <Card flush>
-          <Thing name={sourceName(s)} head ondrag={drag(sourceThing(s))} ondragend={() => (dragged = null)}>
+          <Thing name={sourceName(s)} head>
             {#snippet about()}
               {s.ref || 'default branch'} · <code>{s.commit.slice(0, 7)}</code> · checked <wa-relative-time date={s.checked_at} sync></wa-relative-time>
             {/snippet}
             {#if project && s.project_id}<span class="tag">this project</span>{/if}
             {#if s.update}<wa-button size="s" variant="brand" onclick={() => (updating = s.id)}>Review update</wa-button>{/if}
             <IconButton icon="rotate" label="Check now" loading={busy.isPending && busy.variables === s.id} onclick={() => busy.mutate(s.id)} />
-            <GiveMenu {targets} ongive={(to) => give(sourceThing(s), to)} />
             {#if s.project_id}<IconButton icon="globe" label="Make global: every project sees it then" onclick={() => act.mutate(() => api.shareSource(s.id))} />{/if}
             <IconButton icon="trash" label="Remove" onclick={() => remove(sourceName(s), () => api.removeSource(s.id))} />
           </Thing>
@@ -161,11 +126,6 @@
       {/if}
     </div>
 
-    <aside>
-      <Targets {targets} {project} {gifts} icon={kindIcon[kind]} hint={kind === 'skill' ? 'Drop skills here' : 'Drop documents here'} dragging={!!dragged} ondrop={drop}
-        onremove={(g) => act.mutate(() => api.unassign(g.id))} onalways={kind === 'doc' ? always : undefined} />
-    </aside>
-  </div>
 {/if}
 
 {#if adding && tab !== 'mcp'}<SourceDialog {kind} {project} onclose={() => (adding = false)} />{/if}

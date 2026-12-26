@@ -111,8 +111,13 @@ func openStore(ctx context.Context, dir string, boot *Bootstrap, box *sealed.Box
 			return err
 		}
 		imported = true
-		return pg.Restore(ctx, postgres.Configuration{Settings: c.Settings, Personas: c.Personas, Projects: c.Projects,
-			NextProjectID: c.NextProjectID, Workers: c.Workers, Tokens: c.Tokens})
+		r := postgres.Configuration{Settings: c.Settings, Projects: c.Projects, Instructions: map[string]string{},
+			NextProjectID: c.NextProjectID, Workers: c.Workers, Tokens: c.Tokens}
+		for _, p := range c.Personas {
+			r.Personas = append(r.Personas, p.Persona)
+			r.Instructions[p.Name] = p.PromptTemplate
+		}
+		return pg.Restore(ctx, r)
 	}}
 	// A database just started takes a moment to accept connections.
 	deadline := time.Now().Add(60 * time.Second)

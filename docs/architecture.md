@@ -36,7 +36,7 @@ flowchart LR
    needs. Slices never import adapters, and adapters never import each other.
    Only `internal/server/app` wires things together.
 3. **Slices form a DAG, lower to higher:** `config`, `projects`, `fleet`,
-   `knowledge`, `mcps` →
+   `knowledge`, `mcps` → `blocks` →
    `tasks` → `plans` → `runs`. A lower slice that has to trigger a higher one
    declares a hook interface, and the higher one implements it.
 4. **Configuration and state live in PostgreSQL.** Settings, personas,
@@ -85,9 +85,10 @@ flowchart LR
 | `internal/protocol` | server ↔ worker messages, job spec, agents' tools with what is said of them |
 | `internal/server/core` | shared kernel: errors, live events, `Publisher`, transactions |
 | `core/config` | control plane settings (Slack, Kroki), personas, the texts uniflow itself tells agents (ADR 0027) |
-| `core/projects` | projects: Slack channel, repositories, unibox env, lead and team, flows, what a persona is told only there |
-| `core/knowledge` | skills and documents: their sources and updates, who is given them, what each run got (ADR 0022) |
-| `core/mcps` | MCP servers: the sign-in to each, which of their tools agents may use, who is given them, and with which tools (ADR 0023, ADR 0024) |
+| `core/projects` | projects: Slack channel, repositories, unibox env, lead and team, flows |
+| `core/knowledge` | skills and documents: their sources and updates, what a run whose blocks give them gets, what each run got (ADR 0022) |
+| `core/mcps` | MCP servers: the sign-in to each, which of their tools agents may use, what a run whose blocks give them gets, and with which tools (ADR 0023, ADR 0024) |
+| `core/blocks` | what personas are told and given: texts, skills, documents, MCP servers and groups of them, placed at the company, a persona, a project and a persona in a project, turned off or replaced below (ADR 0028) |
 | `core/plans` | uniflow's configuration as plans: checked, proposed, applied (ADR 0020) |
 | `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine; the tokens handed to the workers, the agents' sign-ins, what each machine lacks |
 | `core/tasks` | tasks, their thread (messages), open questions, closing |
@@ -125,10 +126,13 @@ flowchart LR
    uniflow's kit. The worker runs `unibox run --spec … --acp`: a fresh
    unibox task, with the project's repositories cloned, in the project's
    env, whose agent the worker drives over ACP, the run's prompt its first
-   turn. The skills and documents the persona and its team are given are
-   put beside the repositories first, and the prompt says where
+   turn. The prompt is the persona's blocks in order, the company's, its
+   own, the project's and its own in the project
+   ([ADR 0028](adr/0028-what-agents-get-is-composed-of-blocks.md)). The
+   skills and documents they give are put beside the repositories first,
+   and the prompt says where
    ([ADR 0022](adr/0022-skills-and-knowledge-are-given-to-personas-and-teams.md)).
-   The MCP servers they are given are in the agent's session, as addresses
+   The MCP servers they give are in the agent's session, as addresses
    on the worker. All of it is put together in one place, which also shows
    it to the person beforehand, with the tokens it takes
    ([ADR 0025](adr/0025-a-person-sees-all-a-persona-is-given.md)).
@@ -171,8 +175,8 @@ reopens a `DONE` or `FAILED` task
 Kept here until each one gets an ADR: several agents in one thread, led
 by one of them, started by a project's orchestrator or by the person
 (proposed in [ADR 0010](adr/0010-agents-collaborate-in-a-thread.md));
-personas as archetypes with project instances, and agents adding to a
-project's knowledge base (proposed in [ADR 0011](adr/0011-personas-are-archetypes-projects-have-instances.md));
+agents adding to a project's knowledge base (proposed in
+[ADR 0011](adr/0011-personas-are-archetypes-projects-have-instances.md));
 an agent for managing projects; workflow graphs; routing by usage
 limits; resuming idle sessions; timeouts; web UI authentication (until
 then it is reachable over Tailscale only); a state store other than PostgreSQL (git); running as a service and

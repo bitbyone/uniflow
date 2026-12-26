@@ -1,18 +1,22 @@
 <script lang="ts">
   // One message of a thread: who wrote it, to whom, what, and the answers
   // a question of theirs may get.
+  import { createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
+  import { q } from '#lib/queries.ts'
   import type { Message, Question } from '#lib/types.ts'
   import Avatar from '#lib/ui/Avatar.svelte'
 
   let { message: m, question, onanswer }: { message: Message; question?: Question; onanswer: (question: Question, option: string) => void } = $props()
 
+  const personas = createQuery(() => q.personas())
+  const face = $derived(m.author.kind === 'agent' ? personas.data?.find((p) => p.name === m.author.name)?.face : '')
   const kinds: Record<string, string> = { handoff: 'Hands over', result: 'Hands back', note: 'Between agents' }
   const options = $derived(question?.options ?? [])
 </script>
 
 <article class={m.kind}>
-  <Avatar icon={m.author.icon} person={m.author.kind === 'human'} />
+  <Avatar icon={m.author.icon} {face} person={m.author.kind === 'human'} />
   <div class="grow">
     <header>
       <b>{m.author.display_name}</b>

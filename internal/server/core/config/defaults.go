@@ -1,26 +1,50 @@
 package config
 
 // DefaultPersona is seed data, written once into an empty database and
-// edited in the web UI from then on. The task, the conversation and how to
-// work through uniflow's tools are uniflow's texts, not its.
+// edited in the web UI from then on. What it is told is DefaultRole, a
+// block of its own; the task, the conversation and how to work through
+// uniflow's tools are uniflow's texts.
 func DefaultPersona() Persona {
 	return Persona{
 		Name:        "engineer",
 		DisplayName: "Engineer",
 		Icon:        ":hammer_and_wrench:",
+		Face:        "engineer",
 		Description: "A general software engineer that takes a task from discussion to pull request.",
 		Agent:       "claude",
-		PromptTemplate: `You are {{.Persona.DisplayName}}, a software engineer.
-
-Work on the branch you were given. Commit, push and open a pull request when there is code to review, and link it in your summary.
-`,
 	}
 }
+
+// DefaultRole is what the default persona is first told.
+const DefaultRole = `You are the Engineer, a software engineer.
+
+Work on the branch you were given. Commit, push and open a pull request when there is code to review, and link it in your summary.`
 
 // texts are what uniflow tells agents, in the order a prompt has them.
 var texts = []Text{
 	{
-		Key: TextTask, Title: "The task", About: "At the start of every run, unless the persona's instructions name .Task themselves.",
+		Key: TextSkills, Title: "Skills", About: "To a persona that is given skills.",
+		Fields: []Field{list("the skills, a line each: where it is and when to use it")},
+		Default: `# Your skills
+These are installed for you. When one fits what you do, use it: if you do not have it loaded, read its SKILL.md first.
+{{.List}}`,
+	},
+	{
+		Key: TextDocs, Title: "Documents", About: "To a persona that is given documents to read when it needs them.",
+		Fields: []Field{list("the documents, a line each")},
+		Default: `# The knowledge base
+Documents you were given, in the directory you started in. Read the ones that bear on the task before you work; they are for reading only.
+{{.List}}`,
+	},
+	{
+		Key: TextMCP, Title: "MCP servers", About: "To a persona that is given MCP servers.",
+		Fields: []Field{list("the servers, a line each with its tools")},
+		Default: `# Your MCP servers
+Besides uniflow, your session has these MCP servers. Use their tools directly; there is nothing to sign in to.
+{{.List}}`,
+	},
+	{
+		Key: TextTask, Title: "The task", About: "At the start of every run.",
 		Fields: []Field{task, title, project, persona},
 		Default: `You work on task #{{.TaskID}} of project {{.Project}} in the uniflow software factory.
 
@@ -28,13 +52,13 @@ var texts = []Text{
 {{.Title}}`,
 	},
 	{
-		Key: TextThread, Title: "The conversation so far", About: "At the start of every run, unless the persona's instructions name .Thread themselves.",
+		Key: TextThread, Title: "The conversation so far", About: "At the start of every run.",
 		Fields: []Field{{Name: "Thread", About: "the task's messages, one after another", Required: true, example: "Jan (human): Do it"}},
 		Default: `# The conversation so far
 {{.Thread}}`,
 	},
 	{
-		Key: TextWork, Title: "How to work through uniflow", About: "At the start of every run, unless the persona's instructions name .JobToken themselves.",
+		Key: TextWork, Title: "How to work through uniflow", About: "At the start of every run.",
 		Fields: []Field{{Name: "JobToken", About: "what lets the run use uniflow's tools", Required: true, example: "<job token>"}, persona},
 		Default: `# How you work
 - The person talks to you through the uniflow tools only; they do not see your terminal.
@@ -44,12 +68,6 @@ var texts = []Text{
 - When told you have new messages, call read_messages.
 - Use render_and_post_diagram when a picture explains a design better than words.
 - When the work is done, call finish with a short summary and links. Do not finish while a question is open.`,
-	},
-	{
-		Key: TextProject, Title: "Extra instructions in a project", About: "Around what a persona is told only in one project, right after its own instructions.",
-		Fields: []Field{{Name: "Text", About: "the extra instructions, as they are written", Required: true, example: "Use tabs."}, project},
-		Default: `# In this project
-{{.Text}}`,
 	},
 	{
 		Key: TextLead, Title: "The team, for its lead", About: "To the persona that leads a task in a project with a team; not in a flow's step, unless the step is free.",
@@ -100,34 +118,6 @@ This task runs the flow {{.Flow}}. You do its step {{.Step}}{{if gt .Round 1}}, 
 {{.Do}}
 
 {{if .Outcomes}}When the step is done, call finish with a summary and an outcome, one of: {{.Outcomes}}.{{else}}When the step is done, call finish with a summary of what you did.{{end}}{{if not .Free}} Do the step yourself: it hands no work to others.{{end}}`,
-	},
-	{
-		Key: TextSkills, Title: "Skills", About: "To a persona that is given skills.",
-		Fields: []Field{list("the skills, a line each: where it is and when to use it")},
-		Default: `# Your skills
-These are installed for you. When one fits what you do, use it: if you do not have it loaded, read its SKILL.md first.
-{{.List}}`,
-	},
-	{
-		Key: TextDocs, Title: "Documents", About: "To a persona that is given documents to read when it needs them.",
-		Fields: []Field{list("the documents, a line each")},
-		Default: `# The knowledge base
-Documents you were given, in the directory you started in. Read the ones that bear on the task before you work; they are for reading only.
-{{.List}}`,
-	},
-	{
-		Key: TextAlways, Title: "Documents always in the prompt", About: "To a persona that is given documents marked to be always in the prompt.",
-		Fields: []Field{{Name: "Documents", About: "the documents, whole", Required: true, example: "<document>Use tabs.</document>"}},
-		Default: `# What you always go by
-
-{{.Documents}}`,
-	},
-	{
-		Key: TextMCP, Title: "MCP servers", About: "To a persona that is given MCP servers.",
-		Fields: []Field{list("the servers, a line each with its tools")},
-		Default: `# Your MCP servers
-Besides uniflow, your session has these MCP servers. Use their tools directly; there is nothing to sign in to.
-{{.List}}`,
 	},
 	{
 		Key: TextNotify, Title: "New messages, between turns", About: "The agent's next turn when someone writes to it while it is at work.",

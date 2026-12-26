@@ -3,30 +3,21 @@ package runs
 import (
 	"fmt"
 	"strings"
-	"text/template"
 
+	"github.com/bitbyone/uniflow/internal/server/core/blocks"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
-	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
-
-// promptData is what a persona's prompt template can use.
-type promptData struct {
-	Task     tasks.Task
-	Project  projects.Project
-	Persona  config.Persona
-	Thread   string
-	JobToken string
-}
 
 // Part is a part of a run's prompt: what it is about, and its text. A
 // prompt is its parts one after another.
 type Part struct {
 	Kind PartKind `json:"kind"`
-	// Said is the text of uniflow's it was made with, "" for the persona's
-	// own.
+	// Said is the text of uniflow's it was made with, "" for a block.
 	Said config.TextKey `json:"said"`
-	Text string         `json:"text"`
+	// Block is the block it is of, its level and the groups it is in.
+	Block *blocks.Node `json:"block,omitempty"`
+	Text  string       `json:"text"`
 	// Tokens are about what it takes.
 	Tokens int64 `json:"tokens"`
 }
@@ -34,35 +25,18 @@ type Part struct {
 type PartKind string
 
 const (
-	// PartInstructions is the persona's template, filled in.
-	PartInstructions PartKind = "instructions"
-	// PartProject is what the persona is told only in the project.
-	PartProject  PartKind = "project"
+	// PartBlock is a text, a group's heading or a whole document.
+	PartBlock    PartKind = "block"
+	PartSkills   PartKind = "skills"
+	PartDocs     PartKind = "docs"
+	PartMCP      PartKind = "mcp"
 	PartTask     PartKind = "task"
 	PartThread   PartKind = "thread"
 	PartWork     PartKind = "work"
 	PartTeam     PartKind = "team"
 	PartOperator PartKind = "operator"
 	PartStep     PartKind = "step"
-	PartSkills   PartKind = "skills"
-	PartDocs     PartKind = "docs"
-	PartAlways   PartKind = "always"
-	PartMCP      PartKind = "mcp"
 )
-
-// renderPrompt is the persona's template filled in. It may say only who
-// the persona is: what a run needs that it leaves out, uniflow's texts add.
-func renderPrompt(d promptData) (string, error) {
-	t, err := template.New(d.Persona.Name).Option("missingkey=error").Parse(strings.TrimRight(d.Persona.PromptTemplate, "\n"))
-	if err != nil {
-		return "", fmt.Errorf("persona %s template: %w", d.Persona.Name, err)
-	}
-	var b strings.Builder
-	if err := t.Execute(&b, d); err != nil {
-		return "", fmt.Errorf("persona %s template: %w", d.Persona.Name, err)
-	}
-	return b.String(), nil
-}
 
 // transcript is the thread as an agent reads it.
 func transcript(ms []tasks.Message) string {

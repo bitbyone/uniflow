@@ -39,6 +39,10 @@ export function emoji(code: string): string {
   return shortcodes[code] ?? (code.startsWith(':') ? '🤖' : code)
 }
 
+// The pictures a persona may have, each in static/faces, with a simpler
+// one for where it is small.
+export const faces = ['architect', 'engineer', 'reviewer', 'tester', 'robot']
+
 // money says a cost shortly: $0.28, $12.40; nothing known, a dash.
 export function money(amount: number, currency = ''): string {
   if (!amount) return '—'

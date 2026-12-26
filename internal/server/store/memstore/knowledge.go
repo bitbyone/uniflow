@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/bitbyone/uniflow/internal/server/core/blocks"
 	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
 )
 
@@ -46,8 +47,8 @@ func (s *Store) DeleteSource(ctx context.Context, id int64) error {
 			return err
 		}
 		delete(d.sources, id)
-		maps.DeleteFunc(d.assignments, func(_ int64, a knowledge.Assignment) bool {
-			return a.SourceID == id || a.ItemID != 0 && d.items[a.ItemID].SourceID == id
+		d.dropBlocks(func(b blocks.Block) bool {
+			return b.SourceID == id || b.ItemID != 0 && d.items[b.ItemID].SourceID == id
 		})
 		maps.DeleteFunc(d.items, func(_ int64, i knowledge.Item) bool { return i.SourceID == id })
 		return nil
@@ -108,7 +109,7 @@ func (s *Store) DeleteItem(ctx context.Context, id int64) error {
 			return err
 		}
 		delete(d.items, id)
-		maps.DeleteFunc(d.assignments, func(_ int64, a knowledge.Assignment) bool { return a.ItemID == id })
+		d.dropBlocks(func(b blocks.Block) bool { return b.ItemID == id })
 		return nil
 	})
 }
@@ -128,35 +129,6 @@ func (s *Store) PutVersion(ctx context.Context, itemID int64, commit string, c k
 
 func (s *Store) Files(ctx context.Context, versionID int64) ([]knowledge.File, error) {
 	return with(s, ctx, func(d *data) ([]knowledge.File, error) { return slices.Clone(d.versions[versionID].Files), nil })
-}
-
-func (s *Store) ListAssignments(ctx context.Context) ([]knowledge.Assignment, error) {
-	return with(s, ctx, func(d *data) ([]knowledge.Assignment, error) { return sorted(d.assignments, nil), nil })
-}
-
-func (s *Store) PutAssignment(ctx context.Context, a *knowledge.Assignment) error {
-	return do(s, ctx, func(d *data) error {
-		for id, o := range d.assignments {
-			if o.ItemID == a.ItemID && o.SourceID == a.SourceID && o.Persona == a.Persona && o.ProjectID == a.ProjectID {
-				a.ID = id
-			}
-		}
-		if a.ID == 0 {
-			a.ID = d.next()
-		}
-		d.assignments[a.ID] = *a
-		return nil
-	})
-}
-
-func (s *Store) DeleteAssignment(ctx context.Context, id int64) error {
-	return do(s, ctx, func(d *data) error {
-		if _, err := get(d.assignments, id, "assignment"); err != nil {
-			return err
-		}
-		delete(d.assignments, id)
-		return nil
-	})
 }
 
 func (s *Store) PutGiven(ctx context.Context, runID int64, given []knowledge.Given) error {

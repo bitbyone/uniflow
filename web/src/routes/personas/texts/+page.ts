@@ -1,3 +1,3 @@
-import { q, queryClient } from '#lib/queries.ts'
+import { redirect } from '@sveltejs/kit'
 
-export const load = () => queryClient.ensureQueryData(q.texts())
+export const load = ({ url }) => redirect(308, `/company/texts${url.search}`)

@@ -4,10 +4,10 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"maps"
 	"slices"
 
 	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/blocks"
 	"github.com/bitbyone/uniflow/internal/server/core/mcps"
 )
 
@@ -79,7 +79,7 @@ func (s *Store) DeleteMCPServer(ctx context.Context, id int64) error {
 		}
 		delete(d.mcpServers, id)
 		delete(d.mcpSecrets, id)
-		maps.DeleteFunc(d.mcpAssignments, func(_ int64, a mcps.Assignment) bool { return a.ServerID == id })
+		d.dropBlocks(func(b blocks.Block) bool { return b.ServerID == id })
 		return nil
 	})
 }
@@ -90,12 +90,12 @@ func (s *Store) PutMCPTools(ctx context.Context, serverID int64, tools []mcps.To
 		v.Tools = slices.Clone(tools)
 		if err == nil {
 			d.mcpServers[serverID] = v
-			for id, a := range d.mcpAssignments {
-				if a.Tools != nil && a.ServerID == serverID {
-					a.Tools = slices.DeleteFunc(slices.Clone(a.Tools), func(name string) bool {
+			for id, b := range d.blocks {
+				if b.Tools != nil && b.ServerID == serverID {
+					b.Tools = slices.DeleteFunc(slices.Clone(b.Tools), func(name string) bool {
 						return !slices.ContainsFunc(tools, func(t mcps.Tool) bool { return t.Name == name })
 					})
-					d.mcpAssignments[id] = a
+					d.blocks[id] = b
 				}
 			}
 		}
@@ -109,35 +109,6 @@ func (s *Store) MCPSecret(ctx context.Context, serverID int64) (string, error) {
 
 func (s *Store) PutMCPSecret(ctx context.Context, serverID int64, secret string) error {
 	return do(s, ctx, func(d *data) error { d.mcpSecrets[serverID] = secret; return nil })
-}
-
-func (s *Store) ListMCPAssignments(ctx context.Context) ([]mcps.Assignment, error) {
-	return with(s, ctx, func(d *data) ([]mcps.Assignment, error) { return sorted(d.mcpAssignments, nil), nil })
-}
-
-func (s *Store) PutMCPAssignment(ctx context.Context, a *mcps.Assignment) error {
-	return do(s, ctx, func(d *data) error {
-		for id, o := range d.mcpAssignments {
-			if o.ServerID == a.ServerID && o.Persona == a.Persona && o.ProjectID == a.ProjectID {
-				a.ID = id
-			}
-		}
-		if a.ID == 0 {
-			a.ID = d.next()
-		}
-		d.mcpAssignments[a.ID] = *a
-		return nil
-	})
-}
-
-func (s *Store) DeleteMCPAssignment(ctx context.Context, id int64) error {
-	return do(s, ctx, func(d *data) error {
-		if _, err := get(d.mcpAssignments, id, "assignment"); err != nil {
-			return err
-		}
-		delete(d.mcpAssignments, id)
-		return nil
-	})
 }
 
 func (s *Store) PutRunMCP(ctx context.Context, runID int64, given []mcps.Given) error {

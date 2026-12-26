@@ -161,29 +161,6 @@ func (s *Store) Files(ctx context.Context, versionID int64) ([]knowledge.File, e
 	})
 }
 
-func (s *Store) ListAssignments(ctx context.Context) ([]knowledge.Assignment, error) {
-	rows, err := s.q(ctx).Query(ctx, `
-		SELECT id, coalesce(item_id, 0), coalesce(source_id, 0), coalesce(persona, ''), coalesce(project_id, 0), always
-		FROM knowledge_assignments ORDER BY id`)
-	return all(rows, err, func(r pgx.CollectableRow) (a knowledge.Assignment, err error) {
-		err = r.Scan(&a.ID, &a.ItemID, &a.SourceID, &a.Persona, &a.ProjectID, &a.Always)
-		return a, err
-	})
-}
-
-func (s *Store) PutAssignment(ctx context.Context, a *knowledge.Assignment) error {
-	return refused(s.q(ctx).QueryRow(ctx, `
-		INSERT INTO knowledge_assignments (item_id, source_id, persona, project_id, always)
-		VALUES (NULLIF($1::bigint, 0), NULLIF($2::bigint, 0), NULLIF($3::text, ''), NULLIF($4::bigint, 0), $5)
-		ON CONFLICT ON CONSTRAINT knowledge_assignment DO UPDATE SET always = $5 RETURNING id`,
-		a.ItemID, a.SourceID, a.Persona, a.ProjectID, a.Always).Scan(&a.ID), "assignment")
-}
-
-func (s *Store) DeleteAssignment(ctx context.Context, id int64) error {
-	tag, err := s.q(ctx).Exec(ctx, `DELETE FROM knowledge_assignments WHERE id = $1`, id)
-	return affected(tag, err, "assignment", id)
-}
-
 func (s *Store) PutGiven(ctx context.Context, runID int64, given []knowledge.Given) error {
 	return s.InTx(ctx, func(ctx context.Context) error {
 		if _, err := s.q(ctx).Exec(ctx, `DELETE FROM run_knowledge WHERE run_id = $1`, runID); err != nil {
