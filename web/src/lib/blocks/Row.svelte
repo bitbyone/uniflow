@@ -50,7 +50,7 @@
   })
 </script>
 
-<div class={['block', { hidden, inherited: !placedHere }]} style="--level: var(--uf-level-{levelKind(node.level)})">
+<div class={['block', { hidden, inherited: !placedHere, holds: b.kind === 'group' && open }]} style="--level: var(--uf-level-{levelKind(node.level)})">
   <div class={['row', { hit: ctx.hit === b.id }]} data-drop={editable ? '' : undefined} data-container={String(container)} data-index={index}
     data-group={inner ? b.id : undefined}>
     {#if selecting}
@@ -102,11 +102,16 @@
     border-radius: var(--uf-radius-card);
     box-shadow: var(--uf-shadow-card);
   }
+  .block.holds {
+    background: var(--uf-holds);
+  }
   .block.inherited {
     background: var(--uf-sunken);
     box-shadow: 0 0 0 1px var(--uf-line);
   }
+  /* A step lighter than what it is in, however deep that is. */
   .kids :global(.block) {
+    background: var(--uf-rise);
     border-radius: var(--uf-radius-control);
   }
   .kids :global(.block:not(.inherited)) {
@@ -170,6 +175,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* Legible on the lighter cards too. */
+  .kids :global(.sub) {
+    color: color-mix(in oklab, var(--wa-color-text-quiet), var(--wa-color-text-normal) 35%);
+  }
   .hidden > .row .name b {
     color: var(--wa-color-text-quiet);
     text-decoration: line-through;
@@ -196,13 +205,7 @@
   .kids {
     display: grid;
     gap: 6px;
-    margin: 0 8px 8px 36px;
-    padding: 6px;
-    background: var(--uf-tray);
-    border-radius: var(--uf-radius-tray);
-  }
-  .kids :global(.kids) {
-    margin-left: 24px;
+    padding: 2px 8px 8px;
   }
   .add {
     justify-self: start;
@@ -225,10 +228,6 @@
     }
   }
   @media (max-width: 700px) {
-    .kids,
-    .kids :global(.kids) {
-      margin: 0 6px 6px;
-    }
     .sub {
       display: -webkit-box;
       -webkit-box-orient: vertical;
