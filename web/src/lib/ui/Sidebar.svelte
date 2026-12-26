@@ -131,7 +131,7 @@
 </aside>
 
 {#if chromium}<Lens id="tabbar-lens" width={barWidth} height={barHeight} />{/if}
-<div class="tabbar" bind:clientWidth={barWidth} bind:clientHeight={barHeight} style:backdrop-filter={chromium && barWidth ? 'blur(1.5px) saturate(1.8) url(#tabbar-lens)' : undefined}>
+<div class="tabbar" bind:clientWidth={barWidth} bind:clientHeight={barHeight} style:backdrop-filter={chromium && barWidth ? 'blur(4px) saturate(1.5) url(#tabbar-lens)' : undefined}>
   {#each work as i (i.href)}
     <a href={i.href} class:on={on(i) && !open} onclick={() => (open = false)}><wa-icon name={i.icon}></wa-icon>{i.label}{#if i.count}<span class="count">{i.count}</span>{/if}</a>
   {/each}
@@ -323,10 +323,10 @@
       padding: 0 var(--wa-space-xs) env(safe-area-inset-bottom);
       /* The page shows through, less towards the bottom: Android's strip
          under it is one solid colour, theme_color in manifest.json. */
-      background: linear-gradient(color-mix(in oklab, var(--uf-card) 12%, transparent), color-mix(in oklab, var(--uf-card) 35%, transparent) 75%, var(--uf-card));
+      background: linear-gradient(color-mix(in oklab, var(--uf-card) 30%, transparent), color-mix(in oklab, var(--uf-card) 55%, transparent) 70%, var(--uf-card));
       /* Where there is no lens. */
-      -webkit-backdrop-filter: blur(5px) saturate(1.8);
-      backdrop-filter: blur(5px) saturate(1.8);
+      -webkit-backdrop-filter: blur(7px) saturate(1.5);
+      backdrop-filter: blur(7px) saturate(1.5);
       box-shadow: var(--uf-shadow-panel);
     }
     .tabbar > * {

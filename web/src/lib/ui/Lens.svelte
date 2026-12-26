@@ -2,7 +2,7 @@
   // The filter that makes what is behind a bar seen as through a lens:
   // larger and softer in the middle, as it is at the edges. Used as
   // backdrop-filter: url(#id), which only Chromium draws.
-  let { id, width, height, zoom = 1.6, blur = 3 }: {
+  let { id, width, height, zoom = 1.15, blur = 5 }: {
     id: string
     width: number
     height: number
