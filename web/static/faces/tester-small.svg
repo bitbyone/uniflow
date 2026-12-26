@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="3" y1="0" x2="29" y2="32"><stop stop-color="#4fd8a0"/><stop offset="1" stop-color="#0f8a5c"/></linearGradient></defs>
+  <rect width="32" height="32" rx="8.5" fill="url(#g)"/>
+  <rect x="3.5" y="5" width="25" height="22.5" rx="7.5" fill="#fff"/>
+  <rect x="6.2" y="9.8" width="19.6" height="13.4" rx="5" fill="#1d1e2b"/>
+  <rect x="9.4" y="13.3" width="3.4" height="6.4" rx="1.7" fill="#4fd8a0"/>
+  <path fill="none" stroke="#4fd8a0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M16.6 16.8l2.5 2.7 4.4-5.5"/>
+</svg>

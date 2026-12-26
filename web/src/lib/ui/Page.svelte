@@ -5,10 +5,12 @@
   import Search from './Search.svelte'
   import Tabs, { type Tab } from './Tabs.svelte'
 
-  let { title, name = title, subtitle, crumbs = [], tabs, tab, ontab, actions, children }: {
+  let { title, name = title, picture, subtitle, crumbs = [], tabs, tab, ontab, actions, children }: {
     title: string
     // What the path to it says, when shorter.
     name?: string
+    // Beside the title.
+    picture?: Snippet
     subtitle?: string | Snippet
     // The pages above this one.
     crumbs?: { label: string; href: string }[]
@@ -31,6 +33,7 @@
 </nav>
 
 <header>
+  {@render picture?.()}
   <div class="grow">
     <h1 title={title}>{title}</h1>
     {#if typeof subtitle === 'string'}
@@ -76,7 +79,7 @@
     padding: 4px var(--uf-page-pad) 0;
   }
   header > .grow {
-    flex: 1 1 18rem;
+    flex: 1 1 15rem;
   }
   /* A task's title may be all its first message said. */
   h1 {

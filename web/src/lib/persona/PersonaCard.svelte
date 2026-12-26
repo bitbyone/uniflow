@@ -22,7 +22,7 @@
 <div class={{ faded: quiet }}>
   <Card {actions}>
     {#snippet head()}
-      <Avatar icon={p.icon} />
+      <Avatar icon={p.icon} face={p.face} />
       <h2>{p.display_name}</h2>
       {#if lead}<span class="tag brand">Lead</span>{/if}
       <span class="quiet small">{p.name}</span>

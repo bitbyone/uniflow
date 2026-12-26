@@ -25,7 +25,10 @@ func TestTheConfigurationIsKeptWithItsPartsInOrder(t *testing.T) {
 	ctx := context.Background()
 	st := open(t, ctx)
 	for _, name := range []string{"engineer", "architect", "reviewer"} {
-		must(t, st.UpsertPersona(ctx, config.Persona{Name: name, DisplayName: name, Agent: "claude"}))
+		must(t, st.UpsertPersona(ctx, config.Persona{Name: name, DisplayName: name, Face: name, Agent: "claude"}))
+	}
+	if one, err := st.GetPersona(ctx, "architect"); err != nil || one.Face != "architect" || one.Agent != "claude" {
+		t.Fatalf("persona %+v, %v", one, err)
 	}
 	p := projects.Project{Name: "web", Env: "dev", Persona: "engineer", SlackChannel: "C1", Operator: true,
 		Repos:       []projects.Repo{{URL: "https://x/b.git", BaseBranch: "main"}, {URL: "https://x/a.git"}},

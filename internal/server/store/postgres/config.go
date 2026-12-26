@@ -47,10 +47,10 @@ func (s *Store) SaveSettings(ctx context.Context, v config.Settings) error {
 	return err
 }
 
-const personaCols = `name, display_name, icon, description, agent, model, effort, updated_at`
+const personaCols = `name, display_name, icon, face, description, agent, model, effort, updated_at`
 
 func scanPersona(r pgx.CollectableRow) (p config.Persona, err error) {
-	err = r.Scan(&p.Name, &p.DisplayName, &p.Icon, &p.Description, &p.Agent, &p.Model, &p.Effort, &p.UpdatedAt)
+	err = r.Scan(&p.Name, &p.DisplayName, &p.Icon, &p.Face, &p.Description, &p.Agent, &p.Model, &p.Effort, &p.UpdatedAt)
 	return p, err
 }
 
@@ -66,11 +66,11 @@ func (s *Store) GetPersona(ctx context.Context, name string) (config.Persona, er
 
 func (s *Store) UpsertPersona(ctx context.Context, p config.Persona) error {
 	_, err := s.q(ctx).Exec(ctx, `
-		INSERT INTO personas (name, display_name, icon, description, agent, model, effort)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (name) DO UPDATE SET display_name = $2, icon = $3, description = $4,
-			agent = $5, model = $6, effort = $7, updated_at = now()`,
-		p.Name, p.DisplayName, p.Icon, p.Description, p.Agent, p.Model, p.Effort)
+		INSERT INTO personas (name, display_name, icon, face, description, agent, model, effort)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (name) DO UPDATE SET display_name = $2, icon = $3, face = $4, description = $5,
+			agent = $6, model = $7, effort = $8, updated_at = now()`,
+		p.Name, p.DisplayName, p.Icon, p.Face, p.Description, p.Agent, p.Model, p.Effort)
 	return refused(err, "persona "+p.Name)
 }
 

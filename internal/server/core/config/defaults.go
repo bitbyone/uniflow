@@ -9,6 +9,7 @@ func DefaultPersona() Persona {
 		Name:        "engineer",
 		DisplayName: "Engineer",
 		Icon:        ":hammer_and_wrench:",
+		Face:        "engineer",
 		Description: "A general software engineer that takes a task from discussion to pull request.",
 		Agent:       "claude",
 	}

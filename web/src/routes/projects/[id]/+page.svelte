@@ -105,7 +105,7 @@
           {#each team as m (m.name)}
             {@const spent = spentBy(m.name)}
             <li>
-              <Avatar icon={m.persona?.icon} />
+              <Avatar icon={m.persona?.icon} face={m.persona?.face} />
               <span class="grow"><a class="name" href="/projects/{data.id}/team/{m.name}">{m.persona?.display_name ?? m.name}</a>{#if m.lead} <span class="tag brand">Lead</span>{/if}
                 <small>{m.persona?.agent ?? '?'}{m.persona?.model ? ` · ${m.persona.model}` : ''}</small></span>
               <span class="quiet small num">{spent ? `${spent.runs} runs · ${money(spent.cost, spent.currency)}` : 'no runs'}</span>

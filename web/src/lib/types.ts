@@ -208,7 +208,10 @@ export interface Spent {
 export interface Persona {
   name: string
   display_name: string
+  // The Slack emoji of its posts.
   icon: string
+  // Its picture here, one of faces; none shows the emoji.
+  face: string
   description: string
   agent: string
   model: string

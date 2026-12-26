@@ -34,7 +34,8 @@ func (s *Store) Restore(ctx context.Context, c Configuration) error {
 		}
 		for _, p := range c.Personas {
 			if _, err := q.Exec(ctx, `
-				INSERT INTO personas (`+personaCols+`, prompt_template) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+				INSERT INTO personas (name, display_name, icon, description, agent, model, effort, updated_at, prompt_template)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 				p.Name, p.DisplayName, p.Icon, p.Description, p.Agent, p.Model, p.Effort, p.UpdatedAt, c.Instructions[p.Name]); err != nil {
 				return refused(err, "persona "+p.Name)
 			}

@@ -3,9 +3,9 @@
   // two or three lines.
   import { goto } from '$app/navigation'
   import { createQuery } from '@tanstack/svelte-query'
-  import { emoji } from '#lib/format.ts'
   import { q } from '#lib/queries.ts'
   import type { Task } from '#lib/types.ts'
+  import Avatar from './Avatar.svelte'
   import State from './State.svelte'
 
   let { tasks, project = false, short = false }: {
@@ -52,7 +52,7 @@
         <td class="id quiet num">{t.id}</td>
         <td class="title"><a class="name" href="/tasks/{t.id}">{t.title}</a></td>
         {#if project}<td class="project quiet">{projectName(t.project_id)}</td>{/if}
-        {#if !short}<td class="lead">{#if t.lead}<span class="emoji">{emoji(persona(t.lead)?.icon ?? '')}</span> {persona(t.lead)?.display_name ?? t.lead}{/if}</td>{/if}
+        {#if !short}<td class="lead">{#if t.lead}{@const p = persona(t.lead)}<span class="who"><Avatar small icon={p?.icon} face={p?.face} /><span class="cut">{p?.display_name ?? t.lead}</span></span>{/if}</td>{/if}
         <td class="state"><State state={t.state} /></td>
         {#if status}<td class="status quiet">{t.status_text}</td>{/if}
         <td class="updated quiet"><wa-relative-time date={t.updated_at} sync></wa-relative-time></td>
@@ -62,6 +62,11 @@
 </table>
 
 <style>
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
   table {
     table-layout: fixed;
   }

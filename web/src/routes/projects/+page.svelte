@@ -64,7 +64,7 @@
           </div>
           <div class="row tight">
             {#each members(p, personas.data ?? []) as m (m.name)}
-              <Avatar small icon={m.persona?.icon} title={m.persona?.display_name ?? m.name} />
+              <Avatar small icon={m.persona?.icon} face={m.persona?.face} title={m.persona?.display_name ?? m.name} />
             {/each}
             <span class="quiet small cut grow">{members(p, personas.data ?? []).map((m) => m.persona?.display_name ?? m.name).join(', ')}</span>
           </div>

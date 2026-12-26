@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,15 +16,21 @@ import (
 // Persona is who an agent is and what runs it; what it is told are blocks
 // (ADR 0028).
 type Persona struct {
-	Name        string    `json:"name" yaml:"name"`
-	DisplayName string    `json:"display_name" yaml:"display_name"`
+	Name        string `json:"name" yaml:"name"`
+	DisplayName string `json:"display_name" yaml:"display_name"`
+	// Icon is the Slack emoji its posts have, Face its picture in the web
+	// UI, one of Faces; without one that shows the emoji.
 	Icon        string    `json:"icon" yaml:"icon"`
+	Face        string    `json:"face" yaml:"face"`
 	Description string    `json:"description" yaml:"description"`
 	Agent       string    `json:"agent" yaml:"agent"`
 	Model       string    `json:"model" yaml:"model"`
 	Effort      string    `json:"effort" yaml:"effort"`
 	UpdatedAt   time.Time `json:"updated_at" yaml:"updated_at"`
 }
+
+// Faces are the pictures there are, each a file in web/static/faces.
+var Faces = []string{"architect", "engineer", "reviewer", "tester", "robot"}
 
 type Store interface {
 	ListPersonas(ctx context.Context) ([]Persona, error)
@@ -63,6 +70,9 @@ func (s *Service) SavePersona(ctx context.Context, p Persona) (Persona, error) {
 	}
 	if p.Agent == "" {
 		return p, fmt.Errorf("persona %s needs an agent: %w", p.Name, core.ErrInvalid)
+	}
+	if p.Face != "" && !slices.Contains(Faces, p.Face) {
+		return p, fmt.Errorf("persona %s: no face %q: %w", p.Name, p.Face, core.ErrInvalid)
 	}
 	if p.DisplayName == "" {
 		p.DisplayName = p.Name

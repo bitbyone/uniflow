@@ -1,11 +1,15 @@
 <script lang="ts">
-  // Who it is: a persona's emoji, or a person.
+  // Who it is: a persona's face, or its emoji without one, or a person.
   import { emoji } from '#lib/format.ts'
 
-  let { icon = '', person = false, small = false, title }: { icon?: string; person?: boolean; small?: boolean; title?: string } = $props()
+  let { icon = '', face = '', person = false, small = false, large = false, title }: { icon?: string; face?: string; person?: boolean; small?: boolean; large?: boolean; title?: string } = $props()
 </script>
 
-<span class={['avatar', { small }]} {title}>{#if person}<wa-icon name="user"></wa-icon>{:else}{emoji(icon)}{/if}</span>
+{#if face && !person}
+  <img class={['avatar', { small, large }]} src="/faces/{face}{small ? '-small' : ''}.svg" alt="" {title} />
+{:else}
+  <span class={['avatar', { small, large }]} {title}>{#if person}<wa-icon name="user"></wa-icon>{:else}{emoji(icon)}{/if}</span>
+{/if}
 
 <style>
   .avatar {
@@ -20,8 +24,17 @@
     font-size: 1rem;
     line-height: 1;
   }
+  img.avatar {
+    border-radius: 0;
+    background: none;
+  }
   .avatar wa-icon {
     font-size: 0.8rem;
+  }
+  .large {
+    width: 44px;
+    height: 44px;
+    font-size: 1.4rem;
   }
   .small {
     width: 22px;

@@ -3,9 +3,9 @@
   // company's.
   import { createQuery } from '@tanstack/svelte-query'
   import Editor from '#lib/blocks/Editor.svelte'
-  import { emoji } from '#lib/format.ts'
   import PersonaDialog from '#lib/persona/PersonaDialog.svelte'
   import { q } from '#lib/queries.ts'
+  import Avatar from '#lib/ui/Avatar.svelte'
   import Card from '#lib/ui/Card.svelte'
   import Page from '#lib/ui/Page.svelte'
 
@@ -17,7 +17,8 @@
 </script>
 
 {#if persona}
-  <Page title="{emoji(persona.icon)} {persona.display_name}" name={persona.display_name} crumbs={[{ label: 'Company', href: '/company' }, { label: 'Personas', href: '/company/personas' }]}>
+  <Page title={persona.display_name} crumbs={[{ label: 'Company', href: '/company' }, { label: 'Personas', href: '/company/personas' }]}>
+    {#snippet picture()}<Avatar large icon={persona.icon} face={persona.face} />{/snippet}
     {#snippet subtitle()}
       <span>{persona.description || 'No description.'}</span>
       <span class="tag">{persona.agent}</span><span class="tag">{persona.model || 'default model'}</span>{#if persona.effort}<span class="tag">{persona.effort}</span>{/if}

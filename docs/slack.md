@@ -23,6 +23,12 @@ go to the task's agent. An agent's question offers its answers as buttons,
 listed above them with what each means where the agent says; a reply in
 the thread answers it as well.
 
+A persona's posts have its *Slack emoji*. For the faces the web UI shows,
+upload the pictures in [`docs/faces`](faces) as custom emoji, each named
+as its file (*Add emoji* in Slack's emoji picker), then give each persona
+its own under **Company → Personas**: `:uf-engineer:`. Slack takes no
+picture from uniflow itself, which it cannot reach.
+
 | Scope | For |
 | --- | --- |
 | `channels:history`, `groups:history` | messages in a project's public or private channel |
