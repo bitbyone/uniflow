@@ -34,6 +34,10 @@ Slack cannot reach uniflow, so it loads the faces from
 [`docs/faces`](faces) in this public repository on GitHub, at a commit
 fixed in `internal/server/slack/slack.go`.
 
+Agents write Markdown; it is posted in Slack's own notation: bold, italics,
+struck text, links, lists and code, headings as bold lines and tables as
+text of fixed width.
+
 | Scope | For |
 | --- | --- |
 | `channels:history`, `groups:history` | messages in a project's public or private channel |

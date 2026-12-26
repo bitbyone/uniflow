@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -370,7 +369,7 @@ func (a *Adapter) syncQuestion(ctx context.Context, taskID, questionID int64) er
 		if err != nil {
 			return err
 		}
-		text := fmt.Sprintf("%s\n:white_check_mark: _%s answered:_ %s", q.Text, q.AnsweredBy, q.Answer)
+		text := fmt.Sprintf("%s\n:white_check_mark: _%s answered:_ %s", mrkdwn(q.Text), q.AnsweredBy, mrkdwn(q.Answer))
 		_, _, _, err = a.api.UpdateMessageContext(ctx, t.SlackChannel, m.SlackTS, slack.MsgOptionText(text, false),
 			slack.MsgOptionBlocks(slack.NewSectionBlock(slack.NewTextBlockObject(slack.MarkdownType, text, false, false), nil, nil)))
 		return err
@@ -441,11 +440,11 @@ func (a *Adapter) name(ctx context.Context, user string) string {
 func threadText(m tasks.Message) string {
 	switch m.Kind {
 	case tasks.KindHandoff:
-		return fmt.Sprintf(":arrow_right: *%s*, over to you:\n%s", named(m.To), m.Text)
+		return fmt.Sprintf(":arrow_right: *%s*, over to you:\n%s", named(m.To), mrkdwn(m.Text))
 	case tasks.KindResult:
-		return fmt.Sprintf(":leftwards_arrow_with_hook: *for %s*:\n%s", named(m.To), m.Text)
+		return fmt.Sprintf(":leftwards_arrow_with_hook: *for %s*:\n%s", named(m.To), mrkdwn(m.Text))
 	}
-	return m.Text
+	return mrkdwn(m.Text)
 }
 
 // named is a persona's name as a person would write it.
@@ -477,7 +476,7 @@ func author(au tasks.Author) []slack.MsgOption {
 }
 
 func questionBlocks(q tasks.Question) []slack.Block {
-	text := q.Text
+	text := mrkdwn(q.Text)
 	if len(q.Options) > 0 {
 		text += "\n_Pick one, or reply in the thread._"
 	} else {
@@ -489,7 +488,7 @@ func questionBlocks(q tasks.Question) []slack.Block {
 	if q.Detailed() {
 		var list []string
 		for _, o := range q.Options {
-			line := "• *" + o.Label + "*"
+			line := "• " + mrkdwn("**"+o.Label+"**")
 			if o.Detail != "" {
 				line += " — " + mrkdwn(strings.Join(strings.Fields(o.Detail), " "))
 			}
@@ -518,18 +517,6 @@ func cut(s string, n int) string {
 		return string(r[:n-1]) + "…"
 	}
 	return s
-}
-
-var (
-	mdBold = regexp.MustCompile(`\*\*(.+?)\*\*`)
-	mdLink = regexp.MustCompile(`\[([^\]]+)\]\((https?://[^)\s]+)\)`)
-)
-
-// mrkdwn is an agent's Markdown as Slack writes it: bold in single
-// asterisks, links in angle brackets.
-func mrkdwn(s string) string {
-	s = mdBold.ReplaceAllString(s, "*$1*")
-	return mdLink.ReplaceAllString(s, "<$2|$1>")
 }
 
 func statusText(t tasks.Task) string {
