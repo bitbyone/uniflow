@@ -2,10 +2,11 @@
 import type { AgentText, AgentTool, Approver, Approvers, BlockAgent, BlockChange, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, Layout, LiveEvent, LogLine, Look, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, SlackChannel, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const file = body instanceof Blob
   const res = await fetch(path, {
     method,
-    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: body === undefined ? {} : { 'Content-Type': file ? body.type : 'application/json' },
+    body: body === undefined ? undefined : file ? body : JSON.stringify(body),
   })
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }))
@@ -75,6 +76,7 @@ export const api = {
   approvers: () => call<Approvers>('GET', '/api/approvers'),
   saveApprovers: (as: Approver[]) => call<void>('PUT', '/api/approvers', as),
   savePersona: (p: Persona) => call<Persona>('PUT', `/api/personas/${encodeURIComponent(p.name)}`, p),
+  uploadFace: (png: Blob) => call<{ face: string }>('POST', '/api/faces', png),
 
   knowledge: () => call<Registry>('GET', '/api/knowledge'),
   look: (url: string, ref: string) => call<Look>('POST', '/api/knowledge/look', { url, ref }),

@@ -30,6 +30,25 @@ func TestTheConfigurationIsKeptWithItsPartsInOrder(t *testing.T) {
 	if one, err := st.GetPersona(ctx, "architect"); err != nil || one.Face != "architect" || one.Agent != "claude" {
 		t.Fatalf("persona %+v, %v", one, err)
 	}
+	own := strings.Repeat("a", 64)
+	reviewer := config.Persona{Name: "reviewer", DisplayName: "reviewer", Face: own, Agent: "claude"}
+	if err := st.UpsertPersona(ctx, reviewer); err == nil {
+		t.Fatal("a persona has a face never uploaded")
+	}
+	must(t, st.PutFace(ctx, own, []byte("png")))
+	must(t, st.PutFace(ctx, own, []byte("png")))
+	must(t, st.UpsertPersona(ctx, reviewer))
+	if one, err := st.GetPersona(ctx, "reviewer"); err != nil || one.Face != own {
+		t.Fatalf("persona %+v, %v", one, err)
+	}
+	if png, err := st.GetFace(ctx, own); err != nil || string(png) != "png" {
+		t.Fatalf("face %q, %v", png, err)
+	}
+	reviewer.Face = "reviewer"
+	must(t, st.UpsertPersona(ctx, reviewer))
+	if one, err := st.GetPersona(ctx, "reviewer"); err != nil || one.Face != "reviewer" {
+		t.Fatalf("persona %+v, %v", one, err)
+	}
 	p := projects.Project{Name: "web", Env: "dev", Persona: "engineer", SlackChannel: "C1",
 		Repos:       []projects.Repo{{URL: "https://x/b.git", BaseBranch: "main"}, {URL: "https://x/a.git"}},
 		Team:        []string{"reviewer", "engineer", "architect"},
@@ -90,7 +109,7 @@ func TestTheDatabaseRefusesWhatTheConfigurationDoesNotHave(t *testing.T) {
 func TestSecretsAreSealedInTheDatabase(t *testing.T) {
 	ctx := context.Background()
 	st := open(t, ctx)
-	must(t, st.SaveSettings(ctx, config.Settings{Slack: config.Slack{Enabled: true, AppToken: "xapp-1", BotToken: "xoxb-1"}, KrokiURL: "http://k"}))
+	must(t, st.SaveSettings(ctx, config.Settings{Slack: config.Slack{Enabled: true, AppToken: "xapp-1", BotToken: "xoxb-1"}, KrokiURL: "http://k", PublicURL: "https://p"}))
 	must(t, st.PutToken(ctx, fleet.Token{Token: protocol.Token{Service: "github", Env: "dev"}, Value: "ghp_secret", Version: "v1"}))
 	must(t, st.PutToken(ctx, fleet.Token{Token: protocol.Token{Service: "copilot"}, Value: "github_pat_x", Version: "v1"}))
 
@@ -107,7 +126,7 @@ func TestSecretsAreSealedInTheDatabase(t *testing.T) {
 	must(t, err)
 	ts, err := st.ListTokens(ctx)
 	must(t, err)
-	if s.Slack.AppToken != "xapp-1" || s.Slack.BotToken != "xoxb-1" || len(ts) != 2 || ts[0].Value != "github_pat_x" || ts[1].Value != "ghp_secret" {
+	if s.Slack.AppToken != "xapp-1" || s.Slack.BotToken != "xoxb-1" || s.PublicURL != "https://p" || len(ts) != 2 || ts[0].Value != "github_pat_x" || ts[1].Value != "ghp_secret" {
 		t.Fatalf("settings %+v, tokens %+v", s.Slack.Enabled, len(ts))
 	}
 	must(t, st.DeleteToken(ctx, protocol.Token{Service: "github", Env: "dev"}))

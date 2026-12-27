@@ -104,6 +104,19 @@ func TestARemovedWorkerTakesNoMoreWork(t *testing.T) {
 	}
 }
 
+func TestThePublicAddressIsHTTPS(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.d.Config.ChangeSettings(f.ctx, config.SettingsChange{PublicURL: "http://box:8080"})
+	if !errors.Is(err, core.ErrInvalid) {
+		t.Fatalf("got %v", err)
+	}
+	got, err := f.d.Config.ChangeSettings(f.ctx, config.SettingsChange{PublicURL: " https://box.ts.net:8443/ "})
+	f.must(err)
+	if got.PublicURL != "https://box.ts.net:8443" {
+		t.Fatalf("got %q", got.PublicURL)
+	}
+}
+
 func TestSlackTokensStayWhenTheFormLeavesThemEmpty(t *testing.T) {
 	f := newFixture(t)
 	var c config.SettingsChange

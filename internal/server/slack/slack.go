@@ -16,6 +16,7 @@ import (
 	"github.com/slack-go/slack"
 
 	"github.com/bitbyone/uniflow/internal/server/core"
+	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
 )
@@ -59,6 +60,7 @@ type Adapter struct {
 	tasks    *tasks.Service
 	projects *projects.Service
 	guard    Guard
+	public   func() string // where Slack reaches config.OwnFaces, if it does
 	log      *slog.Logger
 
 	mu     sync.Mutex
@@ -68,8 +70,8 @@ type Adapter struct {
 	seen   map[string]seenChannel
 }
 
-func New(api API, t *tasks.Service, p *projects.Service, g Guard, log *slog.Logger) *Adapter {
-	return &Adapter{api: api, tasks: t, projects: p, guard: g, log: log, names: map[string]string{}, status: map[int64]string{}, seen: map[string]seenChannel{}}
+func New(api API, t *tasks.Service, p *projects.Service, g Guard, public func() string, log *slog.Logger) *Adapter {
+	return &Adapter{api: api, tasks: t, projects: p, guard: g, public: public, log: log, names: map[string]string{}, status: map[int64]string{}, seen: map[string]seenChannel{}}
 }
 
 // Incoming is a person's message in a channel.
@@ -299,7 +301,7 @@ func (a *Adapter) postMessage(ctx context.Context, id int64) error {
 	if err != nil || !ok {
 		return err
 	}
-	opts := append(author(m.Author), slack.MsgOptionTS(t.SlackThreadTS), slack.MsgOptionText(threadText(m), false))
+	opts := append(a.author(m.Author), slack.MsgOptionTS(t.SlackThreadTS), slack.MsgOptionText(threadText(m), false))
 	if m.QuestionID != nil {
 		q, err := a.question(ctx, m.TaskID, *m.QuestionID)
 		if err != nil {
@@ -466,21 +468,25 @@ func named(persona string) string {
 	return strings.ToUpper(persona[:1]) + persona[1:]
 }
 
-// faces is where Slack loads the pictures of docs/faces from: it cannot
+// faces is where Slack loads the faces uniflow brings from, docs/faces: it cannot
 // reach uniflow, and takes no custom emoji from an app. A commit, not a
 // branch, so they are there before a merge and stay under old posts; one
 // with a new face needs a later commit here.
 const faces = "https://raw.githubusercontent.com/bitbyone/uniflow/e51e180d2b77706131a3ecb475819eedc56b6255/docs/faces/uf-"
 
-func author(au tasks.Author) []slack.MsgOption {
+func (a *Adapter) author(au tasks.Author) []slack.MsgOption {
 	if au.Kind == tasks.AuthorHuman {
 		// Written in the web UI, posted on the person's behalf.
 		return []slack.MsgOption{slack.MsgOptionUsername(au.DisplayName), slack.MsgOptionIconEmoji(":bust_in_silhouette:")}
 	}
 	opts := []slack.MsgOption{slack.MsgOptionUsername(au.DisplayName)}
-	if au.Face != "" {
+	own, public := config.OwnFace(au.Face), a.public()
+	switch {
+	case own && public != "":
+		opts = append(opts, slack.MsgOptionIconURL(public+config.OwnFaces+au.Face+".png"))
+	case au.Face != "" && !own:
 		opts = append(opts, slack.MsgOptionIconURL(faces+au.Face+".png"))
-	} else if strings.HasPrefix(au.Icon, ":") {
+	case strings.HasPrefix(au.Icon, ":"):
 		opts = append(opts, slack.MsgOptionIconEmoji(au.Icon))
 	}
 	return opts

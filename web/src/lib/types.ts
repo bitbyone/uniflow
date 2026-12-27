@@ -218,7 +218,8 @@ export interface Persona {
   display_name: string
   // The Slack emoji it has without a face.
   icon: string
-  // Its picture here, one of faces; none shows the emoji.
+  // Its picture, one of faces or the hash of an uploaded one; none shows
+  // the emoji.
   face: string
   description: string
   // A company agent works in rooms, any other in projects.
@@ -370,11 +371,14 @@ export interface Worker {
 export interface Settings {
   slack: { enabled: boolean; app_token_set: boolean; bot_token_set: boolean }
   kroki_url: string
+  // Where the internet reaches the uploaded faces, for Slack.
+  public_url: string
 }
 
 export interface SettingsChange {
   slack: { enabled: boolean; app_token: string; bot_token: string }
   kroki_url: string
+  public_url: string
 }
 
 export interface TaskDetail {

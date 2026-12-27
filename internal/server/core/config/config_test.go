@@ -1,15 +1,24 @@
 package config_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
+	"github.com/bitbyone/uniflow/internal/server/store/memstore"
 )
+
+type nopPublisher struct{}
+
+func (nopPublisher) Publish(core.LiveEvent) {}
 
 func TestAPersonaHasAFaceThereIs(t *testing.T) {
 	var s config.Service
@@ -24,4 +33,35 @@ func TestAPersonaHasAFaceThereIs(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestAPersonaHasAnUploadedFace(t *testing.T) {
+	ctx := context.Background()
+	st := memstore.New()
+	s := config.NewService(st, st, nopPublisher{})
+
+	face, err := s.UploadFace(ctx, picture(t, 8, 8))
+	if err != nil || !config.OwnFace(face) {
+		t.Fatalf("face %q, %v", face, err)
+	}
+	if p, err := s.SavePersona(ctx, config.Persona{Name: "a", Agent: "claude", Face: face}); err != nil || p.Face != face {
+		t.Fatalf("persona %+v, %v", p, err)
+	}
+	if _, err := s.SavePersona(ctx, config.Persona{Name: "a", Agent: "claude", Face: strings.Repeat("0", 64)}); !errors.Is(err, core.ErrInvalid) {
+		t.Fatalf("a face never uploaded: %v", err)
+	}
+	for what, data := range map[string][]byte{"not square": picture(t, 8, 9), "too big": picture(t, 2000, 2000), "no picture": []byte("<svg/>")} {
+		if _, err := s.UploadFace(ctx, data); !errors.Is(err, core.ErrInvalid) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+}
+
+func picture(t *testing.T, w, h int) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, w, h))); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
 }

@@ -22,8 +22,8 @@ import (
 func (s *Store) GetSettings(ctx context.Context) (config.Settings, error) {
 	var v config.Settings
 	var app, bot string
-	err := s.q(ctx).QueryRow(ctx, `SELECT slack_enabled, slack_app_token, slack_bot_token, kroki_url FROM settings`).
-		Scan(&v.Slack.Enabled, &app, &bot, &v.KrokiURL)
+	err := s.q(ctx).QueryRow(ctx, `SELECT slack_enabled, slack_app_token, slack_bot_token, kroki_url, public_url FROM settings`).
+		Scan(&v.Slack.Enabled, &app, &bot, &v.KrokiURL, &v.PublicURL)
 	if err != nil {
 		return v, err
 	}
@@ -43,12 +43,12 @@ func (s *Store) SaveSettings(ctx context.Context, v config.Settings) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.q(ctx).Exec(ctx, `UPDATE settings SET slack_enabled = $1, slack_app_token = $2, slack_bot_token = $3, kroki_url = $4`,
-		v.Slack.Enabled, app, bot, v.KrokiURL)
+	_, err = s.q(ctx).Exec(ctx, `UPDATE settings SET slack_enabled = $1, slack_app_token = $2, slack_bot_token = $3, kroki_url = $4, public_url = $5`,
+		v.Slack.Enabled, app, bot, v.KrokiURL, v.PublicURL)
 	return err
 }
 
-const personaCols = `name, display_name, icon, face, description, company, agent, model, effort, updated_at`
+const personaCols = `name, display_name, icon, coalesce(own_face, face), description, company, agent, model, effort, updated_at`
 
 func scanPersona(r pgx.CollectableRow) (p config.Persona, err error) {
 	err = r.Scan(&p.Name, &p.DisplayName, &p.Icon, &p.Face, &p.Description, &p.Company, &p.Agent, &p.Model, &p.Effort, &p.UpdatedAt)
@@ -66,13 +66,27 @@ func (s *Store) GetPersona(ctx context.Context, name string) (config.Persona, er
 }
 
 func (s *Store) UpsertPersona(ctx context.Context, p config.Persona) error {
+	face, own := p.Face, ""
+	if config.OwnFace(face) {
+		face, own = "", face
+	}
 	_, err := s.q(ctx).Exec(ctx, `
-		INSERT INTO personas (name, display_name, icon, face, description, agent, model, effort, company)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		INSERT INTO personas (name, display_name, icon, face, description, agent, model, effort, company, own_face)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10::text, ''))
 		ON CONFLICT (name) DO UPDATE SET display_name = $2, icon = $3, face = $4, description = $5,
-			agent = $6, model = $7, effort = $8, updated_at = now()`,
-		p.Name, p.DisplayName, p.Icon, p.Face, p.Description, p.Agent, p.Model, p.Effort, p.Company)
+			agent = $6, model = $7, effort = $8, own_face = NULLIF($10::text, ''), updated_at = now()`,
+		p.Name, p.DisplayName, p.Icon, face, p.Description, p.Agent, p.Model, p.Effort, p.Company, own)
 	return refused(err, "persona "+p.Name)
+}
+
+func (s *Store) PutFace(ctx context.Context, hash string, png []byte) error {
+	_, err := s.q(ctx).Exec(ctx, `INSERT INTO faces (hash, png) VALUES ($1, $2) ON CONFLICT DO NOTHING`, hash, png)
+	return err
+}
+
+func (s *Store) GetFace(ctx context.Context, hash string) ([]byte, error) {
+	rows, err := s.q(ctx).Query(ctx, `SELECT png FROM faces WHERE hash = $1`, hash)
+	return one(rows, err, pgx.RowTo[[]byte], "face", hash)
 }
 
 func (s *Store) ListTexts(ctx context.Context) ([]config.ChangedText, error) {

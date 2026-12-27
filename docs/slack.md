@@ -37,6 +37,19 @@ Slack cannot reach uniflow, so it loads the faces from
 [`docs/faces`](faces) in this public repository on GitHub, at a commit
 fixed in `internal/server/slack/slack.go`.
 
+A picture you upload for a persona is only in uniflow's database, so Slack
+needs an address the internet reaches, set as *Public address* under
+**Settings**; without one, those posts have the emoji. Let the internet
+reach `/avatars` and nothing else, as uniflow has no login
+([ADR 0031](adr/0031-personas-have-pictures-the-person-uploads.md)). With
+Tailscale Funnel, on a port of its own beside the tailnet's:
+
+```sh
+tailscale funnel --bg --https=8443 --set-path=/avatars http://127.0.0.1:8080/avatars
+```
+
+The address is then `https://<machine>.<tailnet>.ts.net:8443`.
+
 Agents write Markdown; it is posted in Slack's own notation: bold, italics,
 struck text, links, lists and code, headings as bold lines and tables as
 text of fixed width.
