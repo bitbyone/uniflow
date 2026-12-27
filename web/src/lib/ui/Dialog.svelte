@@ -25,6 +25,13 @@
 
   let form = $state<HTMLFormElement>()
 
+  // One opened from within another's form is not to send that one too.
+  function submit(e: SubmitEvent) {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!busy && !disabled) onsubmit?.()
+  }
+
   // A form starts in its first field, once that is drawn. A dialog made open
   // sends no wa-after-show.
   onMount(async () => {
@@ -36,7 +43,7 @@
 
 <wa-dialog label={title} {open} onwa-after-hide={onClosed(onclose)} style="--width: var(--uf-dialog-{size})">
   {#if onsubmit}
-    <form class="stack" bind:this={form} onsubmit={(e) => { e.preventDefault(); if (!busy && !disabled) onsubmit() }}>{@render children()}</form>
+    <form class="stack" bind:this={form} onsubmit={submit}>{@render children()}</form>
     <div slot="footer" class="stack tight">
       <FormActions {label} {busy} {disabled} {error} {cancel} oncancel={() => (open = false)} onsubmit={() => form?.requestSubmit()}>
         {#if note}<span class="quiet small">{note}</span>{/if}

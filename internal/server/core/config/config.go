@@ -39,6 +39,9 @@ type Store interface {
 	// The uploaded faces; one kept already stays as it is.
 	PutFace(ctx context.Context, hash string, png []byte) error
 	GetFace(ctx context.Context, hash string) ([]byte, error)
+	ListFaces(ctx context.Context) ([]string, error)
+	// DeleteFace leaves the personas that have it without a face.
+	DeleteFace(ctx context.Context, hash string) error
 	GetSettings(ctx context.Context) (Settings, error)
 	SaveSettings(ctx context.Context, s Settings) error
 	// The texts the person changed; the others are as uniflow brings them.

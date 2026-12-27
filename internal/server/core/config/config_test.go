@@ -50,6 +50,12 @@ func TestAPersonaHasAnUploadedFace(t *testing.T) {
 	if _, err := s.SavePersona(ctx, config.Persona{Name: "a", Agent: "claude", Face: strings.Repeat("0", 64)}); !errors.Is(err, core.ErrInvalid) {
 		t.Fatalf("a face never uploaded: %v", err)
 	}
+	if err := s.RemoveFace(ctx, face); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.Persona(ctx, "a"); err != nil || p.Face != "" {
+		t.Fatalf("its face was deleted: %+v, %v", p, err)
+	}
 	for what, data := range map[string][]byte{"not square": picture(t, 8, 9), "too big": picture(t, 2000, 2000), "no picture": []byte("<svg/>")} {
 		if _, err := s.UploadFace(ctx, data); !errors.Is(err, core.ErrInvalid) {
 			t.Errorf("%s: %v", what, err)

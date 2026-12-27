@@ -55,7 +55,22 @@ func (s *Service) UploadFace(ctx context.Context, data []byte) (string, error) {
 	}
 	sum := sha256.Sum256(clean.Bytes())
 	face := hex.EncodeToString(sum[:])
-	return face, s.store.PutFace(ctx, face, clean.Bytes())
+	return face, core.Commit(ctx, s.tx, s.pub, func(ctx context.Context) error {
+		core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveConfigUpdated})
+		return s.store.PutFace(ctx, face, clean.Bytes())
+	})
+}
+
+// OwnFaceList names the uploaded pictures, the newest last.
+func (s *Service) OwnFaceList(ctx context.Context) ([]string, error) { return s.store.ListFaces(ctx) }
+
+// RemoveFace deletes an uploaded picture for good. Personas that have it
+// show their emoji from then on, and so may their old posts in Slack.
+func (s *Service) RemoveFace(ctx context.Context, face string) error {
+	return core.Commit(ctx, s.tx, s.pub, func(ctx context.Context) error {
+		core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveConfigUpdated})
+		return s.store.DeleteFace(ctx, face)
+	})
 }
 
 // FacePNG is an uploaded picture.

@@ -76,6 +76,9 @@ export const api = {
   approvers: () => call<Approvers>('GET', '/api/approvers'),
   saveApprovers: (as: Approver[]) => call<void>('PUT', '/api/approvers', as),
   savePersona: (p: Persona) => call<Persona>('PUT', `/api/personas/${encodeURIComponent(p.name)}`, p),
+  // The pictures uploaded for personas, the newest last.
+  faces: () => call<string[]>('GET', '/api/faces'),
+  removeFace: (face: string) => call<void>('DELETE', `/api/faces/${face}`),
   uploadFace: (png: Blob) => call<{ face: string }>('POST', '/api/faces', png),
 
   knowledge: () => call<Registry>('GET', '/api/knowledge'),
