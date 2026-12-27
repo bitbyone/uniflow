@@ -32,9 +32,9 @@ func (f *fixture) tell(persona string, project int64, name, text string) blocks.
 	return b
 }
 
-func (f *fixture) give(i knowledge.Item, persona string, project int64, always bool) {
+func (f *fixture) give(i knowledge.Item, persona string, project int64) {
 	f.t.Helper()
-	_, err := f.place(persona, project, blocks.Block{Kind: blocks.Kind(i.Kind), ItemID: i.ID, Always: always})
+	_, err := f.place(persona, project, blocks.Block{Kind: blocks.Kind(i.Kind), ItemID: i.ID})
 	f.must(err)
 }
 

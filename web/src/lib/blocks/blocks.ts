@@ -3,7 +3,7 @@
 import type { Block, BlockChange, BlockKind, BlockNode, Layout, Level, Persona, Project } from '#lib/types.ts'
 
 export const kindIcon: Record<BlockKind, string> = { text: 'align-left', group: 'layer-group', skill: 'wand-magic-sparkles', doc: 'book', mcp: 'plug' }
-export const kindName: Record<BlockKind, string> = { text: 'Text', group: 'Group', skill: 'Skill', doc: 'Document', mcp: 'MCP server' }
+export const kindName: Record<BlockKind, string> = { text: 'Instructions', group: 'Group', skill: 'Skill', doc: 'Document', mcp: 'MCP server' }
 
 export const sameLevel = (a: Level | null | undefined, b: Level | null | undefined) => !!a && !!b && a.persona === b.persona && a.project_id === b.project_id
 
@@ -45,7 +45,7 @@ export function levelHref(l: Level): string {
     case 'persona':
       return `/company/personas/${name}`
     case 'project':
-      return `/projects/${l.project_id}/blocks`
+      return `/projects/${l.project_id}/everyone`
     case 'here':
       return `/projects/${l.project_id}/team/${name}`
   }
@@ -97,6 +97,18 @@ export class Blocks {
     ]
   }
 
+  // insert places a block, a new one with an id below 0, in a container.
+  insert(c: Container, b: Block, at = this.items(c).length): BlockChange | string {
+    const now = this.items(c)
+    if (now.includes(b.id)) return `${b.name || 'It'} is there already.`
+    if (c !== 'list' && (b.id === c || this.holds(b.id, c))) return 'A group cannot hold itself.'
+    const next = [...now]
+    next.splice(at, 0, b.id)
+    // A new one is of the project its container is.
+    const made = b.id < 0 ? [{ ...b, project_id: c === 'list' ? this.own.project_id : this.block(c)!.project_id }] : []
+    return merge({ blocks: made }, this.set(c, next))
+  }
+
   // set is the change that makes a container hold these.
   set(c: Container, ids: number[]): BlockChange {
     if (c === 'list') return { lists: [{ ...this.own, blocks: ids }] }
@@ -121,9 +133,6 @@ export class Blocks {
     next.splice(at, 0, id)
     return merge(this.set(from, src.filter((x) => x !== id)), this.set(to, next))
   }
-  add(c: Container, b: Block): BlockChange {
-    return merge({ blocks: b.id < 0 ? [b] : [] }, this.set(c, [...this.items(c), b.id]))
-  }
 }
 
 export function merge(...cs: BlockChange[]): BlockChange {
@@ -147,7 +156,7 @@ export interface Written {
 
 export const newBlock = (kind: BlockKind, project_id: number, fields: Partial<Block> = {}): Block => ({
   id: -1, kind, project_id, name: '', text: '', blocks: kind === 'group' ? [] : null, heading: false, library: false,
-  item_id: 0, source_id: 0, always: false, server_id: 0, tools: null, ...fields,
+  item_id: 0, source_id: 0, server_id: 0, tools: null, ...fields,
 })
 
 // What a row says under a block's name.
@@ -160,7 +169,7 @@ export function about(n: BlockNode, b: Block, levelOf: (l: Level) => string, own
     case 'text':
       return b.text.replace(/^#.*\n/, '').replace(/\s+/g, ' ').slice(0, 140)
     case 'doc':
-      return b.always ? 'Whole in the prompt' : 'Listed, read when needed'
+      return b.source_id ? 'A folder, read when needed' : 'Read when needed'
     case 'skill':
       return 'Listed, loaded when needed'
     case 'mcp':

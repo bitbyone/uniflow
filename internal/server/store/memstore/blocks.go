@@ -74,6 +74,18 @@ func (d *data) blockRefs(b blocks.Block) error {
 	return nil
 }
 
+func (s *Store) ShareBlock(ctx context.Context, id int64) error {
+	return do(s, ctx, func(d *data) error {
+		b, err := get(d.blocks, id, "block")
+		if err != nil {
+			return err
+		}
+		b.ProjectID, b.UpdatedAt = 0, s.now()
+		d.blocks[id] = b
+		return nil
+	})
+}
+
 func (s *Store) DeleteBlock(ctx context.Context, id int64) error {
 	return do(s, ctx, func(d *data) error {
 		if _, err := get(d.blocks, id, "block"); err != nil {

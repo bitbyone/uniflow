@@ -6,14 +6,16 @@
   import { SvelteSet } from 'svelte/reactivity'
   import { api } from '#lib/api.ts'
   import { keys, q, queryClient } from '#lib/queries.ts'
-  import type { Block, BlockChange, BlockNode, Level } from '#lib/types.ts'
+  import type { Block, BlockChange, BlockNode, Level, MissingLink } from '#lib/types.ts'
   import ErrorNote from '#lib/ui/ErrorNote.svelte'
   import AddDialog from './AddDialog.svelte'
   import BlockDialog from './BlockDialog.svelte'
   import { Blocks, kindName, levelHref, levelKind, levelName, merge, newBlock, sameLevel, type Container, type Names, type Written } from './blocks.ts'
   import type { Act, EditorCtx } from './editor.ts'
+  import Palette from './Palette.svelte'
   import Prompt from './Prompt.svelte'
   import Row from './Row.svelte'
+  import { gives, type Thing } from './things.ts'
   import WriteDialog from './WriteDialog.svelte'
 
   let { persona = '', project = 0 }: { persona?: string; project?: number } = $props()
@@ -23,6 +25,8 @@
   const personas = createQuery(() => q.personas())
   const projects = createQuery(() => q.projects())
   const texts = createQuery(() => q.texts())
+  const registry = createQuery(() => q.knowledge())
+  const agents = createQuery(() => q.agents())
 
   const own = $derived<Level>({ persona, project_id: project })
   const names = $derived<Names>({ personas: personas.data ?? [], projects: projects.data ?? [] })
@@ -53,6 +57,30 @@
     }
     note = ''
     change.mutate(c, { onSuccess: () => then?.() })
+  }
+
+  // Where the level has a thing from already.
+  function had(t: Thing): string {
+    let from = ''
+    const walk = (ns: BlockNode[]) => {
+      for (const n of ns) {
+        if (from || n.off_at || n.repeated || n.under) continue
+        if (gives(n.block, t)) from = n.path.length ? `from ${n.path.at(-1)}` : sameLevel(n.level, own) ? 'in this list' : `from ${levelOf(n.level)}`
+        else walk(n.blocks ?? [])
+      }
+    }
+    for (const l of preview.data?.tree.levels ?? []) walk(l.nodes)
+    return from
+  }
+  // Or a group has it, itself.
+  const held = (group: number) => (t: Thing) => ((bs.block(group)?.blocks ?? []).some((id) => { const b = bs.block(id); return !!b && gives(b, t) }) ? 'in the group' : '')
+
+  const projectOf = (l: MissingLink) =>
+    (l.source_id ? registry.data?.sources?.find((s) => s.id === l.source_id) : registry.data?.items?.find((i) => i.id === l.item_id))?.project_id ?? 0
+  const mayHold = (l: MissingLink, group: number) => [0, bs.block(group)?.project_id].includes(projectOf(l))
+  function fix(l: MissingLink, to: Container, whole: boolean) {
+    const folder = whole && !!l.folder
+    apply(bs.insert(to, newBlock(l.kind, project, { source_id: folder ? l.source_id : 0, item_id: folder ? 0 : l.item_id })))
   }
 
   const offAt = (id: number) => bs.override(id)
@@ -98,11 +126,11 @@
     }
   }
 
-  // Adding a block of the library, or a new one of a skill, a document or
+  // Adding a block there is, or a new one that gives a skill, a document or
   // a server.
   function pick(into: Container, b: Block) {
     if (into !== 'list') opened.add(into)
-    apply(bs.add(into, b))
+    apply(bs.insert(into, b))
   }
   function written(w: Written) {
     const at = writing
@@ -127,15 +155,18 @@
     }
     const b = newBlock(at.kind, project, fields)
     if (at.into !== undefined && at.into !== 'list') opened.add(at.into)
-    apply(bs.add(at.into ?? 'list', b), () => (writing = null))
+    apply(bs.insert(at.into ?? 'list', b), () => (writing = null))
   }
 
-  // Dragging a block by its grip, by mouse, finger or pencil.
-  let drag = $state<{ id: number; from: Container; x: number; y: number; moved: boolean; to?: { c: Container; at: number; into: boolean; rect: DOMRect; before: boolean } } | null>(null)
-  function grab(e: PointerEvent, id: number, from: Container) {
+  // Dragging a block by its grip, by mouse, finger or pencil, or one from
+  // the blocks beside, which is in no container yet.
+  let drag = $state<{ id: number; from: Container | null; block?: Block; name: string; x: number; y: number; moved: boolean; to?: { c: Container; at: number; into: boolean; rect: DOMRect; before: boolean } } | null>(null)
+  const grab = (e: PointerEvent, id: number, from: Container) => pull(e, { id, from, name: bs.block(id)?.name || kindName[bs.block(id)?.kind ?? 'text'] })
+  const grabNew = (e: PointerEvent, block: Block, name: string) => pull(e, { id: block.id, from: null, block: $state.snapshot(block) as Block, name })
+  function pull(e: PointerEvent, what: { id: number; from: Container | null; block?: Block; name: string }) {
     if (e.button) return
     e.preventDefault()
-    drag = { id, from, x: e.clientX, y: e.clientY, moved: false }
+    drag = { ...what, x: e.clientX, y: e.clientY, moved: false }
     const move = (m: PointerEvent) => {
       if (!drag) return
       if (!drag.moved && Math.hypot(m.clientX - drag.x, m.clientY - drag.y) < 5) return
@@ -152,7 +183,7 @@
       drag = null
       if (d?.moved && d.to) {
         if (d.to.into) opened.add(d.to.c as number)
-        apply(bs.move(d.id, d.from, d.to.c, d.to.at))
+        apply(d.from === null ? bs.insert(d.to.c, d.block!, d.to.at) : bs.move(d.id, d.from, d.to.c, d.to.at))
       }
     }
     addEventListener('pointermove', move)
@@ -160,8 +191,13 @@
     addEventListener('pointercancel', up)
   }
   function aim(x: number, y: number) {
-    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop]')
-    if (!el) return undefined
+    const under = document.elementFromPoint(x, y)
+    const el = under?.closest<HTMLElement>('[data-drop]')
+    if (!el) {
+      // Anywhere over the lists, one from beside goes to the end of the own.
+      const end = drag?.from === null && under?.closest('.levels') ? document.querySelector<HTMLElement>('[data-own]') : null
+      return end ? { c: 'list' as Container, at: bs.list().length, into: false, rect: end.getBoundingClientRect(), before: false } : undefined
+    }
     const rect = el.getBoundingClientRect()
     const f = (y - rect.top) / rect.height
     const group = Number(el.dataset.group)
@@ -186,7 +222,9 @@
     bs, own, names, levelOf, hit, opened, selection,
     toggle: (id) => (opened.has(id) ? opened.delete(id) : opened.add(id)),
     select: (id) => (selection = selection?.includes(id) ? selection.filter((x) => x !== id) : [...(selection ?? []), id]),
-    act, grab, key,
+    act, grab, key, fix, mayHold,
+    links: full ? (preview.data?.links ?? []) : [],
+    lacking: (id) => (full ? [] : (agents.data ?? []).filter((a) => a.links.some((l) => l.block === id && !l.gone))),
   })
   const levels = $derived(preview.data?.tree.levels ?? [])
   const uniflow = $derived((preview.data?.parts ?? []).filter((p) => !p.block))
@@ -201,6 +239,11 @@
 
 <ErrorNote error={preview.error ?? layout.error ?? change.error} />
 {#if note}<wa-callout size="s" variant="warning">{note}</wa-callout>{/if}
+
+{#if full && preview.data?.links.length}
+  {@const n = preview.data.links.length}
+  <wa-callout size="s" variant="warning">{n === 1 ? 'One link leads' : `${n} links lead`} to what {preview.data.persona.display_name} does not get here. {n === 1 ? 'It is' : 'They are'} marked below.</wa-callout>
+{/if}
 
 {#if preview.data && layout.data}
   <div class="cols" data-view={view}>
@@ -220,12 +263,12 @@
               {:else if l.nodes.length > 1}
                 <wa-button size="s" appearance="plain" onclick={() => (selection = [])}>Select</wa-button>
               {/if}
-              <wa-button size="s" onclick={() => (adding = 'list')}><wa-icon slot="start" name="plus"></wa-icon> Add</wa-button>
+              <span class="add"><wa-button size="s" onclick={() => (adding = 'list')}><wa-icon slot="start" name="plus"></wa-icon> Add block</wa-button></span>
             {:else}
               <a class="small" href={levelHref(l)}>Change there</a>
             {/if}
           </div>
-          <div class="list">
+          <div class="list" data-own={mine ? '' : undefined}>
             {#each l.nodes as n, i (n.block_id)}
               <Row node={n} container="list" index={i} editable={mine} {ctx} />
             {:else}
@@ -235,7 +278,7 @@
                     <span>Tell the agents what this project is, how it is run and what to watch out for.</span>
                     <wa-button size="s" onclick={() => (writing = { kind: 'text', name: `About ${projectName}`, hint: 'What is it? How is it run and checked? What to watch out for?' })}>Write about this project</wa-button>
                   {:else if levelKind(l) === 'here'}
-                    Nothing of its own: it works here as it does everywhere.
+                    Nothing of its own: it works here as it does everywhere. A block placed here is only for it.
                   {:else}
                     Nothing here yet.
                   {/if}
@@ -256,6 +299,12 @@
         </section>
       {/if}
     </div>
+    <div class="along">
+      <aside class="palette" aria-label="Blocks to add">
+        <h2>Add a block</h2>
+        <Palette {bs} has={had} {projectName} onpick={(b) => pick('list', b)} onwrite={(kind) => (writing = { kind })} ongrab={grabNew} />
+      </aside>
+    </div>
     <Prompt preview={preview.data} {names} {levelOf} {hit} onhit={showHit} {full} />
   </div>
 {:else}
@@ -263,7 +312,7 @@
 {/if}
 
 {#if drag?.moved}
-  <div class="ghost" style="left: {drag.x + 12}px; top: {drag.y + 8}px">{bs.block(drag.id)?.name || kindName[bs.block(drag.id)?.kind ?? 'text']}</div>
+  <div class="ghost" style="left: {drag.x + 12}px; top: {drag.y + 8}px">{drag.name}</div>
   {#if drag.to}
     {@const r = drag.to.rect}
     {#if drag.to.into}
@@ -282,21 +331,59 @@
 {/if}
 {#if adding !== null}
   {@const into = adding}
-  <AddDialog {bs} container={into} title={into === 'list' ? `Add to ${levelOf(own)}` : `Add to ${bs.block(into)?.name}`}
+  <AddDialog {bs} container={into} has={into === 'list' ? had : held(into)} {projectName} title={into === 'list' ? `Add to ${levelOf(own)}` : `Add to ${bs.block(into)?.name}`}
     onpick={(b) => pick(into, b)} onwrite={(kind) => (writing = { kind, into })} onclose={() => (adding = null)} />
 {/if}
 {#if writing}
   <WriteDialog kind={writing.kind} name={writing.name} text={writing.text} hint={writing.hint}
-    title={writing.replace ? `Replace ${writing.replace.block.name} only here` : writing.group ? `Group ${writing.group.length} blocks` : writing.kind === 'group' ? 'New group' : 'New text'}
-    library={!writing.replace} busy={change.isPending} error={change.error} onsave={written} onclose={() => (writing = null)} />
+    title={writing.replace ? `Replace ${writing.replace.block.name} only here` : writing.group ? `Group ${writing.group.length} blocks` : writing.kind === 'group' ? 'New group' : 'New instructions'}
+    library={!writing.replace} {project} busy={change.isPending} error={change.error} onsave={written} onclose={() => (writing = null)} />
 {/if}
 
 <style>
   .cols {
     display: grid;
-    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     gap: var(--uf-gap);
     align-items: start;
+  }
+  .cols > :global(.prompt) {
+    position: static;
+    grid-column: 1 / -1;
+    max-height: none;
+  }
+  /* As tall as the lists, for the blocks to stay in sight along them. */
+  .along {
+    align-self: stretch;
+    min-width: 0;
+  }
+  .palette {
+    position: sticky;
+    top: var(--uf-sticky-top);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    gap: var(--wa-space-s);
+    min-width: 0;
+    max-height: calc(100dvh - 2 * var(--uf-sticky-top));
+    padding: var(--wa-space-s) var(--uf-card-pad) var(--uf-card-pad);
+    background: var(--uf-card);
+    border-radius: var(--uf-radius-card);
+    box-shadow: var(--uf-shadow-card);
+  }
+  .add {
+    display: none;
+  }
+  /* Room for the prompt beside them too. */
+  @media (min-width: 1500px) {
+    .cols {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1.1fr);
+    }
+    .cols > :global(.prompt) {
+      position: sticky;
+      grid-column: auto;
+      max-height: calc(100dvh - 2 * var(--uf-sticky-top));
+    }
   }
   .levels {
     display: grid;
@@ -386,6 +473,12 @@
   @media (max-width: 900px) {
     .cols {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .along {
+      display: none;
+    }
+    .add {
+      display: contents;
     }
     .seg {
       display: flex;

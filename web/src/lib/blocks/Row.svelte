@@ -3,7 +3,7 @@
   // Its menu says what may be done to it here.
   import { about, kindIcon, kindName, levelKind, sameLevel, type Container } from './blocks.ts'
   import type { Act, EditorCtx } from './editor.ts'
-  import type { BlockNode } from '#lib/types.ts'
+  import type { BlockAgent, BlockNode, MissingLink } from '#lib/types.ts'
   import Self from './Row.svelte'
 
   let { node, container, index, editable, ctx }: {
@@ -20,8 +20,22 @@
   const hidden = $derived(!!node.off_at || node.repeated || node.under)
   // A group's blocks are this level's to change when the group is.
   const inner = $derived(b.kind === 'group' && editable && ctx.bs.mine(b) && !hidden && !node.replaced_at)
-  const open = $derived(ctx.opened.has(b.id))
+  // One with something missing inside opens on its own.
+  const within = (n: BlockNode): boolean => (n.blocks ?? []).some((k) => ctx.links.some((l) => l.block === k.block.id) || within(k))
+  const open = $derived(ctx.opened.has(b.id) || within(node))
   const used = $derived(ctx.bs.usedIn(b.id, ctx.names).length)
+  // One line for all that leads to one thing.
+  const missing = $derived.by(() => {
+    const out: { link: MissingLink; texts: string[] }[] = []
+    for (const l of hidden ? [] : ctx.links.filter((l) => l.block === b.id)) {
+      const same = !l.gone && out.find((x) => !x.link.gone && x.link.from === l.from && (l.source_id ? x.link.source_id === l.source_id : x.link.item_id === l.item_id))
+      if (same) same.texts.push(l.text)
+      else out.push({ link: l, texts: [l.text] })
+    }
+    return out
+  })
+  const lacking = $derived(hidden ? [] : ctx.lacking(b.id))
+  const agentName = (a: BlockAgent) => ctx.levelOf({ persona: a.persona, project_id: a.project_id }).replace(/^Only /, '')
   const selecting = $derived(ctx.selection !== null && container === 'list' && editable)
   const name = $derived(b.name || kindName[b.kind])
 
@@ -43,7 +57,7 @@
       if (index > 0) out.push(['up', 'Move up'])
       if (index < items.length - 1) out.push(['down', 'Move down'])
       if (b.kind === 'group' && container === 'list' && ctx.bs.mine(b)) out.push(['apart', 'Take the group apart'])
-      if (!b.library) out.push(['library', 'Keep in the library'])
+      if (!b.library && (b.kind === 'text' || b.kind === 'group')) out.push(['library', 'Keep in Blocks'])
       out.push(['remove', container === 'list' ? 'Remove from here' : `Remove from ${ctx.bs.block(container)?.name ?? 'the group'}`])
     }
     return out
@@ -59,13 +73,17 @@
       <button type="button" class="grip" aria-label="Move {name}; arrow keys move it" onpointerdown={(e) => ctx.grab(e, node.block_id, container)}
         onkeydown={(e) => ctx.key(e, node.block_id, container, index)}><wa-icon name="grip-vertical"></wa-icon></button>
     {/if}
-    <span class="icon" title={kindName[b.kind]}><wa-icon name={kindIcon[b.kind]}></wa-icon></span>
+    <span class="icon" title={kindName[b.kind]}><wa-icon name={b.kind === 'doc' && b.source_id ? 'folder' : kindIcon[b.kind]}></wa-icon></span>
     <button type="button" class="name" onclick={() => ctx.act(editable && !node.replaced_at ? 'edit' : 'show', node, container, index)}>
       <b class="anywhere">{name}</b>
       <span class="sub">{about(node, b, ctx.levelOf, ctx.own)}</span>
     </button>
     {#if node.replaced_at}<span class="tag brand">replaced{sameLevel(node.replaced_at, ctx.own) ? ' here' : ''}</span>{/if}
-    {#if b.kind === 'doc' && b.always && !hidden}<span class="tag">whole</span>{/if}
+    {#if lacking.length}
+      <a class="tag warn" href="/projects/{lacking[0]!.project_id}/team/{encodeURIComponent(lacking[0]!.persona)}" title="It leads to something they do not get: {lacking.map(agentName).join(', ')}">
+        {lacking.length === 1 ? 'misses something in' : `misses something in ${lacking.length} places`}{lacking.length === 1 ? ` ${agentName(lacking[0]!)}` : ''}
+      </a>
+    {/if}
     {#if used > 1 && editable}<span class="tag" title={ctx.bs.usedIn(b.id, ctx.names).join(', ')}>in {used} places</span>{/if}
     {#if b.kind === 'group'}
       <button type="button" class={['twist', { open }]} aria-expanded={open} aria-label="Show what is in {name}" onclick={() => ctx.toggle(b.id)}>
@@ -80,6 +98,22 @@
       {#if inner}<wa-dropdown-item value="add-into">Add to {name}</wa-dropdown-item>{/if}
     </wa-dropdown>
   </div>
+  {#each missing as { link: l, texts } (texts.join())}
+    <div class="missing small">
+      <span class="anywhere">{#if l.from}{l.from} links to {/if}<b>{texts.join(', ')}</b>{l.gone ? ', which is not there.' : ', which it does not get here.'}</span>
+      {#if !l.gone}
+        <span class="fixes">
+          {#if container !== 'list' && ctx.mayHold(l, container)}
+            <wa-button size="s" onclick={() => ctx.fix(l, container, true)}>Add {l.folder || l.name} to {ctx.bs.block(container)?.name}</wa-button>
+          {/if}
+          <wa-button size="s" onclick={() => ctx.fix(l, 'list', true)}>Add {l.folder || l.name} here</wa-button>
+          {#if l.folder && l.item_id && texts.length === 1}
+            <wa-button size="s" appearance="plain" onclick={() => ctx.fix(l, 'list', false)}>Only {l.name}</wa-button>
+          {/if}
+        </span>
+      {/if}
+    </div>
+  {/each}
   {#if b.kind === 'group' && open}
     <div class="kids">
       {#each node.blocks ?? [] as kid, i (kid.block_id)}
@@ -182,6 +216,20 @@
   }
   .hidden > .row .icon {
     opacity: 0.5;
+  }
+  .missing {
+    display: grid;
+    gap: var(--wa-space-xs);
+    margin: 0 8px 8px;
+    padding: 8px 10px;
+    background: var(--uf-waiting-fill);
+    color: var(--uf-waiting-text);
+    border-radius: var(--uf-radius-control);
+  }
+  .fixes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--wa-space-2xs);
   }
   .twist {
     display: grid;

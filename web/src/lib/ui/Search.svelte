@@ -15,7 +15,7 @@
   let field = $state<HTMLElement>()
 
   const pages = [
-    ['Projects', '/projects', 'folder-open'], ['All tasks', '/tasks', 'list-check'], ['Company', '/company', 'building'], ['Personas', '/company/personas', 'robot'], ['Rooms', '/company/rooms', 'comments'], ['Knowledge', '/knowledge', 'book'],
+    ['Projects', '/projects', 'folder-open'], ['All tasks', '/tasks', 'list-check'], ['Company', '/company', 'building'], ['Personas', '/company/personas', 'robot'], ['Rooms', '/company/rooms', 'comments'], ['Blocks', '/company/blocks', 'layer-group'],
     ['Plans', '/plans', 'clipboard-list'], ['Workers', '/workers', 'server'], ['Settings', '/settings', 'gear'],
   ]
   const all = $derived([

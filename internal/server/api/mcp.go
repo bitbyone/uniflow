@@ -87,9 +87,9 @@ func (a *API) signedIn(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	refusal := strings.TrimSpace(q.Get("error") + " " + q.Get("error_description"))
 	srv, err := a.MCPs.SignedIn(r.Context(), q.Get("state"), q.Get("code"), q.Get("iss"), refusal)
-	back := "/knowledge"
+	back := "/company/blocks"
 	if srv.ProjectID != 0 {
-		back = fmt.Sprintf("/projects/%d/knowledge", srv.ProjectID)
+		back = fmt.Sprintf("/projects/%d/blocks", srv.ProjectID)
 	}
 	v := url.Values{"kind": {"mcp"}}
 	if err != nil {

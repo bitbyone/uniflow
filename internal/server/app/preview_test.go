@@ -24,9 +24,9 @@ func TestThePreviewIsWhatARunIsGiven(t *testing.T) {
 	f.project, err = f.d.Projects.Save(f.ctx, f.project)
 	f.must(err)
 	f.tell(me, f.project.ID, "Here", "Never touch {{.Task}} by hand.\n")
-	f.give(f.write(knowledge.Skill, 0, "", skillText("review", "Reviews")), me, 0, false)
-	f.give(f.write(knowledge.Doc, 0, "style.md", "Use tabs."), me, f.project.ID, true)
-	f.give(f.write(knowledge.Doc, 0, "map.md", "# The map"), "", f.project.ID, false)
+	f.give(f.write(knowledge.Skill, 0, "", skillText("review", "Reviews")), me, 0)
+	f.give(f.write(knowledge.Doc, 0, "style.md", "Use tabs."), me, f.project.ID)
+	f.give(f.write(knowledge.Doc, 0, "map.md", "# The map"), "", f.project.ID)
 	f.mcp.tools = []mcps.Offer{offered("search")}
 	srv := f.tracker(mcps.Server{})
 	f.allow(srv, "search")
@@ -45,9 +45,9 @@ func TestThePreviewIsWhatARunIsGiven(t *testing.T) {
 		kinds = append(kinds, part.Kind)
 		sum += part.Tokens
 	}
-	// The default persona's role, its own text, and what it is told and
-	// given whole only here.
-	if want := []runs.PartKind{runs.PartBlock, runs.PartBlock, runs.PartBlock, runs.PartBlock, runs.PartSkills, runs.PartDocs, runs.PartMCP,
+	// The default persona's role, its own text, and what it is told only
+	// here.
+	if want := []runs.PartKind{runs.PartBlock, runs.PartBlock, runs.PartBlock, runs.PartSkills, runs.PartDocs, runs.PartMCP,
 		runs.PartTask, runs.PartThread, runs.PartWork, runs.PartTeam}; !slices.Equal(kinds, want) {
 		t.Fatalf("parts %v", kinds)
 	}
@@ -56,14 +56,14 @@ func TestThePreviewIsWhatARunIsGiven(t *testing.T) {
 	if text != got.Prompt {
 		t.Fatalf("preview\n%s\n\nrun\n%s", text, got.Prompt)
 	}
-	if !strings.Contains(got.Prompt, "Work well.\n\nNever touch {{.Task}} by hand.\n\n<document path=\"uniflow-knowledge/style.md\">\nUse tabs.\n</document>\n\n# Your skills") {
+	if !strings.Contains(got.Prompt, "Work well.\n\nNever touch {{.Task}} by hand.\n\n# Your skills") {
 		t.Fatalf("prompt %s", got.Prompt)
 	}
 	if p.MCPTokens == 0 || p.Tokens != sum || !p.Lead || p.Measured != nil {
 		t.Fatalf("preview %+v", p)
 	}
 	for _, c := range p.Knowledge {
-		if !strings.Contains(got.Prompt, c.Prompt) || c.Tokens == 0 || (c.OnUse == 0) != c.Always {
+		if !strings.Contains(got.Prompt, c.Prompt) || c.Tokens == 0 || c.OnUse == 0 {
 			t.Errorf("choice %+v", c)
 		}
 	}
@@ -74,8 +74,8 @@ func TestThePreviewSaysWhatDoesNotGetInAndWhy(t *testing.T) {
 	me := config.DefaultPersona().Name
 	wide := f.write(knowledge.Skill, 0, "", skillText("review", "For all"))
 	own := f.write(knowledge.Skill, f.project.ID, "", skillText("review", "For here"))
-	f.give(wide, me, 0, false)
-	f.give(own, me, f.project.ID, false)
+	f.give(wide, me, 0)
+	f.give(own, me, f.project.ID)
 	f.mcp.tools = []mcps.Offer{offered("search")}
 	f.assign(f.tracker(mcps.Server{}), me, 0)
 

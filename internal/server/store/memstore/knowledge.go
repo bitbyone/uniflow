@@ -61,7 +61,7 @@ func (d *data) whole(i knowledge.Item) knowledge.Item {
 		i.ProjectID = d.sources[i.SourceID].ProjectID
 	}
 	if v, ok := d.versions[i.VersionID]; ok {
-		i.Name, i.Description, i.Hash, i.Commit, i.Size = v.Name, v.Description, v.Hash(), v.commit, v.Size()
+		i.Name, i.Description, i.Hash, i.Commit, i.Size, i.Links = v.Name, v.Description, v.Hash(), v.commit, v.Size(), v.Links
 	}
 	return i
 }

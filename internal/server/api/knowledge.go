@@ -36,6 +36,26 @@ func (a *API) knowledgeRoutes(mux *http.ServeMux) {
 		}
 		return a.Knowledge.AddSource(r.Context(), s)
 	}))
+	mux.HandleFunc("POST /api/knowledge/look", handle(func(r *http.Request) (any, error) {
+		var in struct {
+			URL string `json:"url"`
+			Ref string `json:"ref"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return a.Knowledge.Look(r.Context(), in.URL, in.Ref)
+	}))
+	mux.HandleFunc("PUT /api/knowledge/sources/{id}", byID(func(r *http.Request, id int64) (any, error) {
+		var in struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.Knowledge.Describe(r.Context(), id, in.Name, in.Description)
+	}))
 	mux.HandleFunc("DELETE /api/knowledge/sources/{id}", byID(func(r *http.Request, id int64) (any, error) {
 		return nil, a.Knowledge.RemoveSource(r.Context(), id)
 	}))

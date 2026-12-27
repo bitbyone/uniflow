@@ -63,6 +63,7 @@ func NewDomain(st Store, pub core.Publisher, w Workers, r runs.Renderer, repos k
 	}
 	d.Projects = projects.NewService(st, st, pub, d.Config)
 	d.Blocks = blocks.NewService(blocks.Deps{Store: st, Tx: st, Pub: pub, Config: d.Config, Projects: d.Projects, Knowledge: d.Knowledge, MCPs: d.MCPs})
+	d.Knowledge.SetMentions(d.Blocks)
 	d.Plans = plans.NewService(st, st, pub, d.Config, d.Projects, d.Fleet, d.Tasks)
 	d.Runs = runs.NewService(runs.Deps{
 		Store: st, Tx: st, Pub: pub, Gateway: w, Renderer: r,

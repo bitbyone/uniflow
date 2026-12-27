@@ -13,10 +13,10 @@ import (
 
 // knowledge.Store
 
-const sourceCols = `id, kind, coalesce(project_id, 0), url, ref, dir, commit, update_commit, skipped, checked_at, error, created_at`
+const sourceCols = `id, kind, coalesce(project_id, 0), url, name, description, ref, dir, commit, update_commit, skipped, checked_at, error, created_at`
 
 func scanSource(r pgx.CollectableRow) (s knowledge.Source, err error) {
-	err = r.Scan(&s.ID, &s.Kind, &s.ProjectID, &s.URL, &s.Ref, &s.Dir, &s.Commit, &s.Update, &s.Skipped, &s.CheckedAt, &s.Error, &s.CreatedAt)
+	err = r.Scan(&s.ID, &s.Kind, &s.ProjectID, &s.URL, &s.Name, &s.Description, &s.Ref, &s.Dir, &s.Commit, &s.Update, &s.Skipped, &s.CheckedAt, &s.Error, &s.CreatedAt)
 	return s, err
 }
 
@@ -37,17 +37,17 @@ func (s *Store) LockSource(ctx context.Context, id int64) (knowledge.Source, err
 
 func (s *Store) CreateSource(ctx context.Context, v *knowledge.Source) error {
 	return refused(s.q(ctx).QueryRow(ctx, `
-		INSERT INTO knowledge_sources (kind, project_id, url, ref, dir, commit, update_commit, skipped, checked_at, error)
-		VALUES ($1, NULLIF($2::bigint, 0), $3, $4, $5, $6, $7, coalesce($8::text[], '{}'), $9, $10) RETURNING id, created_at`,
-		v.Kind, v.ProjectID, v.URL, v.Ref, v.Dir, v.Commit, v.Update, v.Skipped, v.CheckedAt, v.Error).Scan(&v.ID, &v.CreatedAt),
+		INSERT INTO knowledge_sources (kind, project_id, url, ref, dir, commit, update_commit, skipped, checked_at, error, name, description)
+		VALUES ($1, NULLIF($2::bigint, 0), $3, $4, $5, $6, $7, coalesce($8::text[], '{}'), $9, $10, $11, $12) RETURNING id, created_at`,
+		v.Kind, v.ProjectID, v.URL, v.Ref, v.Dir, v.Commit, v.Update, v.Skipped, v.CheckedAt, v.Error, v.Name, v.Description).Scan(&v.ID, &v.CreatedAt),
 		"source "+v.URL)
 }
 
 func (s *Store) UpdateSource(ctx context.Context, v knowledge.Source) error {
 	tag, err := s.q(ctx).Exec(ctx, `
 		UPDATE knowledge_sources SET project_id = NULLIF($2::bigint, 0), commit = $3, update_commit = $4,
-			skipped = coalesce($5::text[], '{}'), checked_at = $6, error = $7 WHERE id = $1`,
-		v.ID, v.ProjectID, v.Commit, v.Update, v.Skipped, v.CheckedAt, v.Error)
+			skipped = coalesce($5::text[], '{}'), checked_at = $6, error = $7, name = $8, description = $9 WHERE id = $1`,
+		v.ID, v.ProjectID, v.Commit, v.Update, v.Skipped, v.CheckedAt, v.Error, v.Name, v.Description)
 	return affected(tag, refused(err, "source "+v.URL), "source", v.ID)
 }
 
@@ -78,13 +78,13 @@ func (s *Store) prune(ctx context.Context, where string, arg any) error {
 const itemsQuery = `
 	SELECT i.id, i.kind, coalesce(i.source_id, 0), coalesce(i.project_id, s.project_id, 0), i.path,
 		coalesce(v.name, ''), coalesce(v.description, ''), coalesce(v.id, 0), coalesce(v.hash, ''), coalesce(v.commit, ''),
-		coalesce(v.size, 0), coalesce(v.created_at, now())
+		coalesce(v.size, 0), coalesce(v.links, '{}'), coalesce(v.created_at, now())
 	FROM knowledge_items i
 	LEFT JOIN knowledge_sources s ON s.id = i.source_id
 	LEFT JOIN knowledge_versions v ON v.item_id = i.id AND v.current`
 
 func scanItem(r pgx.CollectableRow) (i knowledge.Item, err error) {
-	err = r.Scan(&i.ID, &i.Kind, &i.SourceID, &i.ProjectID, &i.Path, &i.Name, &i.Description, &i.VersionID, &i.Hash, &i.Commit, &i.Size, &i.UpdatedAt)
+	err = r.Scan(&i.ID, &i.Kind, &i.SourceID, &i.ProjectID, &i.Path, &i.Name, &i.Description, &i.VersionID, &i.Hash, &i.Commit, &i.Size, &i.Links, &i.UpdatedAt)
 	return i, err
 }
 
@@ -134,9 +134,9 @@ func (s *Store) PutVersion(ctx context.Context, itemID int64, commit string, c k
 		}
 		var id int64
 		err := q.QueryRow(ctx, `
-			INSERT INTO knowledge_versions (item_id, kind, name, description, commit, hash, size)
-			SELECT id, kind, $2, $3, $4, $5, $6 FROM knowledge_items WHERE id = $1 RETURNING id`,
-			itemID, c.Name, c.Description, commit, c.Hash(), c.Size()).Scan(&id)
+			INSERT INTO knowledge_versions (item_id, kind, name, description, commit, hash, size, links)
+			SELECT id, kind, $2, $3, $4, $5, $6, coalesce($7::text[], '{}') FROM knowledge_items WHERE id = $1 RETURNING id`,
+			itemID, c.Name, c.Description, commit, c.Hash(), c.Size(), c.Links).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("item %d: %w", itemID, core.ErrNotFound)
 		}
@@ -167,8 +167,8 @@ func (s *Store) PutGiven(ctx context.Context, runID int64, given []knowledge.Giv
 			return err
 		}
 		for _, g := range given {
-			if _, err := s.q(ctx).Exec(ctx, `INSERT INTO run_knowledge (run_id, path, version_id, always) VALUES ($1, $2, $3, $4)`,
-				runID, g.Path, g.VersionID, g.Always); err != nil {
+			if _, err := s.q(ctx).Exec(ctx, `INSERT INTO run_knowledge (run_id, path, version_id) VALUES ($1, $2, $3)`,
+				runID, g.Path, g.VersionID); err != nil {
 				return refused(err, g.Path)
 			}
 		}
@@ -178,11 +178,11 @@ func (s *Store) PutGiven(ctx context.Context, runID int64, given []knowledge.Giv
 
 func (s *Store) ListGiven(ctx context.Context, runID int64) ([]knowledge.Given, error) {
 	rows, err := s.q(ctx).Query(ctx, `
-		SELECT v.id, v.kind, v.name, v.description, r.path, v.commit, v.hash, r.always, v.size
+		SELECT v.id, v.kind, v.name, v.description, r.path, v.commit, v.hash, v.size
 		FROM run_knowledge r JOIN knowledge_versions v ON v.id = r.version_id
 		WHERE r.run_id = $1 ORDER BY r.path COLLATE "C"`, runID)
 	return all(rows, err, func(r pgx.CollectableRow) (g knowledge.Given, err error) {
-		err = r.Scan(&g.VersionID, &g.Kind, &g.Name, &g.Description, &g.Path, &g.Commit, &g.Hash, &g.Always, &g.Size)
+		err = r.Scan(&g.VersionID, &g.Kind, &g.Name, &g.Description, &g.Path, &g.Commit, &g.Hash, &g.Size)
 		return g, err
 	})
 }

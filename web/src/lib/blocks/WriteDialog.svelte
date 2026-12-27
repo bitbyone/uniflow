@@ -3,17 +3,20 @@
   import { untrack } from 'svelte'
   import { checked, value } from '#lib/dom.ts'
   import Dialog from '#lib/ui/Dialog.svelte'
+  import MentionArea from './MentionArea.svelte'
   import type { Written } from './blocks.ts'
 
-  let { kind, title, name = '', text = '', hint = '', library = true, busy = false, error = null, onsave, onclose }: {
+  let { kind, title, name = '', text = '', hint = '', library = true, project = 0, busy = false, error = null, onsave, onclose }: {
     kind: 'text' | 'group'
     title: string
     name?: string
     text?: string
     // What to write about, when it is empty.
     hint?: string
-    // Whether it may be kept in the library.
+    // Whether it may be kept among the blocks.
     library?: boolean
+    // Whose it will be, 0 for the company.
+    project?: number
     busy?: boolean
     error?: Error | null
     onsave: (w: Written) => void
@@ -28,15 +31,14 @@
   label={kind === 'group' ? 'Make the group' : 'Save'}>
   <wa-input label="Name" required placeholder={kind === 'group' ? 'Company culture' : 'How we name branches'} value={w.name} oninput={(e: Event) => (w.name = value(e))}></wa-input>
   {#if kind === 'text'}
-    <wa-textarea class="code" label="What the agent is told" hint="Plain text, as you would say it to a colleague." rows="14" placeholder={hint}
-      value={w.text} oninput={(e: Event) => (w.text = value(e))}></wa-textarea>
+    <MentionArea bind:text={w.text} {project} label="What the agent is told" hint="As you would say it to a colleague; @ names a document or a skill." placeholder={hint} />
   {:else}
     <wa-checkbox checked={w.heading} onchange={(e: Event) => (w.heading = checked(e))}>Put its name above its blocks as a heading</wa-checkbox>
   {/if}
   {#if library}
     <wa-checkbox checked={w.library} onchange={(e: Event) => (w.library = checked(e))}>
-      Keep it in the library
-      <span slot="hint">To place it elsewhere too.</span>
+      Keep it in Blocks
+      <span slot="hint">To place it elsewhere too; otherwise it is only here.</span>
     </wa-checkbox>
   {/if}
 </Dialog>

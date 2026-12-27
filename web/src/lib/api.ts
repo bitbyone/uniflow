@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { AgentText, AgentTool, Approver, Approvers, BlockChange, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, Layout, LiveEvent, LogLine, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
+import type { AgentText, AgentTool, Approver, Approvers, BlockAgent, BlockChange, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, Layout, LiveEvent, LogLine, Look, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -66,6 +66,8 @@ export const api = {
     call<PersonaPreview>('GET', `/api/blocks/preview?project=${project || ''}&persona=${encodeURIComponent(persona)}`),
   blocks: () => call<Layout>('GET', '/api/blocks'),
   changeBlocks: (c: BlockChange) => call<{ made: Record<string, number> }>('POST', '/api/blocks/change', c),
+  shareBlock: (id: number) => call<void>('POST', `/api/blocks/${id}/share`),
+  agents: () => call<BlockAgent[]>('GET', '/api/blocks/agents'),
   reach: (id: number) => call<{ project_id: number; persona: string }[]>('GET', `/api/blocks/${id}/reach`),
   texts: () => call<{ texts: AgentText[]; tools: AgentTool[] }>('GET', '/api/texts'),
   saveText: (key: string, text: string) => call<void>('PUT', `/api/texts/${key}`, { text }),
@@ -74,7 +76,9 @@ export const api = {
   savePersona: (p: Persona) => call<Persona>('PUT', `/api/personas/${encodeURIComponent(p.name)}`, p),
 
   knowledge: () => call<Registry>('GET', '/api/knowledge'),
-  addSource: (s: Pick<Source, 'kind' | 'project_id' | 'url' | 'ref' | 'dir'>) => call<Source>('POST', '/api/knowledge/sources', s),
+  look: (url: string, ref: string) => call<Look>('POST', '/api/knowledge/look', { url, ref }),
+  describeSource: (id: number, name: string, description: string) => call<void>('PUT', `/api/knowledge/sources/${id}`, { name, description }),
+  addSource: (s: Pick<Source, 'kind' | 'project_id' | 'url' | 'ref' | 'dir'> & Partial<Pick<Source, 'name' | 'description'>>) => call<Source>('POST', '/api/knowledge/sources', s),
   removeSource: (id: number) => call<void>('DELETE', `/api/knowledge/sources/${id}`),
   checkSource: (id: number) => call<void>('POST', `/api/knowledge/sources/${id}/check`),
   shareSource: (id: number) => call<void>('POST', `/api/knowledge/sources/${id}/share`),

@@ -175,6 +175,9 @@ func read(ctx context.Context, t Tree, s Source) (found []Content, skipped []str
 			main = data[p.strip+skillFile]
 		}
 		c.Description = describe(main)
+		if s.Kind == Doc {
+			c.Links = linked(p.path, main)
+		}
 		found = append(found, c)
 	}
 	return found, skipped, nil
@@ -254,7 +257,7 @@ func size(es []Entry) int64 {
 
 func pickDocs(in []Entry, s Source) (picked []pick, skipped []string) {
 	for _, e := range in {
-		if ext := strings.ToLower(path.Ext(e.Path)); ext != ".md" && ext != ".markdown" {
+		if !markdown(e.Path) {
 			continue
 		}
 		if e.Size > maxDocSize {
@@ -339,5 +342,5 @@ func written(kind Kind, name, text string) (Content, error) {
 	if !skillName.MatchString(name) || path.Ext(name) != ".md" {
 		return Content{}, fmt.Errorf("document name %q: letters, digits, dots and dashes, such as conventions.md: %w", name, core.ErrInvalid)
 	}
-	return Content{Name: name, Description: describe([]byte(text)), Files: []File{{Path: name, Data: []byte(text)}}}, nil
+	return Content{Name: name, Description: describe([]byte(text)), Links: named(text), Files: []File{{Path: name, Data: []byte(text)}}}, nil
 }
