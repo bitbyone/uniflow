@@ -28,7 +28,7 @@ the thread answers it as well.
 
 A room's channel ([ADR 0029](adr/0029-company-agents-work-in-rooms.md)) is
 set up the same, under **Company → Rooms**. There uniflow speaks only when
-spoken to: mention `@uniflow`, or start with an agent's name (`chief: …`),
+spoken to: mention `@uniflow`, or start with an agent's name or ID (`chief: …`),
 in the channel or within a thread. Who may apply the plans its agents
 propose is under **Settings**.
 

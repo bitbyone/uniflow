@@ -46,7 +46,7 @@ Besides uniflow, your session has these MCP servers. Use their tools directly; t
 	{
 		Key: TextTask, Title: "The task", About: "At the start of every run.",
 		Fields: []Field{task, title, project, persona},
-		Default: `You work on task #{{.TaskID}} of project {{.Project}} in the uniflow software factory.
+		Default: `You work on task #{{.TaskID}} of project {{.Project}} in the uniflow software factory. Your name is {{.Persona}}: go by it, whatever your role is called.
 
 # The task
 {{.Title}}`,
@@ -54,7 +54,7 @@ Besides uniflow, your session has these MCP servers. Use their tools directly; t
 	{
 		Key: TextRoom, Title: "What is asked in a room", About: "At the start of every run of a company agent, in place of the task.",
 		Fields: []Field{task, title, {Name: "Room", About: "the room's name", example: "all-hands"}, persona},
-		Default: `You are asked something in the room {{.Room}} of the uniflow software factory. It is task #{{.TaskID}}.
+		Default: `You are asked something in the room {{.Room}} of the uniflow software factory. It is task #{{.TaskID}}. Your name is {{.Persona}}: go by it, whatever your role is called.
 
 # What is asked
 {{.Title}}`,

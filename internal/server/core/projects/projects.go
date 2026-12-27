@@ -50,24 +50,36 @@ func (p Project) Members() []string { return append([]string{p.Persona}, p.Team.
 // Member reports whether a persona is the project's lead or on its team.
 func (p Project) Member(persona string) bool { return slices.Contains(p.Members(), persona) }
 
-// addressed is a message that starts by naming someone: "architect: …",
-// "@architect …" or "Architect, …".
-var addressed = regexp.MustCompile(`^\s*(@)?([A-Za-z][\w-]*)(\s*[:,]|\s)`)
+// addressed is what follows the name in a message that starts by naming
+// someone: "architect: …" or "Architect, …", and after an @ a space too.
+var addressed = regexp.MustCompile(`^(\s*[:,]|\s)`)
 
 // Addressee is the member of the project a message starts by naming, if
-// it names one.
-func (p Project) Addressee(text string) (string, bool) {
-	m := addressed.FindStringSubmatch(text)
-	if m == nil {
-		return "", false
+// it names one: by its id, or by the name people see, from names.
+func (p Project) Addressee(text string, names map[string]string) (string, bool) {
+	text, at := strings.CutPrefix(strings.TrimSpace(text), "@")
+	is := func(name string) bool {
+		said, n := []rune(text), len([]rune(name))
+		if name == "" || len(said) <= n || !strings.EqualFold(string(said[:n]), name) {
+			return false
+		}
+		end := addressed.FindString(string(said[n:]))
+		// Without an @, only a name followed by a colon or comma counts: a
+		// sentence may start with a word that is a persona's name.
+		return end != "" && (at || strings.TrimSpace(end) != "")
 	}
-	// Without an @, only a name followed by a colon or comma counts: a
-	// sentence may start with a word that is a persona's name.
-	if m[1] == "" && strings.TrimSpace(m[3]) == "" {
-		return "", false
+	// An id is one persona's alone, so it goes before a name.
+	for _, m := range p.Members() {
+		if is(m) {
+			return m, true
+		}
 	}
-	name := strings.ToLower(m[2])
-	return name, p.Member(name)
+	for _, m := range p.Members() {
+		if is(names[m]) {
+			return m, true
+		}
+	}
+	return "", false
 }
 
 type Repo struct {
@@ -83,9 +95,11 @@ type Store interface {
 	ProjectBySlackChannel(ctx context.Context, channel string) (Project, error)
 }
 
-// Personas says which personas are company agents. Implemented by config.
+// Personas says which personas are company agents, and what people call
+// them. Implemented by config.
 type Personas interface {
 	IsCompany(ctx context.Context, name string) (bool, error)
+	DisplayNames(ctx context.Context) (map[string]string, error)
 }
 
 type Service struct {
@@ -107,6 +121,23 @@ func (s *Service) Get(ctx context.Context, id int64) (Project, error) {
 
 func (s *Service) BySlackChannel(ctx context.Context, channel string) (Project, error) {
 	return s.store.ProjectBySlackChannel(ctx, channel)
+}
+
+// Addressee is the member of a project a message starts by naming, if it
+// names one.
+func (s *Service) Addressee(ctx context.Context, p Project, text string) (string, bool, error) {
+	names, err := s.personas.DisplayNames(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	name, ok := p.Addressee(text, names)
+	return name, ok, nil
+}
+
+// NameOf is what people call a persona, given by its id.
+func (s *Service) NameOf(ctx context.Context, persona string) (string, error) {
+	names, err := s.personas.DisplayNames(ctx)
+	return names[persona], err
 }
 
 // Save creates a project (ID 0) or replaces one.

@@ -169,7 +169,10 @@ func (a *Adapter) said(ctx context.Context, m Incoming) (string, error) {
 // said to uniflow: it mentions it, or starts by naming one of its agents.
 func (a *Adapter) called(ctx context.Context, p projects.Project, text string) (string, bool) {
 	bare := a.withoutMe(ctx, text)
-	_, named := p.Addressee(bare)
+	_, named, err := a.projects.Addressee(ctx, p, bare)
+	if err != nil {
+		a.log.Warn("find whom a message names", "err", err)
+	}
 	return bare, named || bare != text
 }
 
@@ -301,7 +304,7 @@ func (a *Adapter) postMessage(ctx context.Context, id int64) error {
 	if err != nil || !ok {
 		return err
 	}
-	opts := append(a.author(m.Author), slack.MsgOptionTS(t.SlackThreadTS), slack.MsgOptionText(threadText(m), false))
+	opts := append(a.author(m.Author), slack.MsgOptionTS(t.SlackThreadTS), slack.MsgOptionText(threadText(m, a.nameOf(ctx, m.To)), false))
 	if m.QuestionID != nil {
 		q, err := a.question(ctx, m.TaskID, *m.QuestionID)
 		if err != nil {
@@ -449,23 +452,27 @@ func (a *Adapter) name(ctx context.Context, user string) string {
 }
 
 // threadText is a message as the thread shows it: a handoff and a result
-// say whom they are for.
-func threadText(m tasks.Message) string {
+// say whom they are for, to.
+func threadText(m tasks.Message, to string) string {
 	switch m.Kind {
 	case tasks.KindHandoff:
-		return fmt.Sprintf(":arrow_right: *%s*, over to you:\n%s", named(m.To), mrkdwn(m.Text))
+		return fmt.Sprintf(":arrow_right: *%s*, over to you:\n%s", to, mrkdwn(m.Text))
 	case tasks.KindResult:
-		return fmt.Sprintf(":leftwards_arrow_with_hook: *for %s*:\n%s", named(m.To), mrkdwn(m.Text))
+		return fmt.Sprintf(":leftwards_arrow_with_hook: *for %s*:\n%s", to, mrkdwn(m.Text))
 	}
 	return mrkdwn(m.Text)
 }
 
-// named is a persona's name as a person would write it.
-func named(persona string) string {
+// nameOf is what people call a persona, given by its id.
+func (a *Adapter) nameOf(ctx context.Context, persona string) string {
 	if persona == "" {
-		return persona
+		return ""
 	}
-	return strings.ToUpper(persona[:1]) + persona[1:]
+	name, err := a.projects.NameOf(ctx, persona)
+	if err != nil {
+		a.log.Warn("find a persona's name", "persona", persona, "err", err)
+	}
+	return cmpOr(name, persona)
 }
 
 // faces is where Slack loads the faces uniflow brings from, docs/faces: it cannot

@@ -24,11 +24,8 @@ func (s *Service) Addressee(ctx context.Context, t tasks.Task, text string) (str
 	if err != nil {
 		return "", fmt.Errorf("project of task %d: %w", t.ID, err)
 	}
-	name, ok := p.Addressee(text)
-	if !ok {
-		return "", nil
-	}
-	return name, nil
+	name, _, err := s.Projects.Addressee(ctx, p, text)
+	return name, err
 }
 
 // team is a task with its project and the persona that leads it: the
