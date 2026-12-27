@@ -24,6 +24,7 @@
   import BlockDialog from './BlockDialog.svelte'
   import { Blocks, kindIcon, kindName, newBlock, type Written } from './blocks.ts'
   import KindChips from './KindChips.svelte'
+  import { placed } from './placeholders.ts'
   import { found, gives, things, what, type Thing } from './things.ts'
   import WriteDialog from './WriteDialog.svelte'
 
@@ -131,7 +132,8 @@
   const namedIn = (t: Thing) => {
     const name = t.name.replace(/\.md$/, '')
     const at = new RegExp(`@${name.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&')}(?![\\p{L}\\p{N}_-])`, 'u')
-    return bs.all.filter((b) => b.kind === 'text' && at.test(b.text)).map((b) => b.name)
+    const says = (text: string) => (t.server ? placed(text).some((p) => p.key.startsWith(`mcp.${t.server!.id}.`)) : at.test(text))
+    return bs.all.filter((b) => b.kind === 'text' && says(b.text)).map((b) => b.name)
   }
   function run(a: Do, t: Thing) {
     switch (a) {

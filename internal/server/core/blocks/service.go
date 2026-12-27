@@ -33,7 +33,7 @@ func NewService(d Deps) *Service { return &Service{Deps: d} }
 type catalog struct {
 	knowledge knowledge.Registry
 	mcp       mcps.Registry
-	personas  map[string]bool
+	personas  []config.Persona
 	projects  []projects.Project
 }
 
@@ -46,13 +46,8 @@ func (s *Service) catalog(ctx context.Context) (catalog, error) {
 	if c.mcp, err = s.MCPs.Registry(ctx); err != nil {
 		return c, err
 	}
-	ps, err := s.Config.Personas(ctx)
-	if err != nil {
+	if c.personas, err = s.Config.Personas(ctx); err != nil {
 		return c, err
-	}
-	c.personas = map[string]bool{}
-	for _, p := range ps {
-		c.personas[p.Name] = true
 	}
 	c.projects, err = s.Projects.List(ctx)
 	return c, err
@@ -144,7 +139,7 @@ func (s *Service) Apply(ctx context.Context, ch Change) (map[int64]int64, error)
 		if err != nil {
 			return err
 		}
-		if err := c.check(l); err != nil {
+		if err := cmp.Or(c.check(l), c.checkTexts(ch.Blocks)); err != nil {
 			return fmt.Errorf("%w: %w", err, core.ErrInvalid)
 		}
 		core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveConfigUpdated})
@@ -464,7 +459,7 @@ func (c catalog) checkOverrides(overrides []Override, byID map[int64]Block, labe
 }
 
 func (c catalog) checkLevel(at Level) error {
-	if at.Persona != "" && !c.personas[at.Persona] {
+	if at.Persona != "" && !slices.ContainsFunc(c.personas, func(p config.Persona) bool { return p.Name == at.Persona }) {
 		return fmt.Errorf("there is no persona %s", at.Persona)
 	}
 	if at.ProjectID != 0 && !slices.ContainsFunc(c.projects, func(p projects.Project) bool { return p.ID == at.ProjectID }) {

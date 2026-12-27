@@ -1,0 +1,198 @@
+<script lang="ts">
+  // The words an agent is told. A placeholder in them is a badge, filled in
+  // at a run; an @ names a skill, a document or a folder. Both are dragged
+  // in from beside it, put in by a click, or written.
+  import { createQuery } from '@tanstack/svelte-query'
+  import { untrack } from 'svelte'
+  import type { EditorView } from '@codemirror/view'
+  import { q } from '#lib/queries.ts'
+  import { editor, insert, know } from './codemirror.ts'
+  import { mentionable, mentionsAt } from './mentions.ts'
+  import Values from './Values.svelte'
+  import { values } from './values.ts'
+
+  let { text = $bindable(), project, fills = true, readonly = false, label, hint, placeholder = '' }: {
+    text: string
+    // Whose text it is: a project's may name its own things too.
+    project: number
+    // Whether it may have placeholders: a document is a file, the same for
+    // everyone.
+    fills?: boolean
+    readonly?: boolean
+    label: string
+    hint?: string
+    placeholder?: string
+  } = $props()
+
+  const id = $props.id()
+  const registry = createQuery(() => q.knowledge())
+  const known = createQuery(() => q.placeholders(project))
+  const placeholders = $derived(fills ? known.data : [])
+  const personas = createQuery(() => q.personas())
+  const named = $derived(mentionable(registry.data, project))
+  const all = $derived(values(placeholders ?? [], personas.data ?? [], registry.data, project))
+  let view = $state.raw<EditorView>()
+
+  function start(parent: HTMLElement) {
+    return untrack(() => {
+      const v = editor(parent, { text, readonly, label, hint: placeholder, onchange: (t) => (text = t) })
+      view = v
+      return () => v.destroy()
+    })
+  }
+  $effect(() => {
+    if (!placeholders || !registry.data) return
+    const r = registry.data
+    view?.dispatch({ effects: know.of({ fills, placeholders, mentionable: named, mentions: (t) => mentionsAt(t, r, project) }) })
+  })
+  // Changed from outside.
+  $effect(() => {
+    if (view && text !== view.state.doc.toString()) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } })
+  })
+</script>
+
+<div class={['area', { alone: readonly }]}>
+  <div class="field">
+    <span class="label" id="{id}-label">{label}</span>
+    <div class="editor" {@attach start}></div>
+    {#if hint}<span class="quiet hint">{hint}</span>{/if}
+  </div>
+  {#if !readonly}
+    <Values {all} onpick={(t) => view && insert(view, t)} />
+  {/if}
+</div>
+
+<style>
+  .area {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 17rem;
+    gap: var(--uf-gap);
+  }
+  .area.alone {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .field {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: var(--wa-space-2xs);
+    min-width: 0;
+  }
+  .label {
+    font-size: var(--wa-font-size-s);
+    font-weight: var(--wa-form-control-label-font-weight);
+  }
+  .hint {
+    font-size: var(--wa-font-size-xs);
+  }
+  .editor {
+    display: grid;
+    min-width: 0;
+    height: 21rem;
+    background: var(--wa-form-control-background-color);
+    border: var(--wa-form-control-border-width) var(--wa-form-control-border-style) var(--wa-form-control-border-color);
+    border-radius: var(--uf-radius-control);
+    box-shadow: var(--uf-shadow-control);
+    overflow: hidden;
+  }
+  .editor:focus-within {
+    outline: var(--wa-focus-ring);
+    outline-offset: var(--wa-focus-ring-offset);
+  }
+  .editor :global {
+    .cm-editor {
+      height: 100%;
+      min-width: 0;
+      outline: none;
+      color: inherit;
+    }
+    .cm-scroller {
+      font: var(--wa-font-size-xs) / 1.75 var(--wa-font-family-code);
+    }
+    .cm-content {
+      padding: var(--wa-space-xs) 0;
+      caret-color: currentColor;
+    }
+    .cm-line {
+      padding-inline: var(--wa-space-s);
+    }
+    .cm-cursor,
+    .cm-dropCursor {
+      border-color: currentColor;
+    }
+    .cm-dropCursor {
+      border-inline-start-width: 2px;
+    }
+    .cm-editor .cm-selectionLayer .cm-selectionBackground {
+      background: var(--uf-active-fill);
+    }
+    .cm-placeholder {
+      color: var(--wa-color-text-quiet);
+    }
+    .uf-placeholder {
+      padding: var(--wa-space-3xs) var(--wa-space-xs);
+      border-radius: var(--uf-radius-chip);
+      background: var(--uf-active-fill);
+      color: var(--uf-active-text);
+      font-weight: var(--wa-font-weight-semibold);
+      cursor: grab;
+      overflow-wrap: anywhere;
+    }
+    .uf-mention {
+      color: var(--uf-active-text);
+      font-weight: var(--wa-font-weight-semibold);
+    }
+    .uf-placeholder.bad,
+    .uf-mention.bad {
+      background: var(--uf-failed-fill);
+      color: var(--uf-failed-text);
+    }
+    .cm-tooltip.cm-tooltip-autocomplete {
+      padding: var(--wa-space-2xs);
+      border: 0;
+      border-radius: var(--uf-radius-control);
+      background: var(--uf-card);
+      color: inherit;
+      box-shadow: var(--uf-shadow-pop);
+    }
+    .cm-tooltip-autocomplete > ul {
+      max-width: min(26rem, 85vw);
+      font-family: var(--wa-font-family-code);
+    }
+    .cm-tooltip-autocomplete > ul > li {
+      display: flex;
+      gap: var(--uf-space-sm);
+      padding: var(--wa-space-xs) var(--uf-space-sm);
+      border-radius: var(--uf-radius-chip);
+      font-size: var(--wa-font-size-xs);
+    }
+    .cm-tooltip-autocomplete > ul > li[aria-selected] {
+      background: var(--uf-hover);
+      color: inherit;
+    }
+    .cm-completionDetail {
+      flex: 1;
+      min-width: 0;
+      margin: 0;
+      overflow: hidden;
+      color: var(--wa-color-text-quiet);
+      font-family: var(--wa-font-family-body);
+      font-style: normal;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+  @media (max-width: 700px) {
+    .area {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .editor {
+      height: 15rem;
+    }
+  }
+  /* iOS zooms into smaller letters. */
+  @supports (-webkit-touch-callout: none) {
+    .editor :global(.cm-scroller) {
+      font-size: 1rem;
+    }
+  }
+</style>

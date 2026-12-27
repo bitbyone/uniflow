@@ -34,7 +34,19 @@ func (a *API) blockRoutes(mux *http.ServeMux) {
 	}))
 	// What a level gives: the company's with neither, a persona's, a
 	// project's, or a persona's in a project.
-	mux.HandleFunc("GET /api/blocks/preview", handle(func(r *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/blocks/preview", atLevel(func(r *http.Request, persona string, project int64) (any, error) {
+		return a.Runs.Preview(r.Context(), project, persona)
+	}))
+	// What a text at a level may hold, to be filled in at a run.
+	mux.HandleFunc("GET /api/blocks/placeholders", atLevel(func(r *http.Request, persona string, project int64) (any, error) {
+		return a.Blocks.Placeholders(r.Context(), persona, project)
+	}))
+}
+
+// atLevel reads the persona and the project a query asks of, either left
+// out.
+func atLevel(f func(r *http.Request, persona string, project int64) (any, error)) http.HandlerFunc {
+	return handle(func(r *http.Request) (any, error) {
 		var project int64
 		if v := r.URL.Query().Get("project"); v != "" {
 			var err error
@@ -42,6 +54,6 @@ func (a *API) blockRoutes(mux *http.ServeMux) {
 				return nil, fmt.Errorf("project %q: %w", v, core.ErrInvalid)
 			}
 		}
-		return a.Runs.Preview(r.Context(), project, r.URL.Query().Get("persona"))
-	}))
+		return f(r, r.URL.Query().Get("persona"), project)
+	})
 }

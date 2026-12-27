@@ -3,7 +3,7 @@
   // a new one (id 0) written.
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
-  import MentionArea from '#lib/blocks/MentionArea.svelte'
+  import TextEditor from '#lib/blocks/TextEditor.svelte'
   import { value } from '#lib/dom.ts'
   import { q } from '#lib/queries.ts'
   import Dialog from '#lib/ui/Dialog.svelte'
@@ -41,7 +41,7 @@
 </script>
 
 <Dialog title={item.data?.name ?? (kind === 'skill' ? 'Write a skill' : 'Write a document')} size="xl" bind:open {onclose}
-  onsubmit={own && loaded ? () => save.mutate() : undefined} busy={save.isPending} error={save.error} note="New runs use it; running ones keep what they got.">
+  onsubmit={own && loaded ? () => save.mutate() : undefined} busy={save.isPending} error={save.error} disabled={kind === 'doc' && !text.trim()} note="New runs use it; running ones keep what they got.">
   <ErrorNote error={item.error} />
   {#if !loaded && !item.error}
     <wa-spinner></wa-spinner>
@@ -53,7 +53,7 @@
       <wa-textarea class="code" label="SKILL.md" required rows="20" value={text} oninput={(e: Event) => (text = value(e))}
         hint="Its name and description are in the front matter; the agent decides by the description when to use it."></wa-textarea>
     {:else}
-      <MentionArea bind:text project={item.data?.project_id ?? project} required rows={20} label="Text" hint="Markdown; @ names another document or a skill." />
+      <TextEditor bind:text project={item.data?.project_id ?? project} fills={false} label="Text" hint="Markdown; @ names another document or a skill." />
     {/if}
   {:else if item.data}
     <p class="quiet">{item.data.description}</p>
