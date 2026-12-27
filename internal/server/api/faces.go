@@ -22,6 +22,9 @@ func (a *API) faceRoutes(mux *http.ServeMux) {
 		return map[string]string{"face": face}, err
 	}))
 	mux.HandleFunc("GET "+config.OwnFaces+"{file}", a.face)
+	// Nothing else is there, not even the SPA.
+	mux.HandleFunc(config.OwnFaces, http.NotFound)
+	mux.HandleFunc(strings.TrimSuffix(config.OwnFaces, "/"), http.NotFound)
 }
 
 func (a *API) face(w http.ResponseWriter, r *http.Request) {
