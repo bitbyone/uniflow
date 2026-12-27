@@ -63,10 +63,3 @@ export const fitting = (p: Project, personas: Persona[]) => personas.filter((x) 
 export function members(p: Project, personas: Persona[]): { name: string; lead: boolean; persona?: Persona }[] {
   return [p.persona, ...(p.team ?? [])].map((name, i) => ({ name, lead: i === 0, persona: personas.find((x) => x.name === name) }))
 }
-
-// slackLink opens a channel, or a thread in it, in Slack; '' when the
-// channel is known by its name only.
-export function slackLink(channel: string, thread = ''): string {
-  if (!/^[CGD][A-Z0-9]{6,}$/.test(channel)) return ''
-  return `https://slack.com/app_redirect?channel=${channel}${thread ? `&message_ts=${thread}` : ''}`
-}

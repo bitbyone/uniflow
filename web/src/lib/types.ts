@@ -692,4 +692,7 @@ export interface SlackChannel {
   private: boolean
   people: number
   member: boolean
+  // The workspace's ID, and the channel's page.
+  team: string
+  url: string
 }

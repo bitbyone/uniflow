@@ -169,6 +169,10 @@ type Channel struct {
 	People  int    `json:"people"`
 	// Member is whether the app is in it; from outside it hears nothing.
 	Member bool `json:"member"`
+	// Team is the workspace's ID, and URL the channel's own page; Slack's
+	// apps are opened by them.
+	Team string `json:"team"`
+	URL  string `json:"url"`
 }
 
 // Someone is a person in Slack.

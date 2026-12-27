@@ -2,9 +2,9 @@
   // A Slack channel by its name; the bubble says what it is about and
   // whether uniflow is in it. While Slack is not connected it is its ID.
   import { createQuery } from '@tanstack/svelte-query'
-  import { slackLink } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
   import Pop from '#lib/ui/Pop.svelte'
+  import Open from './Open.svelte'
 
   let { id, none = 'no channel' }: {
     id: string
@@ -15,7 +15,6 @@
   const channels = createQuery(() => q.channels())
   const c = $derived(channels.data?.find((x) => x.id === id))
   const name = $derived(c?.name ? `#${c.name}` : id)
-  const link = $derived(slackLink(id))
 </script>
 
 <span class="channel">
@@ -40,7 +39,7 @@
         {/if}
         <div class="end">
           <code>{id}</code><wa-copy-button value={id}></wa-copy-button>
-          {#if link}<a href={link} target="_blank">Open in Slack</a>{/if}
+          <Open channel={id} plain />
         </div>
       </div>
     </Pop>
@@ -72,7 +71,7 @@
     align-items: center;
     gap: var(--wa-space-2xs);
   }
-  .end a {
+  .end :global(a) {
     margin-inline-start: auto;
     font-weight: var(--wa-font-weight-semibold);
   }

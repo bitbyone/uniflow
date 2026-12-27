@@ -29,7 +29,7 @@ func TestAChannelIsAskedAboutOnceAMinute(t *testing.T) {
 	for range 2 {
 		c, err := f.slack.Channel(f.ctx, "CIN")
 		f.must(err)
-		if c.Name != "inside" || c.About != "What we plan" || c.People != 3 || !c.Member || c.Private {
+		if c.Name != "inside" || c.About != "What we plan" || c.People != 3 || !c.Member || c.Private || c.Team != "T1" || c.URL != "https://acme.slack.com/archives/CIN" {
 			t.Fatalf("the channel is %+v", c)
 		}
 	}

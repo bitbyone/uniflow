@@ -236,7 +236,7 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 			f.whispers = append(f.whispers, r.Form)
 			fmt.Fprint(w, `{"ok":true,"message_ts":"300.1"}`)
 		case "/auth.test":
-			fmt.Fprint(w, `{"ok":true,"user_id":"UBOT"}`)
+			fmt.Fprint(w, `{"ok":true,"user_id":"UBOT","team_id":"T1","url":"https://acme.slack.com/"}`)
 		case "/conversations.replies":
 			fmt.Fprint(w, `{"ok":true,"messages":[{"user":"U1","text":"Shall we do billing first?","ts":"50.1"},
 				{"user":"U2","text":"Yes, in January","ts":"50.2"},{"user":"U1","text":"<@UBOT> what do you think?","ts":"50.3"}]}`)

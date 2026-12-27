@@ -71,6 +71,12 @@ func (a *Adapter) Channel(ctx context.Context, id string) (plans.Channel, error)
 	default:
 		out = plans.Channel{ID: id, Name: c.Name, About: cmpOr(c.Purpose.Value, c.Topic.Value), Private: c.IsPrivate, People: c.NumMembers, Member: c.IsMember}
 	}
+	me, err := a.whoami(ctx)
+	if err != nil {
+		return out, fmt.Errorf("ask Slack which workspace this is: %w", err)
+	}
+	out.Team = me.TeamID
+	out.URL = strings.TrimSuffix(me.URL, "/") + "/archives/" + id
 	a.mu.Lock()
 	a.seen[id] = seenChannel{Channel: out, at: time.Now()}
 	a.mu.Unlock()
