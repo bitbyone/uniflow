@@ -57,7 +57,7 @@
       if (index > 0) out.push(['up', 'Move up'])
       if (index < items.length - 1) out.push(['down', 'Move down'])
       if (b.kind === 'group' && container === 'list' && ctx.bs.mine(b)) out.push(['apart', 'Take the group apart'])
-      if (!b.library && (b.kind === 'text' || b.kind === 'group')) out.push(['library', 'Keep in Blocks'])
+      if (!b.library && (b.kind === 'text' || b.kind === 'group')) out.push(['library', 'Make reusable'])
       out.push(['remove', container === 'list' ? 'Remove from here' : `Remove from ${ctx.bs.block(container)?.name ?? 'the group'}`])
     }
     return out

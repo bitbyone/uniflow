@@ -6,16 +6,18 @@
   import { checked, value } from '#lib/dom.ts'
   import { usable } from '#lib/mcp.ts'
   import { q } from '#lib/queries.ts'
-  import type { Block } from '#lib/types.ts'
+  import type { Block, Level } from '#lib/types.ts'
   import Dialog from '#lib/ui/Dialog.svelte'
   import { kindName, type Blocks, type Names } from './blocks.ts'
   import TextEditor from './TextEditor.svelte'
   import { lacks, mentions } from './mentions.ts'
 
-  let { block, bs, names, editable, busy = false, error = null, onsave, onclose, onreplace, where }: {
+  let { block, bs, names, at, editable, busy = false, error = null, onsave, onclose, onreplace, where }: {
     block: Block
     bs: Blocks
     names: Names
+    // Who is looked at as getting it.
+    at?: Level
     editable: boolean
     busy?: boolean
     error?: Error | null
@@ -71,7 +73,7 @@
     <wa-input label="Name" required readonly={!editable} value={b.name} oninput={(e: Event) => (b.name = value(e))}></wa-input>
   {/if}
   {#if b.kind === 'text'}
-    <TextEditor bind:text={b.text} project={b.project_id} readonly={!editable} label="What the agent is told" hint="As it is written; badges are filled in for whoever gets it." />
+    <TextEditor bind:text={b.text} project={b.project_id} {at} readonly={!editable} label="What the agent is told" hint="As it is written; badges are filled in for whoever gets it." />
     {#if lacking.length}
       <ul class="list small">
         {#each lacking as { a, missing } (`${a.persona}/${a.project_id}`)}
@@ -107,8 +109,8 @@
   {/if}
   {#if editable && (b.kind === 'text' || b.kind === 'group')}
     <wa-checkbox checked={b.library} onchange={(e: Event) => (b.library = checked(e))}>
-      Keep it in Blocks
-      <span slot="hint">To place it elsewhere too; one that is not is gone once nothing uses it.</span>
+      Reusable
+      <span slot="hint">It is on the Blocks page, to be placed elsewhere too. One that is not is gone once nothing uses it.</span>
     </wa-checkbox>
   {/if}
 </Dialog>
