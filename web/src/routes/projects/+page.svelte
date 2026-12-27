@@ -52,7 +52,7 @@
 </Page>
 
 {#if creating}
-  <Dialog title="New project" size="s" bind:open onclose={() => (creating = null)} onsubmit={() => creating && create.mutate(creating)} label="Create" busy={create.isPending} error={create.error}>
+  <Dialog title="New project" size="s" bind:open fresh onclose={() => (creating = null)} onsubmit={() => creating && create.mutate(creating)} label="Create" busy={create.isPending} error={create.error}>
     <wa-input label="Name" required value={creating.name} oninput={(e: Event) => creating && (creating.name = value(e))}></wa-input>
     <wa-select label="Env" required value={creating.env} onchange={(e: Event) => creating && (creating.env = value(e))}
       hint={envs.length ? 'a unibox env with uniflow’s kit, on a worker' : 'no worker has an env with uniflow’s kit yet; see Workers'}>

@@ -55,7 +55,7 @@
   const ready = $derived(!!was || !!folder)
 </script>
 
-<Dialog title={was ? `Folder ${was.name}` : 'Folder from git'} size="l" bind:open {onclose} onsubmit={() => (ready ? save.mutate() : look.mutate())}
+<Dialog title={was ? `Folder ${was.name}` : 'Folder from git'} size="l" bind:open fresh={!was} {onclose} onsubmit={() => (ready ? save.mutate() : look.mutate())}
   label={was ? 'Save' : ready ? 'Add the folder' : 'Look inside'} busy={save.isPending || look.isPending} disabled={was || ready ? !name.trim() : !url.trim()} error={save.error ?? look.error}>
   {#if was}
     <p class="quiet small">{sourceName(was)} · {was.ref || 'default branch'}</p>

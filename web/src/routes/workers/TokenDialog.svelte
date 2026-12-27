@@ -37,7 +37,7 @@
   }))
 </script>
 
-<Dialog title="Token" size="m" bind:open {onclose} onsubmit={() => save.mutate($state.snapshot(form))} label="Hand it to the workers" busy={save.isPending} error={save.error}>
+<Dialog title="Token" size="m" bind:open fresh {onclose} onsubmit={() => save.mutate($state.snapshot(form))} label="Hand it to the workers" busy={save.isPending} error={save.error}>
   <p class="quiet small">
     Each worker keeps it in its machine's keychain, through <code>unibox secret set</code>; sbx puts it into the
     sandboxes' requests. It is never shown again here: set it anew to replace it.

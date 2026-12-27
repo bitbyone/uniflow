@@ -46,7 +46,7 @@
 <wa-button variant="brand" onclick={() => (mounted = shown = true)}><wa-icon slot="start" name="plus"></wa-icon> New task</wa-button>
 
 {#if mounted}
-<Dialog title="New task" bind:open={shown} onclose={() => (mounted = false)} label="Start task" busy={open.isPending} disabled={!text.trim() || !project} error={open.error}
+<Dialog title="New task" bind:open={shown} fresh onclose={() => (mounted = false)} label="Start task" busy={open.isPending} disabled={!text.trim() || !project} error={open.error}
   onsubmit={!here && !list.length ? undefined : () => open.mutate()}>
   {#if !here && !list.length}
     <p class="quiet">No project yet. <a href="/projects">Create one</a> to start tasks.</p>

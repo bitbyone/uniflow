@@ -46,7 +46,7 @@
   const set = (f: Field) => (e: Event) => (p[f] = value(e))
 </script>
 
-<Dialog title={persona ? `Persona ${persona.display_name}` : company ? 'New company agent' : 'New persona'} size="l" bind:open {onclose} onsubmit={() => save.mutate()}
+<Dialog title={persona ? `Persona ${persona.display_name}` : company ? 'New company agent' : 'New persona'} size="l" bind:open fresh={!persona} {onclose} onsubmit={() => save.mutate()}
   busy={save.isPending} error={save.error} note="New runs use it; running ones keep their prompt.">
   <FacePicker bind:face={p.face} icon={p.icon} />
   <div class="fields">

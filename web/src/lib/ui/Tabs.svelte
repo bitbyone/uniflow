@@ -19,7 +19,7 @@
   import { page } from '$app/state'
   import Avatar from './Avatar.svelte'
 
-  let { tabs, value, onpick, small = false }: { tabs: Tab[]; value?: string; onpick?: (value: string) => void; small?: boolean } = $props()
+  let { tabs, value, onpick, small = false, wide = false }: { tabs: Tab[]; value?: string; onpick?: (value: string) => void; small?: boolean; wide?: boolean } = $props()
 
   // Of the pages that hold this one, the nearest.
   const at = $derived(
@@ -36,7 +36,7 @@
   })
 </script>
 
-<div class={['tabs', { small }]} bind:this={box}>
+<div class={['tabs', { small, wide }]} bind:this={box}>
   {#each tabs as t (t.href ?? t.value)}
     {#snippet inside()}{#if t.persona}<Avatar tiny icon={t.persona.icon} face={t.persona.face} />{/if}{t.label}{#if t.count !== undefined}<span class="count">{t.count}</span>{/if}{#if t.waiting}<span class="waiting">{t.waiting}</span>{/if}{/snippet}
     {#if t.href}
@@ -81,6 +81,15 @@
     text-decoration: none;
     white-space: nowrap;
     cursor: pointer;
+  }
+  /* As wide as there is room, each as the others. */
+  .wide {
+    width: 100%;
+  }
+  .wide :is(a, button) {
+    flex: 1;
+    justify-content: center;
+    height: var(--uf-control);
   }
   .small :is(a, button) {
     height: 24px;

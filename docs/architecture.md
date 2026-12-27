@@ -113,7 +113,7 @@ flowchart LR
 | `internal/worker/signin` | whether an env's agents are signed in, and an agent's sign-in run in a terminal for the web UI |
 | `internal/worker/offers` | the models and efforts an env's agents offer a run, asked over ACP |
 | `internal/worker/metrics` | host CPU, memory, disk |
-| `internal/e2e` | the end-to-end test: server, worker, MCP and demo agent in one process |
+| `internal/e2e` | the end-to-end test: server, worker, MCP and demo agent in one process; and the web UI in browsers (`web/test`) |
 | `kit/` | uniflow's sbx kit: the ACP adapters for Claude Code and Codex, and the network policy that reaches the worker |
 | `web/` | the web UI: SvelteKit SPA with TanStack Query and Web Awesome ([ADR 0007](adr/0007-web-ui-stack.md)), with its own tokens and components ([ADR 0026](adr/0026-the-web-ui-has-a-design-system.md)), embedded with `//go:embed` |
 

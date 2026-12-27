@@ -8,14 +8,18 @@
   import { keys, q, queryClient } from '#lib/queries.ts'
   import type { Block, BlockChange, BlockNode, Level, MissingLink } from '#lib/types.ts'
   import ErrorNote from '#lib/ui/ErrorNote.svelte'
+  import Tabs from '#lib/ui/Tabs.svelte'
   import AddDialog from './AddDialog.svelte'
   import BlockDialog from './BlockDialog.svelte'
-  import { Blocks, kindName, levelHref, levelKind, levelName, merge, newBlock, sameLevel, type Container, type Names, type Written } from './blocks.ts'
+  import { Blocks, levelHref, levelKind, levelName, merge, newBlock, sameLevel, type Container, type Names, type Written } from './blocks.ts'
+  import DragMark from './DragMark.svelte'
+  import { Dragging } from './dragging.svelte.ts'
   import type { Act, EditorCtx } from './editor.ts'
+  import LevelSection from './LevelSection.svelte'
   import Palette from './Palette.svelte'
   import Prompt from './Prompt.svelte'
   import Row from './Row.svelte'
-  import { gives, type Thing } from './things.ts'
+  import { gives, hadFrom, type Thing } from './things.ts'
   import WriteDialog from './WriteDialog.svelte'
 
   let { persona = '', project = 0 }: { persona?: string; project?: number } = $props()
@@ -60,18 +64,7 @@
   }
 
   // Where the level has a thing from already.
-  function had(t: Thing): string {
-    let from = ''
-    const walk = (ns: BlockNode[]) => {
-      for (const n of ns) {
-        if (from || n.off_at || n.repeated || n.under) continue
-        if (gives(n.block, t)) from = n.path.length ? `from ${n.path.at(-1)}` : sameLevel(n.level, own) ? 'in this list' : `from ${levelOf(n.level)}`
-        else walk(n.blocks ?? [])
-      }
-    }
-    for (const l of preview.data?.tree.levels ?? []) walk(l.nodes)
-    return from
-  }
+  const had = (t: Thing) => hadFrom(preview.data?.tree.levels ?? [], t, own, levelOf)
   // Or a group has it, itself.
   const held = (group: number) => (t: Thing) => ((bs.block(group)?.blocks ?? []).some((id) => { const b = bs.block(id); return !!b && gives(b, t) }) ? 'in the group' : '')
 
@@ -158,71 +151,13 @@
     apply(bs.insert(at.into ?? 'list', b), () => (writing = null))
   }
 
-  // Dragging a block by its grip, by mouse, finger or pencil, or one from
-  // the blocks beside, which is in no container yet.
-  let drag = $state<{ id: number; from: Container | null; block?: Block; name: string; x: number; y: number; moved: boolean; to?: { c: Container; at: number; into: boolean; rect: DOMRect; before: boolean } } | null>(null)
-  const grab = (e: PointerEvent, id: number, from: Container) => pull(e, { id, from, name: bs.block(id)?.name || kindName[bs.block(id)?.kind ?? 'text'] })
-  const grabNew = (e: PointerEvent, block: Block, name: string) => pull(e, { id: block.id, from: null, block: $state.snapshot(block) as Block, name })
-  function pull(e: PointerEvent, what: { id: number; from: Container | null; block?: Block; name: string }) {
-    if (e.button) return
-    e.preventDefault()
-    drag = { ...what, x: e.clientX, y: e.clientY, moved: false }
-    const move = (m: PointerEvent) => {
-      if (!drag) return
-      if (!drag.moved && Math.hypot(m.clientX - drag.x, m.clientY - drag.y) < 5) return
-      drag.moved = true
-      drag.x = m.clientX
-      drag.y = m.clientY
-      drag.to = aim(m.clientX, m.clientY)
-    }
-    const up = () => {
-      removeEventListener('pointermove', move)
-      removeEventListener('pointerup', up)
-      removeEventListener('pointercancel', up)
-      const d = drag
-      drag = null
-      if (d?.moved && d.to) {
-        if (d.to.into) opened.add(d.to.c as number)
-        apply(d.from === null ? bs.insert(d.to.c, d.block!, d.to.at) : bs.move(d.id, d.from, d.to.c, d.to.at))
-      }
-    }
-    addEventListener('pointermove', move)
-    addEventListener('pointerup', up)
-    addEventListener('pointercancel', up)
-  }
-  function aim(x: number, y: number) {
-    const under = document.elementFromPoint(x, y)
-    const el = under?.closest<HTMLElement>('[data-drop]')
-    if (!el) {
-      // Anywhere over the lists, one from beside goes to the end of the own.
-      const end = drag?.from === null && under?.closest('.levels') ? document.querySelector<HTMLElement>('[data-own]') : null
-      return end ? { c: 'list' as Container, at: bs.list().length, into: false, rect: end.getBoundingClientRect(), before: false } : undefined
-    }
-    const rect = el.getBoundingClientRect()
-    const f = (y - rect.top) / rect.height
-    const group = Number(el.dataset.group)
-    if (group && group !== drag?.id && f > 0.28 && f < 0.72) return { c: group, at: bs.items(group).length, into: true, rect, before: false }
-    const c: Container = el.dataset.container === 'list' ? 'list' : Number(el.dataset.container)
-    const i = Number(el.dataset.index)
-    const before = f < 0.5 || el.classList.contains('add') || el.classList.contains('drop')
-    return { c, at: before ? i : i + 1, into: false, rect, before }
-  }
-  function key(e: KeyboardEvent, id: number, from: Container, index: number) {
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-    e.preventDefault()
-    const at = e.key === 'ArrowUp' ? index - 1 : index + 2
-    if (at < 0 || at > bs.items(from).length) return
-    const target = e.currentTarget as HTMLElement
-    apply(bs.move(id, from, from, at))
-    // The grip keeps the focus where the block went.
-    setTimeout(() => target.closest('[data-container]')?.parentElement?.querySelector<HTMLElement>('.grip')?.focus(), 300)
-  }
+  const dragging = new Dragging(() => bs, apply, (group) => opened.add(group))
 
   const ctx = $derived<EditorCtx>({
     bs, own, names, levelOf, hit, opened, selection,
     toggle: (id) => (opened.has(id) ? opened.delete(id) : opened.add(id)),
     select: (id) => (selection = selection?.includes(id) ? selection.filter((x) => x !== id) : [...(selection ?? []), id]),
-    act, grab, key, fix, mayHold,
+    act, grab: dragging.grab, key: dragging.key, fix, mayHold,
     links: full ? (preview.data?.links ?? []) : [],
     lacking: (id) => (full ? [] : (agents.data ?? []).filter((a) => a.links.some((l) => l.block === id && !l.gone))),
   })
@@ -232,9 +167,8 @@
   const showHit = (id: number) => (hit = hit === id ? 0 : id)
 </script>
 
-<div class="seg">
-  <button type="button" class:on={view === 'blocks'} onclick={() => (view = 'blocks')}>Blocks</button>
-  <button type="button" class:on={view === 'prompt'} onclick={() => (view = 'prompt')}>Prompt</button>
+<div class="views">
+  <Tabs wide tabs={[{ label: 'Blocks', value: 'blocks' }, { label: 'Prompt', value: 'prompt' }]} value={view} onpick={(v) => (view = v as typeof view)} />
 </div>
 
 <ErrorNote error={preview.error ?? layout.error ?? change.error} />
@@ -250,12 +184,11 @@
     <div class="levels">
       {#each levels as l (`${l.persona}/${l.project_id}`)}
         {@const mine = sameLevel(l, own)}
-        <section class:inherited={!mine} style="--level: var(--uf-level-{levelKind(l)})">
-          <div class="head">
-            <i class="dot"></i><h2>{levelOf(l)}</h2>
-            {#if !mine}<span class="quiet tiny">inherited</span>{/if}
-            <span class="grow"></span>
-            {#if mine}
+        <LevelSection kind={levelKind(l)} title={levelOf(l)} note={mine ? '' : 'inherited'}>
+          {#snippet actions()}
+            {#if !mine}
+              <a class="small" href={levelHref(l)}>Change there</a>
+            {:else}
               {#if selection}
                 <wa-button size="s" variant="brand" disabled={!selection.length || change.isPending}
                   onclick={() => (writing = { kind: 'group', group: bs.list().filter((x) => selection!.includes(x)) })}>Make a group of {selection.length}</wa-button>
@@ -264,10 +197,8 @@
                 <wa-button size="s" appearance="plain" onclick={() => (selection = [])}>Select</wa-button>
               {/if}
               <span class="add"><wa-button size="s" onclick={() => (adding = 'list')}><wa-icon slot="start" name="plus"></wa-icon> Add block</wa-button></span>
-            {:else}
-              <a class="small" href={levelHref(l)}>Change there</a>
             {/if}
-          </div>
+          {/snippet}
           <div class="list" data-own={mine ? '' : undefined}>
             {#each l.nodes as n, i (n.block_id)}
               <Row node={n} container="list" index={i} editable={mine} {ctx} />
@@ -288,21 +219,21 @@
               {/if}
             {/each}
           </div>
-        </section>
+        </LevelSection>
       {/each}
       {#if full && uniflow.length}
-        <section class="inherited" style="--level: var(--uf-level-uniflow)">
-          <div class="head"><i class="dot"></i><h2>uniflow</h2><span class="quiet tiny">always there, filled in by each run</span><span class="grow"></span><a class="small" href="/company/texts">Change its texts</a></div>
+        <LevelSection kind="uniflow" title="uniflow" note="always there, filled in by each run">
+          {#snippet actions()}<a class="small" href="/company/texts">Change its texts</a>{/snippet}
           <ul class="said">
             {#each uniflow as p, i (i)}<li>{texts.data?.texts.find((t) => t.key === p.said)?.title ?? p.kind}</li>{/each}
           </ul>
-        </section>
+        </LevelSection>
       {/if}
     </div>
     <div class="along">
       <aside class="palette" aria-label="Blocks to add">
         <h2>Add a block</h2>
-        <Palette {bs} has={had} {projectName} onpick={(b) => pick('list', b)} onwrite={(kind) => (writing = { kind })} ongrab={grabNew} />
+        <Palette {bs} has={had} {projectName} onpick={(b) => pick('list', b)} onwrite={(kind) => (writing = { kind })} ongrab={dragging.grabNew} />
       </aside>
     </div>
     <Prompt preview={preview.data} {names} {levelOf} {hit} onhit={showHit} {full} />
@@ -311,17 +242,7 @@
   <wa-spinner></wa-spinner>
 {/if}
 
-{#if drag?.moved}
-  <div class="ghost" style="left: {drag.x + 12}px; top: {drag.y + 8}px">{drag.name}</div>
-  {#if drag.to}
-    {@const r = drag.to.rect}
-    {#if drag.to.into}
-      <div class="mark into" style="left: {r.left}px; top: {r.top}px; width: {r.width}px; height: {r.height}px"></div>
-    {:else}
-      <div class="mark" style="left: {r.left}px; top: {(drag.to.before ? r.top : r.bottom) - 2}px; width: {r.width}px"></div>
-    {/if}
-  {/if}
-{/if}
+<DragMark {dragging} />
 
 {#if editing && editingBlock}
   {@const where = !editing.editable && !sameLevel(editing.node.level, own) ? levelHref(editing.node.level) : undefined}
@@ -390,29 +311,6 @@
     gap: var(--wa-space-l);
     min-width: 0;
   }
-  section {
-    display: grid;
-    gap: var(--uf-space-sm);
-    min-width: 0;
-  }
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--wa-space-xs);
-    min-height: 30px;
-  }
-  h2 {
-    margin: 0;
-    font-size: var(--wa-font-size-m);
-  }
-  .dot {
-    width: 9px;
-    height: 9px;
-    flex: none;
-    background: var(--level);
-    border-radius: 3px;
-  }
   .list {
     display: grid;
     gap: var(--wa-space-xs);
@@ -444,31 +342,8 @@
     background: var(--uf-tray);
     border-radius: var(--uf-radius-chip);
   }
-  .ghost {
-    position: fixed;
-    z-index: 50;
-    max-width: 260px;
-    padding: var(--uf-space-sm) var(--wa-space-m);
-    background: var(--uf-card);
-    border-radius: var(--uf-radius-control);
-    box-shadow: var(--uf-shadow-pop);
-    font-weight: var(--wa-font-weight-semibold);
-    pointer-events: none;
-  }
-  .mark {
-    position: fixed;
-    z-index: 49;
-    height: 3px;
-    background: var(--wa-color-brand-50);
-    border-radius: 3px;
-    pointer-events: none;
-  }
-  .mark.into {
-    background: transparent;
-    box-shadow: 0 0 0 2px var(--wa-color-brand-50);
-    border-radius: var(--uf-radius-card);
-  }
-  .seg {
+  /* Narrow, there is room for one of the two. */
+  .views {
     display: none;
   }
   @media (max-width: 900px) {
@@ -481,26 +356,8 @@
     .add {
       display: contents;
     }
-    .seg {
-      display: flex;
-      padding: var(--wa-space-3xs);
-      background: var(--uf-tray);
-      border-radius: var(--uf-radius-tray);
-    }
-    .seg button {
-      flex: 1;
-      min-height: var(--uf-control);
-      border: 0;
-      border-radius: var(--uf-radius-control);
-      background: none;
-      color: inherit;
-      font: inherit;
-      font-weight: var(--wa-font-weight-semibold);
-      cursor: pointer;
-    }
-    .seg .on {
-      background: var(--uf-card);
-      box-shadow: var(--uf-shadow-tab);
+    .views {
+      display: block;
     }
     .cols[data-view='blocks'] > :global(.prompt),
     .cols[data-view='prompt'] > .levels {

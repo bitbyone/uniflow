@@ -8,6 +8,8 @@
   import { connectLive } from '#lib/live.ts'
   import { applyTheme, prefs, setProject } from '#lib/prefs.svelte.ts'
   import { queryClient } from '#lib/queries.ts'
+  import Confirm from '#lib/ui/Confirm.svelte'
+  import { asking } from '#lib/ui/confirm.svelte.ts'
   import Sidebar from '#lib/ui/Sidebar.svelte'
 
   let { children } = $props()
@@ -43,6 +45,7 @@
     <Sidebar />
     <main>{@render children()}</main>
   </div>
+  {#if asking.now}{#key asking.now}<Confirm question={asking.now} answer={asking.now.answer} />{/key}{/if}
 
   {#if prefs.devtools && Devtools}<Devtools buttonPosition="bottom-right" />{/if}
 </QueryClientProvider>

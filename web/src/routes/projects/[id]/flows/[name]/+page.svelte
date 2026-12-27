@@ -10,6 +10,7 @@
   import { offered } from '#lib/offers.ts'
   import { members } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
+  import { confirmed } from '#lib/ui/confirm.svelte.ts'
   import Card from '#lib/ui/Card.svelte'
   import ErrorNote from '#lib/ui/ErrorNote.svelte'
   import FlowGraph from '../FlowGraph.svelte'
@@ -92,6 +93,9 @@
     selected = addStep(doc, team[0] ?? '')
     source = text(doc)
   }
+  async function ask() {
+    if (await confirmed({ title: `Remove flow ${data.name}?`, label: 'Remove', danger: true })) remove.mutate()
+  }
 </script>
 
 {#if project}
@@ -101,7 +105,7 @@
     {#if project.default_flow === data.name}<span class="tag brand">Default</span>{/if}
     <div class="row tight buttons">
       {#if !isNew}
-        <wa-button variant="danger" appearance="plain" loading={remove.isPending} onclick={() => confirm(`Remove flow ${data.name}?`) && remove.mutate()}>
+        <wa-button variant="danger" appearance="plain" loading={remove.isPending} onclick={ask}>
           <wa-icon slot="start" name="trash"></wa-icon> Remove
         </wa-button>
       {/if}
