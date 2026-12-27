@@ -50,6 +50,7 @@ function invalidate(e: LiveEvent) {
       void exact(keys.projects)
       void exact(keys.personas)
       void exact(keys.faces)
+      void exact(keys.slackApps)
       void exact(keys.texts)
       void exact(keys.settings)
       void exact(keys.channels)

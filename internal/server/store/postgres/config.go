@@ -21,16 +21,19 @@ import (
 
 func (s *Store) GetSettings(ctx context.Context) (config.Settings, error) {
 	var v config.Settings
-	var app, bot string
-	err := s.q(ctx).QueryRow(ctx, `SELECT slack_enabled, slack_app_token, slack_bot_token, kroki_url, public_url FROM settings`).
-		Scan(&v.Slack.Enabled, &app, &bot, &v.KrokiURL, &v.PublicURL)
+	var app, bot, user string
+	err := s.q(ctx).QueryRow(ctx, `SELECT slack_enabled, slack_app_token, slack_bot_token, slack_user_token, kroki_url, public_url FROM settings`).
+		Scan(&v.Slack.Enabled, &app, &bot, &user, &v.KrokiURL, &v.PublicURL)
 	if err != nil {
 		return v, err
 	}
 	if v.Slack.AppToken, err = s.open(app, "Slack's app token"); err != nil {
 		return v, err
 	}
-	v.Slack.BotToken, err = s.open(bot, "Slack's bot token")
+	if v.Slack.BotToken, err = s.open(bot, "Slack's bot token"); err != nil {
+		return v, err
+	}
+	v.Slack.UserToken, err = s.open(user, "Slack's user token")
 	return v, err
 }
 
@@ -43,8 +46,12 @@ func (s *Store) SaveSettings(ctx context.Context, v config.Settings) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.q(ctx).Exec(ctx, `UPDATE settings SET slack_enabled = $1, slack_app_token = $2, slack_bot_token = $3, kroki_url = $4, public_url = $5`,
-		v.Slack.Enabled, app, bot, v.KrokiURL, v.PublicURL)
+	user, err := s.seal(v.Slack.UserToken)
+	if err != nil {
+		return err
+	}
+	_, err = s.q(ctx).Exec(ctx, `UPDATE settings SET slack_enabled = $1, slack_app_token = $2, slack_bot_token = $3, kroki_url = $4, public_url = $5, slack_user_token = $6`,
+		v.Slack.Enabled, app, bot, v.KrokiURL, v.PublicURL, user)
 	return err
 }
 
@@ -139,6 +146,42 @@ func (s *Store) SetApprovers(ctx context.Context, as []config.Approver) error {
 		}
 		return nil
 	})
+}
+
+func (s *Store) ListSlackApps(ctx context.Context) ([]config.SlackApp, error) {
+	rows, err := s.q(ctx).Query(ctx, `SELECT persona, app_id, app_token, bot_token, bot_user, name, face FROM slack_apps ORDER BY persona`)
+	return all(rows, err, func(r pgx.CollectableRow) (a config.SlackApp, err error) {
+		var app, bot string
+		if err := r.Scan(&a.Persona, &a.AppID, &app, &bot, &a.BotUser, &a.Name, &a.Face); err != nil {
+			return a, err
+		}
+		if a.AppToken, err = s.open(app, "the app token of "+a.Persona); err != nil {
+			return a, err
+		}
+		a.BotToken, err = s.open(bot, "the bot token of "+a.Persona)
+		return a, err
+	})
+}
+
+func (s *Store) PutSlackApp(ctx context.Context, a config.SlackApp) error {
+	app, err := s.seal(a.AppToken)
+	if err != nil {
+		return err
+	}
+	bot, err := s.seal(a.BotToken)
+	if err != nil {
+		return err
+	}
+	_, err = s.q(ctx).Exec(ctx, `
+		INSERT INTO slack_apps (persona, app_id, app_token, bot_token, bot_user, name, face) VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (persona) DO UPDATE SET app_id = $2, app_token = $3, bot_token = $4, bot_user = $5, name = $6, face = $7`,
+		a.Persona, a.AppID, app, bot, a.BotUser, a.Name, a.Face)
+	return refused(err, "the Slack app of "+a.Persona)
+}
+
+func (s *Store) DeleteSlackApp(ctx context.Context, persona string) error {
+	_, err := s.q(ctx).Exec(ctx, `DELETE FROM slack_apps WHERE persona = $1`, persona)
+	return err
 }
 
 // projects.Store

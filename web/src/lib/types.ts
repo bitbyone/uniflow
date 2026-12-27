@@ -230,6 +230,16 @@ export interface Persona {
   updated_at?: string
 }
 
+// SlackApp is a persona's own app in Slack; bot_user is empty until it is
+// installed.
+export interface SlackApp {
+  persona: string
+  app_id: string
+  bot_user: string
+  name: string
+  face: string
+}
+
 // Placeholder is what a text may hold to be filled in at a run.
 export type PlaceholderOf = 'me' | 'project' | 'personas' | 'projects' | 'rooms' | 'mcp'
 export interface Placeholder {
@@ -387,14 +397,14 @@ export interface Worker {
 }
 
 export interface Settings {
-  slack: { enabled: boolean; app_token_set: boolean; bot_token_set: boolean }
+  slack: { enabled: boolean; app_token_set: boolean; bot_token_set: boolean; user_token_set: boolean }
   kroki_url: string
   // Where the internet reaches the uploaded faces, for Slack.
   public_url: string
 }
 
 export interface SettingsChange {
-  slack: { enabled: boolean; app_token: string; bot_token: string }
+  slack: { enabled: boolean; app_token: string; bot_token: string; user_token: string }
   kroki_url: string
   public_url: string
 }

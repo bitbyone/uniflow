@@ -11,6 +11,7 @@
   import Dialog from '#lib/ui/Dialog.svelte'
   import AgentFields from './AgentFields.svelte'
   import FacePicker from './FacePicker.svelte'
+  import OwnSlackApp from './OwnSlackApp.svelte'
 
   let { persona, company = false, onsaved, onclose }: { persona?: Persona; company?: boolean; onsaved?: (p: Persona) => void; onclose: () => void } = $props()
 
@@ -56,6 +57,7 @@
     <AgentFields bind:agent={p.agent} bind:model={p.model} bind:effort={p.effort} />
   </div>
   <wa-input label="Description" hint="What it is for; the lead of a team picks by it." value={p.description} oninput={set('description')}></wa-input>
+  {#if persona}<OwnSlackApp {persona} />{/if}
   {#if !persona}<p class="quiet small">{company ? 'It works in rooms, never in a project, and stays so. ' : ''}What it is told, you give it next, as its blocks.</p>{/if}
   {#each problems as problem (problem)}
     <div class="warn small"><wa-icon name="triangle-exclamation"></wa-icon> {problem}</div>

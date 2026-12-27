@@ -51,6 +51,13 @@ func TestTheConfigurationIsKeptWithItsPartsInOrder(t *testing.T) {
 	if faces, err := st.ListFaces(ctx); err != nil || len(faces) != 0 {
 		t.Fatalf("faces %v, %v", faces, err)
 	}
+	app := config.SlackApp{Persona: "reviewer", AppID: "A1", AppToken: "xapp-1", BotToken: "xoxb-1", BotUser: "U1", Name: "Reviewer"}
+	must(t, st.PutSlackApp(ctx, config.SlackApp{Persona: "reviewer", AppID: "A1", AppToken: "xapp-1"}))
+	must(t, st.PutSlackApp(ctx, app))
+	if apps, err := st.ListSlackApps(ctx); err != nil || len(apps) != 1 || apps[0] != app {
+		t.Fatalf("apps %+v, %v", apps, err)
+	}
+	must(t, st.DeleteSlackApp(ctx, "reviewer"))
 	reviewer.Face = "reviewer"
 	must(t, st.UpsertPersona(ctx, reviewer))
 	if one, err := st.GetPersona(ctx, "reviewer"); err != nil || one.Face != "reviewer" {
@@ -116,7 +123,7 @@ func TestTheDatabaseRefusesWhatTheConfigurationDoesNotHave(t *testing.T) {
 func TestSecretsAreSealedInTheDatabase(t *testing.T) {
 	ctx := context.Background()
 	st := open(t, ctx)
-	must(t, st.SaveSettings(ctx, config.Settings{Slack: config.Slack{Enabled: true, AppToken: "xapp-1", BotToken: "xoxb-1"}, KrokiURL: "http://k", PublicURL: "https://p"}))
+	must(t, st.SaveSettings(ctx, config.Settings{Slack: config.Slack{Enabled: true, AppToken: "xapp-1", BotToken: "xoxb-1", UserToken: "xoxp-1"}, KrokiURL: "http://k", PublicURL: "https://p"}))
 	must(t, st.PutToken(ctx, fleet.Token{Token: protocol.Token{Service: "github", Env: "dev"}, Value: "ghp_secret", Version: "v1"}))
 	must(t, st.PutToken(ctx, fleet.Token{Token: protocol.Token{Service: "copilot"}, Value: "github_pat_x", Version: "v1"}))
 
@@ -133,7 +140,7 @@ func TestSecretsAreSealedInTheDatabase(t *testing.T) {
 	must(t, err)
 	ts, err := st.ListTokens(ctx)
 	must(t, err)
-	if s.Slack.AppToken != "xapp-1" || s.Slack.BotToken != "xoxb-1" || s.PublicURL != "https://p" || len(ts) != 2 || ts[0].Value != "github_pat_x" || ts[1].Value != "ghp_secret" {
+	if s.Slack.AppToken != "xapp-1" || s.Slack.BotToken != "xoxb-1" || s.Slack.UserToken != "xoxp-1" || s.PublicURL != "https://p" || len(ts) != 2 || ts[0].Value != "github_pat_x" || ts[1].Value != "ghp_secret" {
 		t.Fatalf("settings %+v, tokens %+v", s.Slack.Enabled, len(ts))
 	}
 	must(t, st.DeleteToken(ctx, protocol.Token{Service: "github", Env: "dev"}))

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,6 +58,9 @@ const (
 
 type Adapter struct {
 	api      API
+	manager  Manager
+	personas Personas
+	dial     Dial
 	tasks    *tasks.Service
 	projects *projects.Service
 	guard    Guard
@@ -68,10 +72,30 @@ type Adapter struct {
 	status map[int64]string        // task → status text last shown
 	me     *slack.AuthTestResponse // uniflow itself, and its workspace
 	seen   map[string]seenChannel
+	apps   map[string]*dialed // the personas' own, by persona
+	// running is what uniflow's connection lives by, nil before it.
+	running context.Context
+
+	making sync.Mutex // one app is made or changed at a time
 }
 
-func New(api API, t *tasks.Service, p *projects.Service, g Guard, public func() string, log *slog.Logger) *Adapter {
-	return &Adapter{api: api, tasks: t, projects: p, guard: g, public: public, log: log, names: map[string]string{}, status: map[int64]string{}, seen: map[string]seenChannel{}}
+// Deps is what the adapter works with.
+type Deps struct {
+	API      API
+	Tasks    *tasks.Service
+	Projects *projects.Service
+	Personas Personas
+	Guard    Guard
+	Manager  Manager
+	Dial     Dial
+	// Public is where Slack reaches config.OwnFaces, "" if it does not.
+	Public func() string
+	Log    *slog.Logger
+}
+
+func New(d Deps) *Adapter {
+	return &Adapter{api: d.API, manager: d.Manager, personas: d.Personas, dial: d.Dial, tasks: d.Tasks, projects: d.Projects, guard: d.Guard, public: d.Public, log: d.Log,
+		names: map[string]string{}, status: map[int64]string{}, seen: map[string]seenChannel{}, apps: map[string]*dialed{}}
 }
 
 // Incoming is a person's message in a channel.
@@ -93,7 +117,7 @@ func (a *Adapter) HandleMessage(ctx context.Context, m Incoming) error {
 		if err != nil {
 			return err
 		}
-		text, called := a.called(ctx, p, m.Text)
+		text, called := a.called(ctx, p, a.addressed(m.Text, p.Member))
 		if p.Room && !called {
 			return nil // not said to uniflow
 		}
@@ -107,6 +131,11 @@ func (a *Adapter) HandleMessage(ctx context.Context, m Incoming) error {
 	if err != nil {
 		return err
 	}
+	p, err := a.projects.Get(ctx, t.ProjectID)
+	if err != nil {
+		return err
+	}
+	m.Text = a.addressed(m.Text, p.Member)
 	if ok, err := a.mayWrite(ctx, t, m); err != nil || !ok {
 		return err
 	}
@@ -124,7 +153,7 @@ func (a *Adapter) join(ctx context.Context, m Incoming, by string) error {
 	if err != nil {
 		return err
 	}
-	text, called := a.called(ctx, p, m.Text)
+	text, called := a.called(ctx, p, a.addressed(m.Text, p.Member))
 	if !called {
 		return nil
 	}
@@ -283,6 +312,8 @@ func (a *Adapter) Sync(ctx context.Context, e core.LiveEvent) error {
 		return a.postMessage(ctx, e.ID)
 	case core.LiveTaskUpdated:
 		return a.syncStatus(ctx, e.TaskID)
+	case core.LiveConfigUpdated:
+		return a.followPersonas(ctx)
 	case core.LiveQuestionUpdated:
 		return a.syncQuestion(ctx, e.TaskID, e.ID)
 	}
@@ -304,7 +335,7 @@ func (a *Adapter) postMessage(ctx context.Context, id int64) error {
 	if err != nil || !ok {
 		return err
 	}
-	opts := append(a.author(m.Author), slack.MsgOptionTS(t.SlackThreadTS), slack.MsgOptionText(threadText(m, a.nameOf(ctx, m.To)), false))
+	opts := []slack.MsgOption{slack.MsgOptionTS(t.SlackThreadTS), slack.MsgOptionText(threadText(m, a.nameOf(ctx, m.To)), false)}
 	if m.QuestionID != nil {
 		q, err := a.question(ctx, m.TaskID, *m.QuestionID)
 		if err != nil {
@@ -315,22 +346,37 @@ func (a *Adapter) postMessage(ctx context.Context, id int64) error {
 		}
 	}
 	var ts string
+	var post func(api API, more ...slack.MsgOption) error
 	if m.AttachmentID != nil {
 		att, err := a.tasks.Attachment(ctx, *m.AttachmentID)
 		if err != nil {
 			return err
 		}
-		f, err := a.api.UploadFileContext(ctx, slack.UploadFileParameters{
-			Reader: bytes.NewReader(att.Data), FileSize: len(att.Data), Filename: att.Name, Title: m.Text,
-			Channel: t.SlackChannel, ThreadTimestamp: t.SlackThreadTS,
-		})
-		if err != nil {
-			return fmt.Errorf("upload %s: %w", att.Name, err)
+		post = func(api API, _ ...slack.MsgOption) error {
+			f, err := api.UploadFileContext(ctx, slack.UploadFileParameters{
+				Reader: bytes.NewReader(att.Data), FileSize: len(att.Data), Filename: att.Name, Title: m.Text,
+				Channel: t.SlackChannel, ThreadTimestamp: t.SlackThreadTS,
+			})
+			if err != nil {
+				return fmt.Errorf("upload %s: %w", att.Name, err)
+			}
+			ts = "file:" + f.ID
+			return nil
 		}
-		ts = "file:" + f.ID
 	} else {
-		if _, ts, err = a.api.PostMessageContext(ctx, t.SlackChannel, opts...); err != nil {
-			return fmt.Errorf("post message %d: %w", m.ID, err)
+		post = func(api API, more ...slack.MsgOption) (err error) {
+			if _, ts, err = api.PostMessageContext(ctx, t.SlackChannel, slices.Concat(opts, more)...); err != nil {
+				return fmt.Errorf("post message %d: %w", m.ID, err)
+			}
+			return nil
+		}
+	}
+	// A persona with an app of its own is itself; any other, uniflow's app
+	// under its name.
+	itself := m.Author.Kind == tasks.AuthorAgent && a.asItself(ctx, m.Author.Name, t.SlackChannel, func(api API) error { return post(api) })
+	if !itself {
+		if err := post(a.api, a.author(m.Author)...); err != nil {
+			return err
 		}
 	}
 	return a.tasks.LinkSlackMessage(ctx, m.ID, ts)
@@ -386,9 +432,17 @@ func (a *Adapter) syncQuestion(ctx context.Context, taskID, questionID int64) er
 			return err
 		}
 		text := fmt.Sprintf("%s\n:white_check_mark: _%s answered:_ %s", mrkdwn(q.Text), q.AnsweredBy, mrkdwn(q.Answer))
-		_, _, _, err = a.api.UpdateMessageContext(ctx, t.SlackChannel, m.SlackTS, slack.MsgOptionText(text, false),
-			slack.MsgOptionBlocks(slack.NewSectionBlock(slack.NewTextBlockObject(slack.MarkdownType, text, false, false), nil, nil)))
-		return err
+		update := func(api API) error {
+			_, _, _, err := api.UpdateMessageContext(ctx, t.SlackChannel, m.SlackTS, slack.MsgOptionText(text, false),
+				slack.MsgOptionBlocks(slack.NewSectionBlock(slack.NewTextBlockObject(slack.MarkdownType, text, false, false), nil, nil)))
+			return err
+		}
+		// Only who posted a message may change it, and that is uniflow's app
+		// when the persona had none of its own yet.
+		if a.asItself(ctx, m.Author.Name, t.SlackChannel, update) {
+			return nil
+		}
+		return update(a.api)
 	}
 	return nil
 }

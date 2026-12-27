@@ -22,6 +22,9 @@ type Slack struct {
 	Enabled  bool   `json:"enabled" yaml:"enabled"`
 	AppToken string `json:"-" yaml:"app_token"`
 	BotToken string `json:"-" yaml:"bot_token"`
+	// UserToken is the person's, to make the personas' own apps with; they
+	// have none without it.
+	UserToken string `json:"-" yaml:"-"`
 }
 
 // Ready reports whether Slack can be connected.
@@ -31,9 +34,10 @@ func (s Slack) Ready() bool { return s.Enabled && s.AppToken != "" && s.BotToken
 // back, only whether they are set.
 type SettingsView struct {
 	Slack struct {
-		Enabled     bool `json:"enabled"`
-		AppTokenSet bool `json:"app_token_set"`
-		BotTokenSet bool `json:"bot_token_set"`
+		Enabled      bool `json:"enabled"`
+		AppTokenSet  bool `json:"app_token_set"`
+		BotTokenSet  bool `json:"bot_token_set"`
+		UserTokenSet bool `json:"user_token_set"`
 	} `json:"slack"`
 	KrokiURL  string `json:"kroki_url"`
 	PublicURL string `json:"public_url"`
@@ -42,6 +46,7 @@ type SettingsView struct {
 func (s Settings) View() SettingsView {
 	var v SettingsView
 	v.Slack.Enabled, v.Slack.AppTokenSet, v.Slack.BotTokenSet = s.Slack.Enabled, s.Slack.AppToken != "", s.Slack.BotToken != ""
+	v.Slack.UserTokenSet = s.Slack.UserToken != ""
 	v.KrokiURL, v.PublicURL = s.KrokiURL, s.PublicURL
 	return v
 }
@@ -49,9 +54,10 @@ func (s Settings) View() SettingsView {
 // SettingsChange is what the web UI sends; a token left empty stays as it is.
 type SettingsChange struct {
 	Slack struct {
-		Enabled  bool   `json:"enabled"`
-		AppToken string `json:"app_token"`
-		BotToken string `json:"bot_token"`
+		Enabled   bool   `json:"enabled"`
+		AppToken  string `json:"app_token"`
+		BotToken  string `json:"bot_token"`
+		UserToken string `json:"user_token"`
 	} `json:"slack"`
 	KrokiURL  string `json:"kroki_url"`
 	PublicURL string `json:"public_url"`
@@ -78,6 +84,9 @@ func (s *Service) ChangeSettings(ctx context.Context, c SettingsChange) (Setting
 		}
 		if t := strings.TrimSpace(c.Slack.BotToken); t != "" {
 			cur.Slack.BotToken = t
+		}
+		if t := strings.TrimSpace(c.Slack.UserToken); t != "" {
+			cur.Slack.UserToken = t
 		}
 		cur.KrokiURL = strings.TrimRight(strings.TrimSpace(c.KrokiURL), "/")
 		cur.PublicURL = public

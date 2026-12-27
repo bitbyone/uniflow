@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bitbyone/uniflow/internal/server/core"
@@ -50,12 +51,18 @@ type Store interface {
 	DeleteText(ctx context.Context, key TextKey) error
 	ListApprovers(ctx context.Context) ([]Approver, error)
 	SetApprovers(ctx context.Context, as []Approver) error
+	ListSlackApps(ctx context.Context) ([]SlackApp, error)
+	PutSlackApp(ctx context.Context, a SlackApp) error
+	DeleteSlackApp(ctx context.Context, persona string) error
 }
 
 type Service struct {
 	store Store
 	tx    core.TxRunner
 	pub   core.Publisher
+
+	appsMu sync.Mutex
+	apps   SlackApps
 }
 
 func NewService(store Store, tx core.TxRunner, pub core.Publisher) *Service {

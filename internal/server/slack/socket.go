@@ -15,11 +15,17 @@ type Subscriber interface {
 	Subscribe() (<-chan core.LiveEvent, func())
 }
 
-// Connect makes the Slack client for an app-level and a bot token.
-func Connect(appToken, botToken string) (*slack.Client, *socketmode.Client) {
+// webAPI is Slack's.
+const webAPI = "https://slack.com/api/"
+
+// Connect is the Dial of the real Slack.
+func Connect(appToken, botToken string) (API, *socketmode.Client) {
 	api := slack.New(botToken, slack.OptionAppLevelToken(appToken))
 	return api, socketmode.New(api)
 }
+
+// Manage is the Manager of the real Slack, for a person's token.
+func Manage(token string) Manager { return Manager{Token: token, URL: webAPI} }
 
 // Run mirrors live events to Slack and takes what Slack sends over Socket
 // Mode, until ctx ends.
@@ -41,9 +47,29 @@ func (a *Adapter) Run(ctx context.Context, sm *socketmode.Client, events Subscri
 			}
 		}
 	}()
+	a.mu.Lock()
+	a.running = ctx
+	a.mu.Unlock()
+	apps, err := a.personas.SlackAppList(ctx)
+	if err != nil {
+		a.log.Error("read the personas' Slack apps", "err", err)
+	}
+	for _, app := range apps {
+		a.serve(app)
+	}
+	a.hear(ctx, sm)
+}
+
+// hear takes what Slack sends an app, until ctx ends.
+func (a *Adapter) hear(ctx context.Context, sm *socketmode.Client) {
 	go func() {
-		for evt := range sm.Events {
-			a.incoming(ctx, sm, evt)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case evt := <-sm.Events:
+				a.incoming(ctx, sm, evt)
+			}
 		}
 	}()
 	if err := sm.RunContext(ctx); ctx.Err() == nil {
