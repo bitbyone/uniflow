@@ -83,12 +83,12 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 8px;
+    gap: var(--uf-space-sm);
     width: 230px;
     height: 32px;
     min-height: 0;
     margin: 0 0 0 auto;
-    padding: 0 10px;
+    padding: 0 var(--wa-space-s);
     border: none;
     border-radius: var(--uf-radius-control);
     background: var(--uf-card);
@@ -109,7 +109,7 @@
   }
   kbd {
     margin-inline-start: auto;
-    padding: 1px 5px;
+    padding: var(--wa-space-3xs) var(--wa-space-2xs);
     border: 1px solid var(--uf-line);
     border-radius: 4px;
     background: none;
@@ -121,15 +121,15 @@
   .found {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: var(--wa-space-3xs);
     min-height: 12rem;
   }
   .found a {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--wa-space-s);
     height: 34px;
-    padding: 0 10px;
+    padding: 0 var(--wa-space-s);
     border-radius: var(--uf-radius-control);
     color: var(--wa-color-text-normal);
     font-size: var(--wa-font-size-s);
@@ -146,8 +146,15 @@
   }
   @media (max-width: 700px) {
     .open {
+      position: relative;
       width: 32px;
       justify-content: center;
+    }
+    /* Seen as 32, and 44 for a finger. */
+    .open::after {
+      content: '';
+      position: absolute;
+      inset: -6px;
     }
     .open span,
     kbd {

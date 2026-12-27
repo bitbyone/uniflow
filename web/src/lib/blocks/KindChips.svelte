@@ -18,12 +18,12 @@
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: var(--wa-space-2xs);
   }
   button {
     height: auto;
     min-height: 28px;
-    padding: 3px 10px;
+    padding: var(--wa-space-3xs) var(--wa-space-s);
     border: 0;
     border-radius: var(--uf-radius-control);
     background: var(--uf-tray);
@@ -39,7 +39,14 @@
     box-shadow: var(--uf-shadow-tab);
   }
   @media (max-width: 700px) {
+    .chips {
+      flex-wrap: nowrap;
+      padding-block: var(--wa-space-3xs);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
     button {
+      flex: none;
       min-height: 34px;
     }
   }

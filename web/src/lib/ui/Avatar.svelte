@@ -2,13 +2,23 @@
   // Who it is: a persona's face, or its emoji without one, or a person.
   import { emoji } from '#lib/format.ts'
 
-  let { icon = '', face = '', person = false, small = false, large = false, title }: { icon?: string; face?: string; person?: boolean; small?: boolean; large?: boolean; title?: string } = $props()
+  let { icon = '', face = '', person = false, tiny = false, small = false, large = false, title, slot }: {
+    icon?: string
+    face?: string
+    person?: boolean
+    tiny?: boolean
+    small?: boolean
+    large?: boolean
+    title?: string
+    // Where in a Web Awesome element around it.
+    slot?: string
+  } = $props()
 </script>
 
 {#if face && !person}
-  <img class={['avatar', { small, large }]} src="/faces/{face}{small ? '-small' : ''}.svg" alt="" {title} />
+  <img class={['avatar', { tiny, small, large }]} src="/faces/{face}{small || tiny ? '-small' : ''}.svg" alt="" {title} {...{ slot }} />
 {:else}
-  <span class={['avatar', { small, large }]} {title}>{#if person}<wa-icon name="user"></wa-icon>{:else}{emoji(icon)}{/if}</span>
+  <span class={['avatar', { tiny, small, large }]} {title} {...{ slot }}>{#if person}<wa-icon name="user"></wa-icon>{:else}{emoji(icon)}{/if}</span>
 {/if}
 
 <style>
@@ -32,13 +42,18 @@
     font-size: 0.8rem;
   }
   .large {
-    width: 44px;
-    height: 44px;
-    font-size: 1.4rem;
+    width: var(--uf-avatar-l);
+    height: var(--uf-avatar-l);
+    font-size: 1.2rem;
   }
   .small {
-    width: 22px;
-    height: 22px;
-    font-size: var(--uf-icon-s);
+    width: var(--uf-avatar-s);
+    height: var(--uf-avatar-s);
+    font-size: 0.65rem;
+  }
+  .tiny {
+    width: var(--uf-avatar-xs);
+    height: var(--uf-avatar-xs);
+    font-size: 0.6rem;
   }
 </style>

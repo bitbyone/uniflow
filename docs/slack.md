@@ -18,6 +18,9 @@ control plane needs no public URL. Its manifest is
    and give the project the channel's ID: *channel details → About*, at
    the bottom (`C…`).
 
+*Open in Slack* in the web UI goes straight to Slack's app on a phone,
+and to Slack's page on a computer or without the app.
+
 A top-level message in the channel opens a task, and replies in its thread
 go to the task's agent. An agent's question offers its answers as buttons,
 listed above them with what each means where the agent says; a reply in
@@ -45,7 +48,7 @@ text of fixed width.
 | `chat:write.customize` | posts under a persona's name and icon |
 | `files:write` | diagrams |
 | `users:read` | the names of who wrote, and the people a plan invites |
-| `channels:read`, `groups:read` | a plan's channel found by its name |
+| `channels:read`, `groups:read` | a plan's channel found by its name; a project's channel by name in the web UI, with what it is about |
 | `channels:join` | a plan's public channel that is there already joined |
 | `channels:manage`, `groups:write` | a plan's channel made, and people invited to it |
 

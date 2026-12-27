@@ -66,13 +66,13 @@
       {@const isMember = isLead || team.includes(p.name)}
       {@const spent = spentBy(p.name)}
       <PersonaCard persona={p} lead={isLead} quiet={!isMember} problems={unoffered(p, offers)}>
-        {#snippet note()}{#if spent}{spent.runs} runs here · {money(spent.cost, spent.currency)}{/if}{/snippet}
-        <div class="row tight">
+        {#snippet note()}{#if spent}{spent.runs} {spent.runs === 1 ? 'run' : 'runs'} here · {money(spent.cost, spent.currency)}{/if}{/snippet}
+        <div class="row tight end">
           <wa-checkbox size="s" checked={isMember} disabled={isLead} onchange={(e: Event) => onTeam(p.name, checked(e))}>{project.room ? 'In the room' : 'On the team'}</wa-checkbox>
           <span class="grow"></span>
-          {#if !isLead}<wa-button size="s" appearance="plain" onclick={() => makeLead(p.name)}><wa-icon slot="start" name="crown"></wa-icon> Make lead</wa-button>{/if}
+          {#if !isLead}<wa-button size="s" appearance="plain" onclick={() => makeLead(p.name)}>Make lead</wa-button>{/if}
           {#if project.persona === p.name || project.team?.includes(p.name)}
-            <wa-button size="s" href="/projects/{data.id}/team/{encodeURIComponent(p.name)}"><wa-icon slot="start" name="layer-group"></wa-icon> What it gets here</wa-button>
+            <a class="more small" href="/projects/{data.id}/team/{encodeURIComponent(p.name)}">Blocks ›</a>
           {/if}
         </div>
       </PersonaCard>
@@ -89,3 +89,14 @@
     </div>
   {/if}
 {/if}
+
+<style>
+  .end {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  /* What it can do there takes no more of the line than its words. */
+  .end wa-button {
+    margin-block: calc(-1 * var(--wa-space-2xs));
+  }
+</style>

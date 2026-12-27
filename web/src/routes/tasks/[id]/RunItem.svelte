@@ -46,7 +46,7 @@
     flex-wrap: nowrap;
   }
   .row wa-button {
-    margin-inline-end: -8px;
+    margin-inline-end: calc(-1 * var(--uf-space-sm));
   }
   .picked b {
     color: var(--uf-active-text);
@@ -55,13 +55,13 @@
     display: flex;
     align-items: center;
     gap: var(--wa-space-s);
-    margin-top: 5px;
+    margin-top: var(--wa-space-2xs);
   }
   .attach {
     display: flex;
     align-items: center;
     gap: var(--wa-space-xs);
-    margin-top: 5px;
+    margin-top: var(--wa-space-2xs);
     padding-inline-start: var(--wa-space-s);
     border-radius: var(--uf-radius-control);
     background: var(--uf-sunken);

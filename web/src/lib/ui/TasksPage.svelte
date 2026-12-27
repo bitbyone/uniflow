@@ -1,9 +1,12 @@
 <script lang="ts">
   // The tasks of a project, or of all of them: by how they stand, by who
   // leads them, by a word.
+  import { createQuery } from '@tanstack/svelte-query'
   import type { Tab } from './Tabs.svelte'
   import { value } from '#lib/dom.ts'
+  import { q } from '#lib/queries.ts'
   import type { Project, Task } from '#lib/types.ts'
+  import Avatar from './Avatar.svelte'
   import Card from './Card.svelte'
   import Empty from './Empty.svelte'
   import NewTask from './NewTask.svelte'
@@ -19,6 +22,7 @@
     ['done', 'Done', (t) => t.state === 'DONE'],
     ['failed', 'Failed', (t) => t.state === 'FAILED'],
   ]
+  const personas = createQuery(() => q.personas())
   let view = $state('all')
   let text = $state('')
   let lead = $state('')
@@ -36,14 +40,14 @@
   subtitle={project ? `What ${project.name} works on` : 'What every project works on'} {tabs} tab={view} ontab={(v) => (view = v)}>
   {#snippet actions()}<NewTask project={project?.id} />{/snippet}
 
-  <div class="row tight">
+  <div class="row filters">
     <wa-input class="search" size="s" placeholder="Search tasks" value={text} oninput={(e: Event) => (text = value(e))}>
       <wa-icon slot="start" name="magnifying-glass"></wa-icon>
     </wa-input>
     {#if leads.length > 1}
       <wa-select size="s" class="pick" value={lead || '-'} onchange={(e: Event) => (lead = value(e) === '-' ? '' : value(e))}>
         <wa-option value="-">Led by anyone</wa-option>
-        {#each leads as l (l)}<wa-option value={l}>Led by {l}</wa-option>{/each}
+        {#each leads as l (l)}{@const p = personas.data?.find((x) => x.name === l)}<wa-option value={l}><Avatar tiny slot="start" icon={p?.icon} face={p?.face} />Led by {l}</wa-option>{/each}
       </wa-select>
     {/if}
     <span class="grow gap"></span>
@@ -63,6 +67,9 @@
 </Page>
 
 <style>
+  .filters {
+    row-gap: var(--wa-space-s);
+  }
   .search {
     width: min(300px, 100%);
   }
@@ -70,6 +77,9 @@
     width: 180px;
   }
   @media (max-width: 700px) {
+    .filters {
+      --uf-control-s: 30px;
+    }
     .search {
       width: 100%;
     }

@@ -5,7 +5,8 @@
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
   import { value } from '#lib/dom.ts'
-  import { envNames, envStatus, members, onlyProjects } from '#lib/project.ts'
+  import { envNames, onlyProjects } from '#lib/project.ts'
+  import ProjectCard from '#lib/projects/ProjectCard.svelte'
   import { q } from '#lib/queries.ts'
   import type { Project } from '#lib/types.ts'
   import Avatar from '#lib/ui/Avatar.svelte'
@@ -13,16 +14,13 @@
   import Dialog from '#lib/ui/Dialog.svelte'
   import Empty from '#lib/ui/Empty.svelte'
   import Page from '#lib/ui/Page.svelte'
-  import State from '#lib/ui/State.svelte'
 
   const projects = createQuery(() => q.projects())
   const personas = createQuery(() => q.personas())
   const workers = createQuery(() => q.workers())
-  const tasks = createQuery(() => q.tasks())
   const list = $derived(onlyProjects(projects.data))
   const team = $derived((personas.data ?? []).filter((p) => !p.company))
   const envs = $derived(envNames(workers.data ?? []))
-  const active = (id: number) => (tasks.data ?? []).filter((t) => t.project_id === id && ['QUEUED', 'RUNNING', 'WAITING_HUMAN'].includes(t.state))
 
   let creating = $state<Project | null>(null)
   let open = $state(false)
@@ -49,30 +47,7 @@
   {/if}
 
   <div class="cards">
-    {#each list as p (p.id)}
-      {@const env = envStatus(workers.data ?? [], p.env)}
-      {@const now = active(p.id)}
-      {@const waiting = now.filter((t) => t.state === 'WAITING_HUMAN').length}
-      <Card title={p.name} href="/projects/{p.id}">
-        {#snippet actions()}
-          {#if waiting}<State tone="waiting" label="{waiting} waiting" />{/if}
-          {#if now.length - waiting}<State tone="active" label="{now.length - waiting} at work" />{/if}
-        {/snippet}
-        <div class="stack tight">
-          <div class="row tight quiet small">
-            <State tone={env.ok ? 'done' : 'waiting'} label="{p.env} {env.ok ? 'ready' : 'not ready'}" />
-            <span><wa-icon name="slack"></wa-icon> {p.slack_channel || 'no channel'}</span>
-            <span><wa-icon name="code-branch"></wa-icon> {(p.repos ?? []).length} repos</span>
-          </div>
-          <div class="row tight">
-            {#each members(p, personas.data ?? []) as m (m.name)}
-              <Avatar small icon={m.persona?.icon} face={m.persona?.face} title={m.persona?.display_name ?? m.name} />
-            {/each}
-            <span class="quiet small cut grow">{members(p, personas.data ?? []).map((m) => m.persona?.display_name ?? m.name).join(', ')}</span>
-          </div>
-        </div>
-      </Card>
-    {/each}
+    {#each list as p (p.id)}<ProjectCard project={p} />{/each}
   </div>
 </Page>
 
@@ -84,7 +59,7 @@
       {#each envs as env (env)}<wa-option value={env}>{env}</wa-option>{/each}
     </wa-select>
     <wa-select label="Lead" value={creating.persona} onchange={(e: Event) => creating && (creating.persona = value(e))}>
-      {#each team as p (p.name)}<wa-option value={p.name}>{p.display_name}</wa-option>{/each}
+      {#each team as p (p.name)}<wa-option value={p.name}><Avatar tiny slot="start" icon={p.icon} face={p.face} />{p.display_name}</wa-option>{/each}
     </wa-select>
     <p class="quiet small">Its Slack channel, repositories and team are set up in its space next.</p>
   </Dialog>

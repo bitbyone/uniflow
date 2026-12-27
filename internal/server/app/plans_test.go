@@ -34,6 +34,9 @@ func (c *fakeChannels) Invite(_ context.Context, id string, people []string) err
 	return nil
 }
 
+func (c *fakeChannels) Channel(_ context.Context, id string) (plans.Channel, error) {
+	return plans.Channel{ID: id, Name: "in-" + id, Member: true}, nil
+}
 func (c *fakeChannels) People(context.Context) ([]plans.Someone, error) { return nil, nil }
 
 // roomFixture is the fixture in a room led by a company agent, chief, with

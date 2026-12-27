@@ -2,7 +2,8 @@
   import '../app.css'
   import '#lib/webawesome.ts'
   import { onMount, type Component } from 'svelte'
-  import { page } from '$app/state'
+  import { beforeNavigate } from '$app/navigation'
+  import { page, updated } from '$app/state'
   import { QueryClientProvider } from '@tanstack/svelte-query'
   import { connectLive } from '#lib/live.ts'
   import { applyTheme, prefs, setProject } from '#lib/prefs.svelte.ts'
@@ -14,6 +15,12 @@
   onMount(() => {
     applyTheme()
     return connectLive()
+  })
+
+  // A new version is taken with the next page: an installed app has no
+  // button to reload it.
+  beforeNavigate(({ willUnload, to }) => {
+    if (updated.current && !willUnload && to?.url) location.href = to.url.href
   })
 
   // Opening a project's page makes it the one the person is in; a room is

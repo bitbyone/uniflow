@@ -31,21 +31,27 @@
   {/snippet}
 
   {#each kinds as k (k.title)}
+  <section class="stack">
   <div><h2>{k.title}</h2><p class="quiet small">{k.about}</p></div>
   <div class="cards">
     {#each k.of as p (p.name)}
-      <PersonaCard persona={p} problems={problems(p)}>
+      <PersonaCard persona={p} problems={problems(p)} href={href(p)}>
         {#snippet actions()}<IconButton icon="pen" label="Edit" onclick={() => (editing = { persona: p })} />{/snippet}
-        {#snippet note()}{#if p.updated_at}updated <wa-relative-time date={p.updated_at} sync></wa-relative-time>{/if}{/snippet}
-        <div class="row tight"><wa-button size="s" href={href(p)}><wa-icon slot="start" name="layer-group"></wa-icon> What it is told</wa-button></div>
       </PersonaCard>
     {:else}
       <p class="quiet small">None yet.</p>
     {/each}
   </div>
+  </section>
   {/each}
 </Page>
 
 {#if editing}
   <PersonaDialog persona={editing.persona} company={editing.company} onsaved={(p) => !editing?.persona && goto(href(p))} onclose={() => (editing = null)} />
 {/if}
+
+<style>
+  section + section {
+    margin-top: var(--uf-gap);
+  }
+</style>

@@ -103,6 +103,8 @@
 
   type Do = 'open' | 'tools' | 'check' | 'company' | 'off' | 'on' | 'remove'
   const mine = (t: Thing) => t.project_id === project
+  const doIcons: Record<Do, string> = { open: 'pen', tools: 'screwdriver-wrench', check: 'rotate', company: 'building', off: 'eye-slash', on: 'eye', remove: 'trash' }
+  const doIcon = (a: Do, t: Thing) => (a === 'open' && (!mine(t) || t.item?.source_id) ? 'eye' : doIcons[a])
   function acts(t: Thing): [Do, string][] {
     const out: [Do, string][] = []
     if (mine(t)) out.push(['open', t.item?.source_id ? 'Show' : t.source ? (t.kind === 'doc' ? 'Name and purpose' : 'Show its skills') : 'Edit'])
@@ -234,7 +236,7 @@
     </span>
     <wa-dropdown placement="bottom-end" onwa-select={(e: CustomEvent<{ item: { value: string } }>) => run(e.detail.item.value as Do, t)}>
       <wa-button slot="trigger" size="s" appearance="plain" title="What to do with {t.name}"><wa-icon name="ellipsis" label="What to do with {t.name}"></wa-icon></wa-button>
-      {#each acts(t) as [a, label] (a)}<wa-dropdown-item value={a} variant={a === 'remove' ? 'danger' : undefined}>{label}</wa-dropdown-item>{/each}
+      {#each acts(t) as [a, label] (a)}<wa-dropdown-item value={a} variant={a === 'remove' ? 'danger' : undefined}><wa-icon slot="icon" name={doIcon(a, t)}></wa-icon>{label}</wa-dropdown-item>{/each}
     </wa-dropdown>
   </div>
 {/snippet}
@@ -293,9 +295,9 @@
                     {#if mine(t)}
                       <wa-dropdown placement="bottom-end" onwa-select={(e: CustomEvent<{ item: { value: string } }>) => regroup(e.detail.item.value, t.block.id, id, i)}>
                         <wa-button slot="trigger" size="s" appearance="plain" title="What to do with {b.name}"><wa-icon name="ellipsis" label="What to do with {b.name}"></wa-icon></wa-button>
-                        {#if i > 0}<wa-dropdown-item value="up">Move up</wa-dropdown-item>{/if}
-                        {#if i < ids.length - 1}<wa-dropdown-item value="down">Move down</wa-dropdown-item>{/if}
-                        <wa-dropdown-item value="out" variant="danger">Take out of {t.name}</wa-dropdown-item>
+                        {#if i > 0}<wa-dropdown-item value="up"><wa-icon slot="icon" name="arrow-up"></wa-icon>Move up</wa-dropdown-item>{/if}
+                        {#if i < ids.length - 1}<wa-dropdown-item value="down"><wa-icon slot="icon" name="arrow-down"></wa-icon>Move down</wa-dropdown-item>{/if}
+                        <wa-dropdown-item value="out" variant="danger"><wa-icon slot="icon" name="trash"></wa-icon>Take out of {t.name}</wa-dropdown-item>
                       </wa-dropdown>
                     {/if}
                   </div>
@@ -304,7 +306,7 @@
                 <p class="quiet small">Empty.</p>
               {/each}
               {#if mine(t)}
-                <div><wa-button size="s" onclick={() => (filling = t.block.id)}><wa-icon slot="start" name="plus"></wa-icon> Add to {t.name}</wa-button></div>
+                <div class="fill"><wa-button size="s" onclick={() => (filling = t.block.id)}><wa-icon slot="start" name="plus"></wa-icon> Add to {t.name}</wa-button></div>
               {/if}
             {/if}
           </div>
@@ -355,7 +357,7 @@
   section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 7px;
+    gap: var(--uf-space-sm);
   }
   h2 {
     display: flex;
@@ -387,27 +389,27 @@
     display: flex;
     align-items: center;
     gap: var(--wa-space-xs);
-    min-height: 46px;
-    padding: 4px 4px 4px 8px;
+    min-height: var(--uf-block-row);
+    padding: var(--wa-space-2xs) var(--wa-space-2xs) var(--wa-space-2xs) var(--uf-space-sm);
   }
   .kids {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-    padding: 0 8px 8px;
+    gap: var(--wa-space-xs);
+    padding: 0 var(--uf-space-sm) var(--uf-space-sm);
   }
   .kids .row {
     background: var(--uf-block-step);
     border-radius: var(--uf-radius-control);
   }
   .more {
-    padding: 0 8px 8px;
+    padding: 0 var(--uf-space-sm) var(--uf-space-sm);
   }
   .icon {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: var(--uf-tile);
+    height: var(--uf-tile);
     flex: none;
     border-radius: var(--uf-radius-chip);
     background: var(--uf-tray);
@@ -419,7 +421,7 @@
     flex: 1;
     min-width: 0;
     height: auto;
-    padding: 2px 0;
+    padding: var(--wa-space-3xs) 0;
     border: 0;
     background: none;
     color: inherit;
@@ -447,11 +449,27 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 4px;
+    gap: var(--wa-space-2xs);
   }
   @media (max-width: 700px) {
+    .fill {
+      text-align: end;
+    }
     .search {
-      width: 100%;
+      flex: 1;
+      width: auto;
+      min-width: 0;
+    }
+    .top > .grow {
+      display: none;
+    }
+    /* The kinds in a line of their own, from edge to edge of the page. */
+    .top > :global(.chips) {
+      order: 1;
+      flex: none;
+      width: calc(100% + 2 * var(--uf-page-pad));
+      margin-inline: calc(-1 * var(--uf-page-pad));
+      padding-inline: var(--uf-page-pad);
     }
     .sub {
       display: -webkit-box;
@@ -471,7 +489,7 @@
       order: 1;
       flex-basis: 100%;
       justify-content: flex-start;
-      padding: 0 0 4px 34px;
+      padding: 0 0 var(--wa-space-2xs) calc(var(--uf-tile) + var(--wa-space-xs));
     }
   }
 </style>

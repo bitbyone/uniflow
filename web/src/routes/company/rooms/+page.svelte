@@ -5,7 +5,8 @@
   import { api } from '#lib/api.ts'
   import { companyTabs } from '#lib/blocks/company.ts'
   import { value } from '#lib/dom.ts'
-  import { envNames, members, onlyRooms } from '#lib/project.ts'
+  import { envNames, onlyRooms } from '#lib/project.ts'
+  import ProjectCard from '#lib/projects/ProjectCard.svelte'
   import { q } from '#lib/queries.ts'
   import type { Project } from '#lib/types.ts'
   import Avatar from '#lib/ui/Avatar.svelte'
@@ -47,18 +48,7 @@
   {/if}
 
   <div class="cards">
-    {#each rooms as r (r.id)}
-      {@const who = members(r, personas.data ?? [])}
-      <Card title={r.name} href="/projects/{r.id}">
-        <div class="stack tight">
-          <span class="quiet small"><wa-icon name="slack"></wa-icon> {r.slack_channel || 'no channel yet'}</span>
-          <div class="row tight">
-            {#each who as m (m.name)}<Avatar small icon={m.persona?.icon} face={m.persona?.face} title={m.persona?.display_name ?? m.name} />{/each}
-            <span class="quiet small cut grow">{who.map((m) => m.persona?.display_name ?? m.name).join(', ')}</span>
-          </div>
-        </div>
-      </Card>
-    {/each}
+    {#each rooms as p (p.id)}<ProjectCard project={p} />{/each}
   </div>
 </Page>
 
@@ -69,7 +59,7 @@
       {#each envs as env (env)}<wa-option value={env}>{env}</wa-option>{/each}
     </wa-select>
     <wa-select label="Lead" value={creating.persona} onchange={(e: Event) => creating && (creating.persona = value(e))}>
-      {#each agents as p (p.name)}<wa-option value={p.name}>{p.display_name}</wa-option>{/each}
+      {#each agents as p (p.name)}<wa-option value={p.name}><Avatar tiny slot="start" icon={p.icon} face={p.face} />{p.display_name}</wa-option>{/each}
     </wa-select>
     <p class="quiet small">Its Slack channel and other agents are set up in its space next.</p>
   </Dialog>

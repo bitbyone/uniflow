@@ -4,8 +4,8 @@
   import { api } from '#lib/api.ts'
   import { value } from '#lib/dom.ts'
   import { money } from '#lib/format.ts'
-  import { slackLink } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
+  import Open from '#lib/slack/Open.svelte'
   import type { Question } from '#lib/types.ts'
   import Card from '#lib/ui/Card.svelte'
   import ErrorNote from '#lib/ui/ErrorNote.svelte'
@@ -26,7 +26,6 @@
   const runs = $derived([...(detail.data?.runs ?? [])].reverse())
   const active = $derived(!!task && ['QUEUED', 'RUNNING', 'WAITING_HUMAN'].includes(task.state))
 
-  const slack = $derived(task?.slack_thread_ts ? slackLink(task.slack_channel, task.slack_thread_ts) : '')
   const cost = $derived(runs.reduce((n, r) => n + (r.usage?.cost ?? 0), 0))
   const currency = $derived(runs.find((r) => r.usage?.currency)?.usage.currency)
 
@@ -75,7 +74,7 @@
       {#if task.status_text && active}<span>· {task.status_text}</span>{/if}
     {/snippet}
     {#snippet actions()}
-      {#if slack}<wa-button href={slack} target="_blank"><wa-icon slot="start" name="slack"></wa-icon> Open in Slack</wa-button>{/if}
+      {#if task.slack_thread_ts}<Open channel={task.slack_channel} thread={task.slack_thread_ts} />{/if}
       {#if active}
         <wa-button loading={close.isPending} onclick={() => close.mutate()}><wa-icon slot="start" name="check"></wa-icon> Close task</wa-button>
       {/if}
@@ -169,8 +168,8 @@
 <style>
   .reply {
     display: flex;
-    gap: 8px;
-    padding: 12px var(--uf-card-pad);
+    gap: var(--uf-space-sm);
+    padding: var(--wa-space-s) var(--uf-card-pad);
     border-top: 1px solid var(--uf-line);
   }
   .log {

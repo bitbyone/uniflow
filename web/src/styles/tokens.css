@@ -20,10 +20,12 @@
   --wa-font-size-2xl: 1.375rem;
   --wa-line-height-normal: 1.45;
 
-  /* Space */
+  /* Space. Every gap, padding and margin is one of these: 2, 4, 6, 8, 10,
+     14, 22 or 28. */
   --wa-space-3xs: 2px;
   --wa-space-2xs: 4px;
   --wa-space-xs: 6px;
+  --uf-space-sm: 8px;
   --wa-space-s: 10px;
   --wa-space-m: 14px;
   --wa-space-l: 22px;
@@ -50,11 +52,19 @@
   --uf-side-width: 23rem;
   --uf-control: 34px;
   --uf-control-s: 30px;
+  /* On a card, where the page's own buttons are not. */
+  --uf-control-xs: 24px;
   --uf-nav-item: 32px;
   --uf-table-row: 37px;
   --uf-table-head: 33px;
   --uf-card-head: 42px;
-  --uf-avatar: 30px;
+  --uf-avatar: 26px;
+  --uf-avatar-l: 36px;
+  --uf-avatar-s: 18px;
+  --uf-avatar-xs: 16px;
+  /* A block's icon, and the row it is in. */
+  --uf-tile: 26px;
+  --uf-block-row: 44px;
   --uf-logo: 26px;
   --uf-tabbar: 3.5rem;
   --uf-form-max: 54rem;
@@ -139,6 +149,8 @@
   --uf-glow-2: oklch(92.5% 0.05 300);
   --uf-glow-3: oklch(95% 0.035 205);
 
+  --uf-glass-edge: rgb(30 41 80 / 0.08);
+
   --uf-shadow-card: 0 0 0 1px rgb(30 41 80 / 0.05), 0 1px 3px rgb(30 41 80 / 0.09), 0 8px 22px -4px rgb(30 41 80 / 0.17);
   --uf-shadow-card-hover: 0 0 0 1px rgb(30 41 80 / 0.08), 0 2px 5px rgb(30 41 80 / 0.11), 0 14px 30px -6px rgb(30 41 80 / 0.24);
   --uf-shadow-panel: 0 0 0 1px rgb(30 41 80 / 0.06), 0 2px 4px rgb(30 41 80 / 0.05), 0 14px 40px -8px rgb(30 41 80 / 0.2);
@@ -187,6 +199,8 @@
   --uf-glow-1: oklch(33% 0.045 300);
   --uf-glow-2: oklch(32% 0.042 308);
   --uf-glow-3: oklch(29% 0.022 298);
+
+  --uf-glass-edge: rgb(0 0 0 / 0.24);
 
   --uf-shadow-card: inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.25), 0 8px 20px -4px rgb(0 0 0 / 0.35);
   --uf-shadow-card-hover: inset 0 0 0 1px rgb(255 255 255 / 0.12), 0 2px 4px rgb(0 0 0 / 0.3), 0 14px 28px -6px rgb(0 0 0 / 0.45);

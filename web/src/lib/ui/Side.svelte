@@ -34,7 +34,7 @@
     align-items: center;
     gap: var(--wa-space-xs);
     min-height: var(--uf-card-head);
-    padding-inline: var(--uf-card-pad) 8px;
+    padding-inline: var(--uf-card-pad) var(--uf-space-sm);
   }
   .body {
     flex: 1;

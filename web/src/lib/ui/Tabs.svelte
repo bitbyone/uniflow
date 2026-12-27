@@ -25,11 +25,20 @@
   const at = $derived(
     tabs.map((t) => t.href ?? '').filter((h) => h && (page.url.pathname === h || page.url.pathname.startsWith(`${h}/`))).sort((a, b) => b.length - a.length)[0],
   )
+
+  // The one that is on is in sight, where they do not all fit.
+  let box = $state<HTMLElement>()
+  $effect(() => {
+    void at
+    void value
+    const on = box?.querySelector<HTMLElement>('.on')
+    if (box && on) box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2
+  })
 </script>
 
-<div class={['tabs', { small }]}>
+<div class={['tabs', { small }]} bind:this={box}>
   {#each tabs as t (t.href ?? t.value)}
-    {#snippet inside()}{#if t.persona}<Avatar small icon={t.persona.icon} face={t.persona.face} />{/if}{t.label}{#if t.count !== undefined}<span class="count">{t.count}</span>{/if}{#if t.waiting}<span class="waiting">{t.waiting}</span>{/if}{/snippet}
+    {#snippet inside()}{#if t.persona}<Avatar tiny icon={t.persona.icon} face={t.persona.face} />{/if}{t.label}{#if t.count !== undefined}<span class="count">{t.count}</span>{/if}{#if t.waiting}<span class="waiting">{t.waiting}</span>{/if}{/snippet}
     {#if t.href}
       <a href={t.href} class:on={t.href === at} aria-current={t.href === at ? 'page' : undefined}>{@render inside()}</a>
     {:else}
@@ -40,11 +49,12 @@
 
 <style>
   .tabs {
+    position: relative;
     display: flex;
-    gap: 2px;
+    gap: var(--wa-space-3xs);
     width: max-content;
     max-width: 100%;
-    padding: 3px;
+    padding: var(--wa-space-3xs);
     border-radius: var(--uf-radius-tray);
     background: var(--uf-tray);
     overflow-x: auto;
@@ -55,13 +65,13 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 7px;
+    gap: var(--uf-space-sm);
     height: 28px;
     min-height: 0;
     margin: 0;
-    padding: 0 12px;
+    padding: 0 var(--wa-space-s);
     border: none;
-    border-radius: calc(var(--uf-radius-tray) - 3px);
+    border-radius: calc(var(--uf-radius-tray) - var(--wa-space-3xs));
     background: none;
     color: var(--wa-color-text-quiet);
     font: inherit;
@@ -74,7 +84,7 @@
   }
   .small :is(a, button) {
     height: 24px;
-    padding-inline: 9px;
+    padding-inline: var(--uf-space-sm);
     font-size: var(--wa-font-size-xs);
   }
   a:hover,
@@ -87,7 +97,7 @@
     box-shadow: var(--uf-shadow-tab);
   }
   .waiting {
-    padding: 2px 6px;
+    padding: var(--wa-space-3xs) var(--wa-space-xs);
     border-radius: var(--uf-radius-chip);
     background: var(--uf-waiting-fill);
     color: var(--uf-waiting-text);

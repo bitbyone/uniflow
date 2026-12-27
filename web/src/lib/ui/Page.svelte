@@ -42,7 +42,7 @@
       <div class="subtitle row tight">{@render subtitle()}</div>
     {/if}
   </div>
-  {#if actions}<div class="row tight">{@render actions()}</div>{/if}
+  {#if actions}<div class="row tight actions">{@render actions()}</div>{/if}
 </header>
 
 {#if tabs}<div class="tabs"><Tabs {tabs} value={tab} onpick={ontab} /></div>{/if}
@@ -53,7 +53,7 @@
   .crumbs {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--uf-space-sm);
     height: 48px;
     padding: 0 var(--uf-page-pad);
     color: var(--wa-color-text-quiet);
@@ -76,10 +76,15 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--wa-space-s) var(--wa-space-m);
-    padding: 4px var(--uf-page-pad) 0;
+    padding: var(--wa-space-2xs) var(--uf-page-pad) 0;
   }
   header > .grow {
     flex: 1 1 15rem;
+  }
+  /* On a row of their own too they are at the right, where the thumb is. */
+  .actions {
+    justify-content: flex-end;
+    margin-inline-start: auto;
   }
   /* A task's title may be all its first message said. */
   h1 {
@@ -91,20 +96,22 @@
     overflow-wrap: anywhere;
   }
   .subtitle {
-    margin-top: 1px;
+    margin-top: var(--wa-space-3xs);
     color: var(--wa-color-text-quiet);
     font-size: var(--wa-font-size-s);
   }
   .tabs {
-    padding: 12px var(--uf-page-pad) 0;
+    padding: var(--wa-space-s) var(--uf-page-pad) 0;
   }
   .body {
-    padding: 14px var(--uf-page-pad) var(--uf-page-pad);
+    padding: var(--wa-space-m) var(--uf-page-pad) var(--uf-page-pad);
   }
   /* A phone's bar on top already says where one is and searches. */
   @media (max-width: 700px) {
     .crumbs {
-      height: 36px;
+      height: auto;
+      padding-top: var(--uf-page-pad);
+      padding-bottom: var(--wa-space-2xs);
     }
   }
 </style>

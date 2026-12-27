@@ -98,10 +98,11 @@
   }
   .bar {
     display: flex;
-    gap: 2px;
+    gap: var(--wa-space-3xs);
     height: 10px;
   }
   .bar i {
+    margin: 0;
     flex-basis: 0;
     min-width: 3px;
     background: var(--c);
@@ -110,7 +111,7 @@
   .legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px var(--wa-space-m);
+    gap: var(--wa-space-3xs) var(--wa-space-m);
     color: var(--wa-color-text-quiet);
     font-size: var(--wa-font-size-xs);
   }
@@ -119,28 +120,31 @@
     flex: none;
     width: 9px;
     height: 9px;
-    margin-inline-end: 5px;
+    margin-inline-end: var(--wa-space-2xs);
     background: var(--c);
     border-radius: 3px;
   }
   .parts {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--wa-space-s);
+    gap: var(--wa-space-m);
     padding: var(--wa-space-s) var(--uf-card-pad) var(--wa-space-m);
     overflow-y: auto;
   }
   .part {
     display: grid;
-    gap: 4px;
+    gap: var(--wa-space-xs);
     min-width: 0;
   }
   .part button {
     display: flex;
     width: 100%;
+    /* Web Awesome gives every button the height of a control. */
+    height: auto;
+    min-height: 0;
     min-width: 0;
     align-items: baseline;
-    gap: 6px;
+    gap: var(--wa-space-xs);
     padding: 0;
     border: 0;
     background: none;
@@ -168,7 +172,7 @@
   }
   pre {
     margin: 0;
-    padding: 9px 11px;
+    padding: var(--uf-space-sm) var(--wa-space-s);
     overflow-wrap: anywhere;
     white-space: pre-wrap;
     font: var(--wa-font-size-xs) / 1.55 var(--wa-font-family-code);

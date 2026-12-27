@@ -87,8 +87,18 @@
   }
   .steps {
     display: grid;
-    gap: var(--wa-space-2xs);
+    gap: var(--uf-space-sm);
     margin: 0;
     padding-inline-start: var(--wa-space-l);
+  }
+  .steps wa-button {
+    margin-inline-start: var(--wa-space-2xs);
+  }
+  @media (max-width: 700px) {
+    .steps wa-button {
+      display: block;
+      width: max-content;
+      margin: var(--wa-space-xs) 0 0;
+    }
   }
 </style>

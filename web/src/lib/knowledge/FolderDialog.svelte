@@ -103,7 +103,7 @@
     display: grid;
     max-height: 16rem;
     overflow-y: auto;
-    padding: 4px;
+    padding: var(--wa-space-2xs);
     background: var(--uf-sunken);
     border-radius: var(--uf-radius-control);
   }
@@ -114,7 +114,7 @@
     width: 100%;
     height: auto;
     min-height: 34px;
-    padding: 4px 10px 4px calc(10px + var(--deep) * 16px);
+    padding: var(--wa-space-2xs) var(--wa-space-s) var(--wa-space-2xs) calc(var(--wa-space-s) + var(--deep) * var(--wa-space-m));
     border: 0;
     border-radius: var(--uf-radius-chip);
     background: none;

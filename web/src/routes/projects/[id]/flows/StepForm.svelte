@@ -5,6 +5,7 @@
   import { ASK, DONE, FAIL, kindOf, read, removeStep, renameStep, setField, setKind, setOn, text, type FlowDef, type StepKind } from '#lib/flow.ts'
   import { label, type Offered } from '#lib/offers.ts'
   import type { Persona } from '#lib/types.ts'
+  import Avatar from '#lib/ui/Avatar.svelte'
 
   let {
     source,
@@ -66,7 +67,7 @@
   {:else}
     <div class="row tight ends">
       <wa-select size="s" label="Persona" class="wide" value={step.persona ?? ''} onchange={field('persona')}>
-        {#each team as m (m)}<wa-option value={m}>{personas.find((p) => p.name === m)?.display_name ?? m}</wa-option>{/each}
+        {#each team as m (m)}{@const p = personas.find((x) => x.name === m)}<wa-option value={m}><Avatar tiny slot="start" icon={p?.icon} face={p?.face} />{p?.display_name ?? m}</wa-option>{/each}
       </wa-select>
       {#if offer?.asked}
         <wa-select size="s" label="Model" value={step.model || '-'} onchange={(e: Event) => edit((d) => setField(d, name, 'model', value(e) === '-' ? '' : value(e)))}>

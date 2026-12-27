@@ -28,6 +28,7 @@ type API interface {
 	GetUserInfoContext(ctx context.Context, user string, opts ...slack.GetUserInfoOption) (*slack.User, error)
 	// A plan's channels.
 	GetConversationsContext(ctx context.Context, p *slack.GetConversationsParameters) ([]slack.Channel, string, error)
+	GetConversationInfoContext(ctx context.Context, input *slack.GetConversationInfoInput) (*slack.Channel, error)
 	JoinConversationContext(ctx context.Context, channelID string) (*slack.Channel, string, []string, error)
 	CreateConversationContext(ctx context.Context, p slack.CreateConversationParams) (*slack.Channel, error)
 	InviteUsersToConversationContext(ctx context.Context, channelID string, users ...string) (*slack.Channel, error)
@@ -61,13 +62,14 @@ type Adapter struct {
 	log      *slog.Logger
 
 	mu     sync.Mutex
-	names  map[string]string // Slack user id → display name
-	status map[int64]string  // task → status text last shown
-	me     string            // uniflow's own user id
+	names  map[string]string       // Slack user id → display name
+	status map[int64]string        // task → status text last shown
+	me     *slack.AuthTestResponse // uniflow itself, and its workspace
+	seen   map[string]seenChannel
 }
 
 func New(api API, t *tasks.Service, p *projects.Service, g Guard, log *slog.Logger) *Adapter {
-	return &Adapter{api: api, tasks: t, projects: p, guard: g, log: log, names: map[string]string{}, status: map[int64]string{}}
+	return &Adapter{api: api, tasks: t, projects: p, guard: g, log: log, names: map[string]string{}, status: map[int64]string{}, seen: map[string]seenChannel{}}
 }
 
 // Incoming is a person's message in a channel.
@@ -172,26 +174,35 @@ func (a *Adapter) called(ctx context.Context, p projects.Project, text string) (
 // withoutMe takes uniflow's own mention out of a message, unless nothing
 // is left then.
 func (a *Adapter) withoutMe(ctx context.Context, text string) string {
-	a.mu.Lock()
-	me := a.me
-	a.mu.Unlock()
-	if me == "" {
-		who, err := a.api.AuthTestContext(ctx)
-		if err != nil {
-			a.log.Warn("ask Slack who uniflow is", "err", err)
-			return text
-		}
-		me = who.UserID
-		a.mu.Lock()
-		a.me = me
-		a.mu.Unlock()
+	me, err := a.whoami(ctx)
+	if err != nil {
+		a.log.Warn("ask Slack who uniflow is", "err", err)
+		return text
 	}
-	mention := "<@" + me + ">"
+	mention := "<@" + me.UserID + ">"
 	if !strings.Contains(text, mention) {
 		return text
 	}
 	bare := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(strings.ReplaceAll(text, mention, "")), ",:"))
 	return cmpOr(bare, "Hello")
+}
+
+// whoami is uniflow itself in Slack, with its workspace; asked once.
+func (a *Adapter) whoami(ctx context.Context) (*slack.AuthTestResponse, error) {
+	a.mu.Lock()
+	me := a.me
+	a.mu.Unlock()
+	if me != nil {
+		return me, nil
+	}
+	me, err := a.api.AuthTestContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	a.me = me
+	a.mu.Unlock()
+	return me, nil
 }
 
 // mayWrite reports whether a message may go to the task: one that would

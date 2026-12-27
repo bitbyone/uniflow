@@ -196,6 +196,11 @@ export interface Overview {
   week: Spent
   by_persona: (Spent & { persona: string })[]
   last_activity: string | null
+  latest: Task | null
+  // What goes on, what waits for a person first.
+  now: { task_id: number; persona: string; question: boolean; text: string; since: string }[]
+  // The tasks opened each of the last days, today the last.
+  days: { date: string; tasks: number }[]
 }
 
 export interface Spent {
@@ -676,4 +681,18 @@ export interface Approvers {
   // Those in Slack who could be named.
   people: Approver[]
   problem?: string
+}
+
+// What Slack says of a project's channel; without a name it is one
+// uniflow does not see.
+export interface SlackChannel {
+  id: string
+  name: string
+  about: string
+  private: boolean
+  people: number
+  member: boolean
+  // The workspace's ID, and the channel's page.
+  team: string
+  url: string
 }

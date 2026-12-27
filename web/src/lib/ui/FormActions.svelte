@@ -19,10 +19,27 @@
 </script>
 
 <ErrorNote {error} />
-<div class="row tight">
-  {@render children?.()}
-  <span class="grow"></span>
+<div class="row tight end">
+  <div class="row tight extra">{@render children?.()}</div>
   {#if saved}<span class="small ok"><wa-icon name="circle-check"></wa-icon> Saved</span>{/if}
   {#if oncancel}<wa-button onclick={oncancel}>{cancel}</wa-button>{/if}
   <wa-button variant="brand" type={onsubmit ? 'button' : 'submit'} onclick={onsubmit} loading={busy} {disabled}>{label}</wa-button>
 </div>
+
+<style>
+  .end {
+    justify-content: flex-end;
+  }
+  .extra {
+    flex: 1;
+  }
+  /* A phone: the buttons stay together, under the rest. */
+  @media (max-width: 700px) {
+    .extra {
+      flex-basis: 100%;
+    }
+    .extra:not(:has(*)) {
+      display: none;
+    }
+  }
+</style>

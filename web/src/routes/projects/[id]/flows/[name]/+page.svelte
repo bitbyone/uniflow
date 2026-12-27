@@ -99,14 +99,15 @@
     <wa-button appearance="plain" href="/projects/{data.id}/flows"><wa-icon slot="start" name="arrow-left"></wa-icon> Flows</wa-button>
     <h2>{parsed.def?.name || (isNew ? 'New flow' : data.name)}</h2>
     {#if project.default_flow === data.name}<span class="tag brand">Default</span>{/if}
-    <span class="grow"></span>
-    {#if !isNew}
-      <wa-button variant="danger" appearance="plain" loading={remove.isPending} onclick={() => confirm(`Remove flow ${data.name}?`) && remove.mutate()}>
-        <wa-icon slot="start" name="trash"></wa-icon> Remove
-      </wa-button>
-    {/if}
-    <wa-button disabled={!changed} onclick={() => (source = saved)}>Undo changes</wa-button>
-    <wa-button variant="brand" loading={save.isPending} disabled={(!changed && !isNew) || !!parsed.error || errors.length > 0} onclick={() => save.mutate()}>Save</wa-button>
+    <div class="row tight buttons">
+      {#if !isNew}
+        <wa-button variant="danger" appearance="plain" loading={remove.isPending} onclick={() => confirm(`Remove flow ${data.name}?`) && remove.mutate()}>
+          <wa-icon slot="start" name="trash"></wa-icon> Remove
+        </wa-button>
+      {/if}
+      <wa-button disabled={!changed} onclick={() => (source = saved)}>Undo changes</wa-button>
+      <wa-button variant="brand" loading={save.isPending} disabled={(!changed && !isNew) || !!parsed.error || errors.length > 0} onclick={() => save.mutate()}>Save</wa-button>
+    </div>
   </div>
 
   {#if parsed.error}
@@ -140,6 +141,15 @@
 {/if}
 
 <style>
+  .buttons {
+    flex: 1;
+    justify-content: flex-end;
+  }
+  @media (max-width: 700px) {
+    .buttons {
+      flex-basis: 100%;
+    }
+  }
   .editor {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);

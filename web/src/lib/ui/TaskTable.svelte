@@ -64,8 +64,9 @@
 <style>
   .who {
     display: flex;
+    min-width: 0;
     align-items: center;
-    gap: 7px;
+    gap: var(--uf-space-sm);
   }
   table {
     table-layout: fixed;
@@ -105,8 +106,8 @@
       display: none;
     }
     tr {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: auto minmax(0, max-content) minmax(0, max-content) minmax(max-content, 1fr);
       align-items: center;
       gap: var(--wa-space-2xs) var(--wa-space-s);
       padding: var(--wa-space-s) var(--uf-card-pad);
@@ -124,7 +125,9 @@
       display: none;
     }
     .title {
-      flex: 1 1 100%;
+      grid-column: 1 / -1;
+      /* Its words do not make the row wider. */
+      contain: inline-size;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       line-clamp: 2;
@@ -141,13 +144,13 @@
     }
     .updated {
       order: 3;
+      grid-column: -2;
       width: auto;
-      margin-inline-start: auto;
       font-size: var(--wa-font-size-xs);
     }
     .status {
       order: 4;
-      flex: 1 1 100%;
+      grid-column: 1 / -1;
       font-size: var(--wa-font-size-xs);
     }
   }

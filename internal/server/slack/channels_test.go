@@ -23,3 +23,26 @@ func TestAFoundChannelTheAppIsNotInIsJoined(t *testing.T) {
 		t.Fatalf("it says %v", err)
 	}
 }
+
+func TestAChannelIsAskedAboutOnceAMinute(t *testing.T) {
+	f := newFixture(t)
+	for range 2 {
+		c, err := f.slack.Channel(f.ctx, "CIN")
+		f.must(err)
+		if c.Name != "inside" || c.About != "What we plan" || c.People != 3 || !c.Member || c.Private || c.Team != "T1" || c.URL != "https://acme.slack.com/archives/CIN" {
+			t.Fatalf("the channel is %+v", c)
+		}
+	}
+	if f.api.infos != 1 {
+		t.Fatalf("asked %d times", f.api.infos)
+	}
+}
+
+func TestAChannelTheAppDoesNotSeeHasNoName(t *testing.T) {
+	f := newFixture(t)
+	c, err := f.slack.Channel(f.ctx, "CHIDDEN")
+	f.must(err)
+	if c.ID != "CHIDDEN" || c.Name != "" || c.Member {
+		t.Fatalf("the channel is %+v", c)
+	}
+}

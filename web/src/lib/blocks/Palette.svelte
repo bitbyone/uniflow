@@ -76,7 +76,7 @@
   .picks {
     display: grid;
     align-content: start;
-    gap: 4px;
+    gap: var(--wa-space-2xs);
     min-height: 0;
     overflow-y: auto;
   }
@@ -85,8 +85,8 @@
     align-items: center;
     gap: var(--wa-space-xs);
     min-width: 0;
-    min-height: 44px;
-    padding: 5px 4px 5px 8px;
+    min-height: var(--uf-block-row);
+    padding: var(--wa-space-2xs) var(--wa-space-2xs) var(--wa-space-2xs) var(--uf-space-sm);
     background: var(--uf-sunken);
     border-radius: var(--uf-radius-control);
   }

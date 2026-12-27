@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { AgentText, AgentTool, Approver, Approvers, BlockAgent, BlockChange, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, Layout, LiveEvent, LogLine, Look, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
+import type { AgentText, AgentTool, Approver, Approvers, BlockAgent, BlockChange, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, Layout, LiveEvent, LogLine, Look, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, SlackChannel, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -71,6 +71,7 @@ export const api = {
   reach: (id: number) => call<{ project_id: number; persona: string }[]>('GET', `/api/blocks/${id}/reach`),
   texts: () => call<{ texts: AgentText[]; tools: AgentTool[] }>('GET', '/api/texts'),
   saveText: (key: string, text: string) => call<void>('PUT', `/api/texts/${key}`, { text }),
+  channels: () => call<SlackChannel[]>('GET', '/api/slack/channels'),
   approvers: () => call<Approvers>('GET', '/api/approvers'),
   saveApprovers: (as: Approver[]) => call<void>('PUT', '/api/approvers', as),
   savePersona: (p: Persona) => call<Persona>('PUT', `/api/personas/${encodeURIComponent(p.name)}`, p),
@@ -105,9 +106,31 @@ export const api = {
 }
 
 // onEvents calls back with every live event until the returned function is
-// called; the browser reconnects on its own.
-export function onEvents(f: (e: LiveEvent) => void): () => void {
-  const src = new EventSource('/api/events')
-  src.onmessage = (m) => f(JSON.parse(m.data))
-  return () => src.close()
+// called. missed is called when it is connected again: a phone asleep, or
+// the server restarted, and what happened since is not told.
+export function onEvents(f: (e: LiveEvent) => void, missed: () => void): () => void {
+  let src: EventSource
+  let before = false
+  let hidden = 0
+  function connect() {
+    src?.close()
+    src = new EventSource('/api/events')
+    src.onmessage = (m) => f(JSON.parse(m.data))
+    src.onopen = () => {
+      if (before) missed()
+      before = true
+    }
+  }
+  // The browser connects again on its own, unless it gave up; and one that
+  // slept may hold a dead connection for an open one.
+  function shown() {
+    if (document.hidden) hidden = Date.now()
+    else if (src.readyState === EventSource.CLOSED || Date.now() - hidden > 30_000) connect()
+  }
+  connect()
+  document.addEventListener('visibilitychange', shown)
+  return () => {
+    document.removeEventListener('visibilitychange', shown)
+    src.close()
+  }
 }
