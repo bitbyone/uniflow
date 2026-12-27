@@ -44,6 +44,10 @@ The stack is described in [ADR 0007](adr/0007-web-ui-stack.md).
 - **Forms:** read Web Awesome's values with `#lib/dom.ts` (`value(e)`,
   `checked(e)`) in `oninput` / `onchange` handlers. A form over the page is
   a `Dialog`; it closes by `open`, and `onclose` runs once it is gone.
+  One for something new is `fresh` and starts in its first field; one
+  for what there is does not, as the person may only look. Ask with
+  `confirmed` (`#lib/ui/confirm.svelte.ts`) before what is not undone,
+  never with the browser's own dialogs.
 - **Look:** `web/src/styles/tokens.css` is the one place that says a
   colour, a shadow, a radius or a size, for light and dark
   ([ADR 0026](adr/0026-the-web-ui-has-a-design-system.md)). Use a token by
@@ -74,6 +78,11 @@ The stack is described in [ADR 0007](adr/0007-web-ui-stack.md).
   or a poll with a deadline will do.
 - Integration tests carry `//go:build integration` and start what they
   need with testcontainers. `make test-integration` runs them.
+- `make test-browser` runs `web/test` in Chromium and, as a phone, in
+  WebKit, with Playwright, against the built SPA and a server on
+  `memstore`. A test there does what a person does and reads what they
+  see; what is the domain's is tested in Go. Each makes a persona of its
+  own (`web/test/helpers.ts`), as they share a server.
 - `make check` runs `golangci-lint`, `go test ./...` (archtest included)
   and the web build, as CI does.
 

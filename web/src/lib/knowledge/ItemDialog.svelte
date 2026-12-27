@@ -40,7 +40,7 @@
   }))
 </script>
 
-<Dialog title={item.data?.name ?? (kind === 'skill' ? 'Write a skill' : 'Write a document')} size="xl" bind:open {onclose}
+<Dialog title={item.data?.name ?? (kind === 'skill' ? 'Write a skill' : 'Write a document')} size="xl" bind:open fresh={!id} {onclose}
   onsubmit={own && loaded ? () => save.mutate() : undefined} busy={save.isPending} error={save.error} disabled={kind === 'doc' && !text.trim()} note="New runs use it; running ones keep what they got.">
   <ErrorNote error={item.error} />
   {#if !loaded && !item.error}

@@ -242,7 +242,7 @@ func (s *Service) Preview(ctx context.Context, projectID int64, name string) (Pr
 		}
 		out.Lead, out.Flow = name == p.Persona, p.DefaultFlow
 	}
-	out.Tree, out.Parts, out.MCPTokens, out.Tokens = b.tree, b.parts, b.mcp.Tokens, b.tokens()
+	out.Tree, out.Parts, out.MCPTokens, out.Tokens = b.tree, append([]Part{}, b.parts...), b.mcp.Tokens, b.tokens()
 	out.Knowledge = append([]knowledge.Choice{}, b.knowledge.Choices...)
 	out.Links = b.links
 	out.MCP = append([]mcps.Choice{}, b.mcp.Choices...)

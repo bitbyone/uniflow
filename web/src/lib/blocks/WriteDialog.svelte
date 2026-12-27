@@ -30,7 +30,7 @@
   let w = $state<Written>(untrack(() => ({ name, text, heading: false, library: kind === 'group' })))
 </script>
 
-<Dialog {title} size={kind === 'text' ? 'xl' : 's'} bind:open {onclose} onsubmit={() => onsave($state.snapshot(w))} {busy} {error} disabled={!w.name.trim()}
+<Dialog {title} size={kind === 'text' ? 'xl' : 's'} bind:open fresh={!text} {onclose} onsubmit={() => onsave($state.snapshot(w))} {busy} {error} disabled={!w.name.trim()}
   label={kind === 'group' ? 'Make the group' : 'Save'}>
   <wa-input label="Name" required placeholder={kind === 'group' ? 'Company culture' : 'How we name branches'} value={w.name} oninput={(e: Event) => (w.name = value(e))}></wa-input>
   {#if kind === 'text'}

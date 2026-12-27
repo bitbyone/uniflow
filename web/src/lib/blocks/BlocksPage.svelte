@@ -18,6 +18,7 @@
   import { keys, q, queryClient } from '#lib/queries.ts'
   import type { Block, BlockAgent, BlockChange, BlockKind, KnowledgeKind, MCPServer } from '#lib/types.ts'
   import Card from '#lib/ui/Card.svelte'
+  import { confirmed } from '#lib/ui/confirm.svelte.ts'
   import Empty from '#lib/ui/Empty.svelte'
   import ErrorNote from '#lib/ui/ErrorNote.svelte'
   import AddDialog from './AddDialog.svelte'
@@ -135,7 +136,7 @@
     const says = (text: string) => (t.server ? placed(text).some((p) => p.key.startsWith(`mcp.${t.server!.id}.`)) : at.test(text))
     return bs.all.filter((b) => b.kind === 'text' && says(b.text)).map((b) => b.name)
   }
-  function run(a: Do, t: Thing) {
+  async function run(a: Do, t: Thing) {
     switch (a) {
       case 'open':
         return open(t)
@@ -149,16 +150,16 @@
         return apply({ overrides: brings(t).map((id) => ({ ...own, block_id: id, off: a === 'off', replacement: bs.override(id)?.replacement ?? 0 })) })
       case 'company':
         if (t.block.id > 0) {
-          if (!confirm(`Make ${t.name} the company's? Every project can use it then, with all it holds and names.`)) return
+          if (!(await confirmed({ title: `Make ${t.name} the company's?`, lines: ['Every project can use it then, with all it holds and names.'], label: 'Make it the company\'s' }))) return
           return act.mutate(() => api.shareBlock(t.block.id))
         }
         return act.mutate(() => (t.server ? api.shareMCP(t.server.id) : t.source ? api.shareSource(t.source.id) : api.shareItem(t.item!.id)))
       case 'remove': {
         const used = t.block.id > 0 ? bs.usedIn(t.block.id, names) : []
         const named = namedIn(t)
-        const lines = [`Remove ${t.name}?`, used.length ? `It is in ${used.join(', ')}.` : '', named.length ? `${named.join(', ')} ${named.length === 1 ? 'names' : 'name'} it.` : '',
+        const lines = [used.length ? `It is in ${used.join(', ')}.` : '', named.length ? `${named.join(', ')} ${named.length === 1 ? 'names' : 'name'} it.` : '',
           getting(t).length ? 'Whoever gets it loses it, from their next run on.' : '']
-        if (!confirm(lines.filter(Boolean).join('\n'))) return
+        if (!(await confirmed({ title: `Remove ${t.name}?`, lines, label: 'Remove', danger: true }))) return
         if (t.block.id > 0) return apply({ delete: [t.block.id] })
         return act.mutate(() => (t.server ? api.removeMCP(t.server.id) : t.source ? api.removeSource(t.source.id) : api.removeItem(t.item!.id)))
       }

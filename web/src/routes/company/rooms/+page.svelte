@@ -53,7 +53,7 @@
 </Page>
 
 {#if creating}
-  <Dialog title="New room" size="s" bind:open onclose={() => (creating = null)} onsubmit={() => creating && create.mutate(creating)} label="Create" busy={create.isPending} error={create.error}>
+  <Dialog title="New room" size="s" bind:open fresh onclose={() => (creating = null)} onsubmit={() => creating && create.mutate(creating)} label="Create" busy={create.isPending} error={create.error}>
     <wa-input label="Name" required placeholder="all-hands" value={creating.name} oninput={(e: Event) => creating && (creating.name = value(e))}></wa-input>
     <wa-select label="Env" required value={creating.env} onchange={(e: Event) => creating && (creating.env = value(e))} hint="where its agents run">
       {#each envs as env (env)}<wa-option value={env}>{env}</wa-option>{/each}

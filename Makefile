@@ -3,7 +3,7 @@ PREFIX        ?= $(HOME)/.local
 VERSION       ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 DEV           := .dev
 
-.PHONY: help install check lint test test-integration web web-check build dev kroki-up kroki-down clean
+.PHONY: help install check lint test test-integration test-browser web web-check build dev kroki-up kroki-down clean
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -23,6 +23,9 @@ test: ## fast tests: domain, adapters, end to end in one process
 
 test-integration: ## integration tests on real PostgreSQL (testcontainers, needs Docker)
 	go test -tags integration ./...
+
+test-browser: web ## the web UI in browsers, on a server in memory (once: cd web && pnpm exec playwright install chromium webkit)
+	go test -tags browser -count 1 -run TestTheWebUI ./internal/e2e
 
 web/node_modules: web/package.json web/pnpm-lock.yaml
 	cd web && pnpm install --frozen-lockfile

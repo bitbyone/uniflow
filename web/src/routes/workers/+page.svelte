@@ -5,6 +5,7 @@
   import { envNames } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
   import type { Gap, MachineSecret, Token, Worker, WorkerSettings } from '#lib/types.ts'
+  import { confirmed } from '#lib/ui/confirm.svelte.ts'
   import Card from '#lib/ui/Card.svelte'
   import Dialog from '#lib/ui/Dialog.svelte'
   import ErrorNote from '#lib/ui/ErrorNote.svelte'
@@ -45,8 +46,8 @@
   const dropToken = createMutation(() => ({ mutationFn: (t: Token) => api.removeToken(t.service, t.env) }))
   const error = $derived(approve.error ?? remove.error ?? workers.error ?? check.error ?? dropToken.error ?? tokens.error)
 
-  function removeToken(t: Token) {
-    if (confirm(`Forget the ${t.service} token? Each worker takes it out of its keychain.`)) dropToken.mutate(t)
+  async function removeToken(t: Token) {
+    if (await confirmed({ title: `Forget the ${t.service} token?`, lines: ['Each worker takes it out of its keychain.'], label: 'Forget it', danger: true })) dropToken.mutate(t)
   }
 
   const tokenState = { kept: 'done', sending: 'active', failed: 'failed', offline: 'idle' } as const
@@ -72,8 +73,8 @@
     open = true
   }
 
-  function removeWorker(w: Worker) {
-    if (confirm(`Remove worker ${w.id}? It has to register again to come back.`)) remove.mutate(w.id)
+  async function removeWorker(w: Worker) {
+    if (await confirmed({ title: `Remove worker ${w.id}?`, lines: ['It has to register again to come back.'], label: 'Remove', danger: true })) remove.mutate(w.id)
   }
 </script>
 

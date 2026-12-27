@@ -7,6 +7,7 @@
   import { faces, faceURL, ownFace } from '#lib/format.ts'
   import { keys, q } from '#lib/queries.ts'
   import Avatar from '#lib/ui/Avatar.svelte'
+  import { confirmed } from '#lib/ui/confirm.svelte.ts'
   import ErrorNote from '#lib/ui/ErrorNote.svelte'
   import PictureDialog from './PictureDialog.svelte'
   import { load } from './picture.ts'
@@ -60,9 +61,10 @@
     if (img) placing = img
     else place.mutate(faceURL(face))
   }
-  function ask() {
+  async function ask() {
     const who = having(face)
-    if (confirm(['Delete this picture for good?', who.length ? `${who.join(', ')} will have the emoji instead.` : ''].filter(Boolean).join('\n'))) remove.mutate(face)
+    const lines = [who.length ? `${who.join(', ')} will have the emoji instead.` : 'No persona has it.']
+    if (await confirmed({ title: 'Delete this picture?', lines, label: 'Delete', danger: true })) remove.mutate(face)
   }
 </script>
 

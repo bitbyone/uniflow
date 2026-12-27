@@ -18,7 +18,7 @@
   }))
 </script>
 
-<Dialog title="Skills from git" bind:open {onclose}
+<Dialog title="Skills from git" bind:open fresh {onclose}
   onsubmit={() => add.mutate()} label="Add" busy={add.isPending} disabled={!url.trim()} error={add.error}>
   <wa-input label="Repository" required placeholder="https://github.com/owner/repo" value={url} oninput={(e: Event) => (url = value(e))}
     hint="A link to a branch or a folder works too. A private repository is read with the git login of uniflow's machine."></wa-input>
