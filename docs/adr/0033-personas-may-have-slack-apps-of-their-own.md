@@ -1,6 +1,6 @@
 # 0033. Personas may have Slack apps of their own
 
-- Status: proposed, on trial with one persona
+- Status: accepted, after a trial with one persona on the free plan
 - Date: 2026-12-27
 
 ## Context
@@ -40,6 +40,6 @@ the person's. Slack asks for no review while it serves its own workspace.
 - The user token can make and install apps in the person's name: it is the
   strongest secret uniflow has.
 - The free plan allows ten apps. Whether apps made by another count is not
-  documented; the trial shows.
-- Once it holds, all personas are given one, and the public address of
-  ADR 0031 goes.
+  documented, and one app did not show it; Slack's refusal is shown to
+  the person, and the persona keeps posting through uniflow's app.
+- Once all personas have one, the public address of ADR 0031 can go.
