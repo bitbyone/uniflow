@@ -657,8 +657,10 @@ a.more:hover {
     padding-block: var(--wa-space-s);
   }
 
-  /* iOS zooms into a field with smaller text. */
-  :is(wa-input, wa-textarea, wa-select) {
-    font-size: 1rem;
+  /* iOS, and only it, zooms into a field with smaller text. */
+  @supports (-webkit-touch-callout: none) {
+    :is(wa-input, wa-textarea, wa-select) {
+      font-size: 1rem;
+    }
   }
 }

@@ -77,6 +77,9 @@
     width: 180px;
   }
   @media (max-width: 700px) {
+    .filters {
+      --uf-control-s: 30px;
+    }
     .search {
       width: 100%;
     }
