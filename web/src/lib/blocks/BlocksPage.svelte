@@ -306,7 +306,7 @@
                 <p class="quiet small">Empty.</p>
               {/each}
               {#if mine(t)}
-                <div><wa-button size="s" onclick={() => (filling = t.block.id)}><wa-icon slot="start" name="plus"></wa-icon> Add to {t.name}</wa-button></div>
+                <div class="fill"><wa-button size="s" onclick={() => (filling = t.block.id)}><wa-icon slot="start" name="plus"></wa-icon> Add to {t.name}</wa-button></div>
               {/if}
             {/if}
           </div>
@@ -452,6 +452,9 @@
     gap: var(--wa-space-2xs);
   }
   @media (max-width: 700px) {
+    .fill {
+      text-align: end;
+    }
     .search {
       flex: 1;
       width: auto;

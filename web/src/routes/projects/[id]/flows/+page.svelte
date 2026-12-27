@@ -43,7 +43,7 @@
     <Card title="Free">
       <div class="stack tight">
         <p class="quiet small">The lead, {project.persona}, decides whom to bring in and when.</p>
-        <div class="row tight">{@render choice('')}</div>
+        <div class="row tight end">{@render choice('')}</div>
       </div>
     </Card>
     {#each flows as f (f.name)}
@@ -54,9 +54,9 @@
         <div class="stack tight">
           <p class="quiet small">{f.def?.description || 'No description.'}</p>
           <div class="row tight">
-            {@render choice(f.name)}
-            <span class="grow"></span>
             <span class="quiet small">{Object.keys(f.def?.steps ?? {}).length} steps · starts at {f.def?.start ?? '?'}</span>
+            <span class="grow"></span>
+            {@render choice(f.name)}
           </div>
         </div>
       </Card>
@@ -65,13 +65,19 @@
 {/if}
 
 <style>
-  /* Its words start where those above it do. */
+  /* Its words end where the card's do. */
   wa-button[appearance='plain'] {
-    margin-inline-start: calc(-1 * var(--uf-space-sm));
+    margin-inline-end: calc(-1 * var(--uf-space-sm));
+  }
+  .end {
+    justify-content: flex-end;
   }
   @media (max-width: 700px) {
     .intro > .grow {
       flex-basis: 100%;
+    }
+    .intro {
+      justify-content: flex-end;
     }
   }
 </style>

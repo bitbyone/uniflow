@@ -42,7 +42,7 @@
       <div class="subtitle row tight">{@render subtitle()}</div>
     {/if}
   </div>
-  {#if actions}<div class="row tight">{@render actions()}</div>{/if}
+  {#if actions}<div class="row tight actions">{@render actions()}</div>{/if}
 </header>
 
 {#if tabs}<div class="tabs"><Tabs {tabs} value={tab} onpick={ontab} /></div>{/if}
@@ -80,6 +80,11 @@
   }
   header > .grow {
     flex: 1 1 15rem;
+  }
+  /* On a row of their own too they are at the right, where the thumb is. */
+  .actions {
+    justify-content: flex-end;
+    margin-inline-start: auto;
   }
   /* A task's title may be all its first message said. */
   h1 {
