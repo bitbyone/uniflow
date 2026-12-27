@@ -168,6 +168,8 @@ func (a *API) configRoutes(mux *http.ServeMux) {
 		return a.Config.SavePersona(r.Context(), p)
 	}))
 
+	a.faceRoutes(mux)
+
 	// What uniflow itself tells agents: its texts, which the person may
 	// change, and its tools as agents see them.
 	mux.HandleFunc("GET /api/texts", handle(func(r *http.Request) (any, error) {

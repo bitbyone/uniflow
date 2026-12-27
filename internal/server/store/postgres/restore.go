@@ -29,7 +29,7 @@ type Configuration struct {
 func (s *Store) Restore(ctx context.Context, c Configuration) error {
 	return s.InTx(ctx, func(ctx context.Context) error {
 		q := s.q(ctx)
-		if err := s.SaveSettings(ctx, c.Settings); err != nil {
+		if err := s.restoreSettings(ctx, c.Settings); err != nil {
 			return err
 		}
 		for _, p := range c.Personas {
@@ -62,6 +62,20 @@ func (s *Store) Restore(ctx context.Context, c Configuration) error {
 		}
 		return nil
 	})
+}
+
+func (s *Store) restoreSettings(ctx context.Context, v config.Settings) error {
+	app, err := s.seal(v.Slack.AppToken)
+	if err != nil {
+		return err
+	}
+	bot, err := s.seal(v.Slack.BotToken)
+	if err != nil {
+		return err
+	}
+	_, err = s.q(ctx).Exec(ctx, `UPDATE settings SET slack_enabled = $1, slack_app_token = $2, slack_bot_token = $3, kroki_url = $4`,
+		v.Slack.Enabled, app, bot, v.KrokiURL)
+	return err
 }
 
 func (s *Store) restoreProject(ctx context.Context, p projects.Project) error {

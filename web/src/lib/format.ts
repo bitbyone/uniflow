@@ -43,6 +43,10 @@ export function emoji(code: string): string {
 // one for where it is small.
 export const faces = ['architect', 'engineer', 'reviewer', 'tester', 'chief', 'product', 'robot']
 
+// ownFace says whether a face is one the person uploaded, named by its hash.
+export const ownFace = (face: string) => /^[0-9a-f]{64}$/.test(face)
+export const faceURL = (face: string, small = false) => (ownFace(face) ? `/avatars/${face}.png` : `/faces/${face}${small ? '-small' : ''}.svg`)
+
 // money says a cost shortly: $0.28, $12.40; nothing known, a dash.
 export function money(amount: number, currency = ''): string {
   if (!amount) return '—'

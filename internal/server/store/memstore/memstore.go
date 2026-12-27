@@ -29,6 +29,7 @@ type data struct {
 	seq         int64
 	settings    config.Settings
 	personas    map[string]config.Persona
+	faces       map[string][]byte
 	texts       map[config.TextKey]config.ChangedText
 	approvers   []config.Approver
 	projects    map[int64]projects.Project
@@ -65,7 +66,7 @@ type overridden struct {
 
 func (d *data) clone() *data {
 	c := *d
-	c.texts = maps.Clone(d.texts)
+	c.texts, c.faces = maps.Clone(d.texts), maps.Clone(d.faces)
 	c.personas, c.projects, c.workers, c.tokens = maps.Clone(d.personas), maps.Clone(d.projects), maps.Clone(d.workers), maps.Clone(d.tokens)
 	c.tasks, c.messages, c.questions = maps.Clone(d.tasks), maps.Clone(d.messages), maps.Clone(d.questions)
 	c.attachments, c.runs, c.logs = maps.Clone(d.attachments), maps.Clone(d.runs), maps.Clone(d.logs)
@@ -87,7 +88,7 @@ type Store struct {
 func New() *Store {
 	return &Store{now: time.Now, d: &data{
 		personas: map[string]config.Persona{}, projects: map[int64]projects.Project{},
-		texts:   map[config.TextKey]config.ChangedText{},
+		faces: map[string][]byte{}, texts: map[config.TextKey]config.ChangedText{},
 		workers: map[string]fleet.Worker{}, tokens: map[string]fleet.Token{}, tasks: map[int64]tasks.Task{},
 		messages: map[int64]tasks.Message{}, questions: map[int64]tasks.Question{},
 		attachments: map[int64]tasks.Attachment{}, runs: map[int64]runs.Run{}, logs: map[int64]runs.LogLine{},
@@ -171,6 +172,14 @@ func (s *Store) GetPersona(ctx context.Context, name string) (config.Persona, er
 
 func (s *Store) UpsertPersona(ctx context.Context, p config.Persona) error {
 	return do(s, ctx, func(d *data) error { p.UpdatedAt = s.now(); d.personas[p.Name] = p; return nil })
+}
+
+func (s *Store) PutFace(ctx context.Context, hash string, png []byte) error {
+	return do(s, ctx, func(d *data) error { d.faces[hash] = png; return nil })
+}
+
+func (s *Store) GetFace(ctx context.Context, hash string) ([]byte, error) {
+	return with(s, ctx, func(d *data) ([]byte, error) { return get(d.faces, hash, "face") })
 }
 
 func (s *Store) ListTexts(ctx context.Context) ([]config.ChangedText, error) {

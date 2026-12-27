@@ -86,7 +86,7 @@ flowchart LR
 | --- | --- |
 | `internal/protocol` | server ↔ worker messages, job spec, agents' tools with what is said of them |
 | `internal/server/core` | shared kernel: errors, live events, `Publisher`, transactions |
-| `core/config` | control plane settings (Slack, Kroki), personas, the texts uniflow itself tells agents (ADR 0027) |
+| `core/config` | control plane settings (Slack, Kroki), personas and the pictures uploaded for them (ADR 0031), the texts uniflow itself tells agents (ADR 0027) |
 | `core/projects` | projects: Slack channel, repositories, unibox env, lead and team, flows; rooms, a channel and its company agents (ADR 0029) |
 | `core/knowledge` | skills and documents: their sources and updates, what a run whose blocks give them gets, what each run got (ADR 0022); what texts mention and documents link to (ADR 0030) |
 | `core/mcps` | MCP servers: the sign-in to each, which of their tools agents may use, what a run whose blocks give them gets, and with which tools (ADR 0023, ADR 0024) |
@@ -181,5 +181,6 @@ agents adding to a project's knowledge base (proposed in
 [ADR 0011](adr/0011-personas-are-archetypes-projects-have-instances.md));
 an agent for managing projects; workflow graphs; routing by usage
 limits; resuming idle sessions; timeouts; web UI authentication (until
-then it is reachable over Tailscale only); a state store other than PostgreSQL (git); running as a service and
+then it is reachable over Tailscale only, but for the pictures at
+`/avatars`, ADR 0031); a state store other than PostgreSQL (git); running as a service and
 automatic deployment.

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Who it is: a persona's face, or its emoji without one, or a person.
-  import { emoji } from '#lib/format.ts'
+  import { emoji, faceURL, ownFace } from '#lib/format.ts'
 
   let { icon = '', face = '', person = false, tiny = false, small = false, large = false, title, slot }: {
     icon?: string
@@ -16,7 +16,7 @@
 </script>
 
 {#if face && !person}
-  <img class={['avatar', { tiny, small, large }]} src="/faces/{face}{small || tiny ? '-small' : ''}.svg" alt="" {title} {...{ slot }} />
+  <img class={['avatar', { tiny, small, large, own: ownFace(face) }]} src={faceURL(face, small || tiny)} alt="" {title} {...{ slot }} />
 {:else}
   <span class={['avatar', { tiny, small, large }]} {title} {...{ slot }}>{#if person}<wa-icon name="user"></wa-icon>{:else}{emoji(icon)}{/if}</span>
 {/if}
@@ -37,6 +37,11 @@
   img.avatar {
     border-radius: 0;
     background: none;
+  }
+  /* As round as the faces uniflow brings are drawn. */
+  img.own {
+    border-radius: 26.5%;
+    object-fit: cover;
   }
   .avatar wa-icon {
     font-size: 0.8rem;

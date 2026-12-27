@@ -161,6 +161,8 @@ type fixture struct {
 	d     *app.Domain
 	api   *fakeSlack
 	slack *slack.Adapter
+	// The public address of the settings.
+	public string
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -171,7 +173,7 @@ func newFixture(t *testing.T) *fixture {
 	f.must(f.d.EnsureDefaults(f.ctx))
 	_, err := f.d.Projects.Save(f.ctx, projects.Project{Name: "web", SlackChannel: "C1", Env: "dev", Persona: "engineer"})
 	f.must(err)
-	f.slack = slack.New(f.api.client(), f.d.Tasks, f.d.Projects, f.d.Runs, log)
+	f.slack = slack.New(f.api.client(), f.d.Tasks, f.d.Projects, f.d.Runs, func() string { return f.public }, log)
 	return f
 }
 

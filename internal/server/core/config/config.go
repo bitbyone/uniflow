@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -19,8 +18,8 @@ import (
 type Persona struct {
 	Name        string `json:"name" yaml:"name"`
 	DisplayName string `json:"display_name" yaml:"display_name"`
-	// Face is its picture in the web UI and in Slack, one of Faces;
-	// without one, both show Icon, a Slack emoji.
+	// Face is its picture in the web UI and in Slack, one of Faces or one
+	// the person uploaded; without one, both show Icon, a Slack emoji.
 	Icon        string `json:"icon" yaml:"icon"`
 	Face        string `json:"face" yaml:"face"`
 	Description string `json:"description" yaml:"description"`
@@ -33,14 +32,13 @@ type Persona struct {
 	UpdatedAt time.Time `json:"updated_at" yaml:"updated_at"`
 }
 
-// Faces are the pictures there are, each a file in web/static/faces,
-// and for Slack in docs/faces.
-var Faces = []string{"architect", "engineer", "reviewer", "tester", "chief", "product", "robot"}
-
 type Store interface {
 	ListPersonas(ctx context.Context) ([]Persona, error)
 	GetPersona(ctx context.Context, name string) (Persona, error)
 	UpsertPersona(ctx context.Context, p Persona) error
+	// The uploaded faces; one kept already stays as it is.
+	PutFace(ctx context.Context, hash string, png []byte) error
+	GetFace(ctx context.Context, hash string) ([]byte, error)
 	GetSettings(ctx context.Context) (Settings, error)
 	SaveSettings(ctx context.Context, s Settings) error
 	// The texts the person changed; the others are as uniflow brings them.
@@ -78,8 +76,8 @@ func (s *Service) SavePersona(ctx context.Context, p Persona) (Persona, error) {
 	if p.Agent == "" {
 		return p, fmt.Errorf("persona %s needs an agent: %w", p.Name, core.ErrInvalid)
 	}
-	if p.Face != "" && !slices.Contains(Faces, p.Face) {
-		return p, fmt.Errorf("persona %s: no face %q: %w", p.Name, p.Face, core.ErrInvalid)
+	if err := s.checkFace(ctx, p.Face); err != nil {
+		return p, fmt.Errorf("persona %s: %w", p.Name, err)
 	}
 	if p.DisplayName == "" {
 		p.DisplayName = p.Name
