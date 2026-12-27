@@ -14,18 +14,18 @@ import (
 
 // tasks.Store
 
-const taskCols = `id, project_id, title, state, status_text, coalesce(lead, ''), flow, created_by, slack_channel, slack_thread_ts, slack_status_ts, created_at, updated_at`
+const taskCols = `id, project_id, title, state, status_text, coalesce(lead, ''), flow, created_by, coalesce(from_task_id, 0), slack_channel, slack_thread_ts, slack_status_ts, created_at, updated_at`
 
 func scanTask(r pgx.CollectableRow) (t tasks.Task, err error) {
-	err = r.Scan(&t.ID, &t.ProjectID, &t.Title, &t.State, &t.StatusText, &t.Lead, &t.Flow, &t.CreatedBy, &t.SlackChannel, &t.SlackThreadTS, &t.SlackStatusTS, &t.CreatedAt, &t.UpdatedAt)
+	err = r.Scan(&t.ID, &t.ProjectID, &t.Title, &t.State, &t.StatusText, &t.Lead, &t.Flow, &t.CreatedBy, &t.FromTask, &t.SlackChannel, &t.SlackThreadTS, &t.SlackStatusTS, &t.CreatedAt, &t.UpdatedAt)
 	return t, err
 }
 
 func (s *Store) CreateTask(ctx context.Context, t *tasks.Task) error {
 	return s.q(ctx).QueryRow(ctx, `
-		INSERT INTO tasks (project_id, title, state, status_text, lead, flow, created_by, slack_channel, slack_thread_ts, slack_status_ts)
-		VALUES ($1, $2, $3, $4, NULLIF($5::text, ''), $6, $7, $8, $9, $10) RETURNING id, created_at, updated_at`,
-		t.ProjectID, t.Title, t.State, t.StatusText, t.Lead, t.Flow, t.CreatedBy, t.SlackChannel, t.SlackThreadTS, t.SlackStatusTS,
+		INSERT INTO tasks (project_id, title, state, status_text, lead, flow, created_by, slack_channel, slack_thread_ts, slack_status_ts, from_task_id)
+		VALUES ($1, $2, $3, $4, NULLIF($5::text, ''), $6, $7, $8, $9, $10, NULLIF($11::bigint, 0)) RETURNING id, created_at, updated_at`,
+		t.ProjectID, t.Title, t.State, t.StatusText, t.Lead, t.Flow, t.CreatedBy, t.SlackChannel, t.SlackThreadTS, t.SlackStatusTS, t.FromTask,
 	).Scan(&t.ID, &t.CreatedAt, &t.UpdatedAt)
 }
 

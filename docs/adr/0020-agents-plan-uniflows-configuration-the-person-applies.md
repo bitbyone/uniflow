@@ -1,6 +1,6 @@
 # 0020. Agents plan uniflow's configuration; the person applies it
 
-- Status: accepted
+- Status: accepted; the control project, superseded by [0029](0029-company-agents-work-in-rooms.md)
 - Date: 2026-12-20
 
 ## Context

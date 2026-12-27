@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
+	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/tasks"
@@ -33,12 +34,15 @@ func (c *fakeChannels) Invite(_ context.Context, id string, people []string) err
 	return nil
 }
 
-// operatorFixture is the fixture's project made uniflow's control
-// project, Slack connected.
-func operatorFixture(t *testing.T) (*fixture, *fakeChannels) {
+func (c *fakeChannels) People(context.Context) ([]plans.Someone, error) { return nil, nil }
+
+// roomFixture is the fixture in a room led by a company agent, chief, with
+// its project demo beside it and Slack connected.
+func roomFixture(t *testing.T) (*fixture, *fakeChannels) {
 	f := newFixture(t)
-	f.project.Operator = true
-	p, err := f.d.Projects.Save(f.ctx, f.project)
+	_, err := f.d.Config.SavePersona(f.ctx, config.Persona{Name: "chief", DisplayName: "Chief", Agent: "claude", Company: true})
+	f.must(err)
+	p, err := f.d.Projects.Save(f.ctx, projects.Project{Name: "all-hands", Env: "dev", Persona: "chief", Room: true})
 	f.must(err)
 	f.project = p
 	ch := &fakeChannels{made: map[string]string{}, invited: map[string][]string{}}
@@ -61,13 +65,13 @@ func planArgs(t *testing.T, plan string) protocol.PlanArgs {
 	return protocol.PlanArgs{Plan: m}
 }
 
-func TestAnOperatorProposesAPlanThePersonAppliesFromTheThread(t *testing.T) {
-	f, ch := operatorFixture(t)
+func TestACompanyAgentProposesAPlanThePersonAppliesFromTheThread(t *testing.T) {
+	f, ch := roomFixture(t)
 	task := f.open("Make me a project payments")
 	run := f.gw.lastStart(t)
 	f.started(run.RunID)
-	if !strings.Contains(run.Prompt, "# You run uniflow") {
-		t.Fatalf("the operator's prompt:\n%s", run.Prompt)
+	if !strings.Contains(run.Prompt, "# You work for the whole company") {
+		t.Fatalf("the company agent's prompt:\n%s", run.Prompt)
 	}
 
 	if res := f.call(run.RunID, protocol.ToolUniflowState, protocol.StateArgs{}); !strings.Contains(res.Text, `"uniflow.project/v1"`) || !strings.Contains(res.Text, `"dev"`) {
@@ -111,7 +115,7 @@ func TestAnOperatorProposesAPlanThePersonAppliesFromTheThread(t *testing.T) {
 }
 
 func TestAPlanThatDoesNotHoldIsRefusedWithWhy(t *testing.T) {
-	f, _ := operatorFixture(t)
+	f, _ := roomFixture(t)
 	f.open("Make me a project")
 	run := f.gw.lastStart(t)
 	f.started(run.RunID)
@@ -129,7 +133,7 @@ func TestAPlanThatDoesNotHoldIsRefusedWithWhy(t *testing.T) {
 }
 
 func TestAPersonWhoWritesBackLeavesThePlanUndone(t *testing.T) {
-	f, _ := operatorFixture(t)
+	f, _ := roomFixture(t)
 	task := f.open("Make me a project payments")
 	run := f.gw.lastStart(t)
 	f.started(run.RunID)
@@ -142,19 +146,19 @@ func TestAPersonWhoWritesBackLeavesThePlanUndone(t *testing.T) {
 		t.Fatalf("tool result %+v", got)
 	}
 	ps, _ := f.d.Projects.List(f.ctx)
-	if len(ps) != 1 {
+	if len(ps) != 2 {
 		t.Fatalf("a project was made: %+v", ps)
 	}
 }
 
-func TestOnlyTheControlProjectsAgentsPlan(t *testing.T) {
+func TestOnlyCompanyAgentsPlan(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
 	f.open("Make me a project")
 	run := f.gw.lastStart(t)
 	f.started(run.RunID)
 
-	if why := f.callErr(run.RunID, protocol.ToolUniflowState, protocol.StateArgs{}); !strings.Contains(why, "only the agents of uniflow's control project") {
+	if why := f.callErr(run.RunID, protocol.ToolUniflowState, protocol.StateArgs{}); !strings.Contains(why, "only company agents, in a room") {
 		t.Fatalf("refused with %q", why)
 	}
 }

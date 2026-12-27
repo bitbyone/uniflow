@@ -171,7 +171,7 @@ func newFixture(t *testing.T) *fixture {
 	f.must(f.d.EnsureDefaults(f.ctx))
 	_, err := f.d.Projects.Save(f.ctx, projects.Project{Name: "web", SlackChannel: "C1", Env: "dev", Persona: "engineer"})
 	f.must(err)
-	f.slack = slack.New(f.api.client(), f.d.Tasks, f.d.Projects, log)
+	f.slack = slack.New(f.api.client(), f.d.Tasks, f.d.Projects, f.d.Runs, log)
 	return f
 }
 
@@ -214,6 +214,9 @@ func (f *fixture) syncAll(taskID int64) {
 type fakeSlack struct {
 	srv            *httptest.Server
 	posts, updates []url.Values
+	whispers       []url.Values
+	joined         []string // channels the app joined
+	noJoin         bool     // the app may not join
 }
 
 func newFakeSlack(t *testing.T) *fakeSlack {
@@ -228,8 +231,26 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		case "/chat.update":
 			f.updates = append(f.updates, r.Form)
 			fmt.Fprintf(w, `{"ok":true,"channel":%q,"ts":%q}`, r.Form.Get("channel"), r.Form.Get("ts"))
+		case "/chat.postEphemeral":
+			f.whispers = append(f.whispers, r.Form)
+			fmt.Fprint(w, `{"ok":true,"message_ts":"300.1"}`)
+		case "/auth.test":
+			fmt.Fprint(w, `{"ok":true,"user_id":"UBOT"}`)
+		case "/conversations.replies":
+			fmt.Fprint(w, `{"ok":true,"messages":[{"user":"U1","text":"Shall we do billing first?","ts":"50.1"},
+				{"user":"U2","text":"Yes, in January","ts":"50.2"},{"user":"U1","text":"<@UBOT> what do you think?","ts":"50.3"}]}`)
+		case "/conversations.list":
+			fmt.Fprint(w, `{"ok":true,"channels":[{"id":"CIN","name":"inside","is_member":true},{"id":"COUT","name":"outside","is_member":false}]}`)
+		case "/conversations.join":
+			if f.noJoin {
+				fmt.Fprint(w, `{"ok":false,"error":"missing_scope"}`)
+				return
+			}
+			f.joined = append(f.joined, r.Form.Get("channel"))
+			fmt.Fprintf(w, `{"ok":true,"channel":{"id":%q}}`, r.Form.Get("channel"))
 		case "/users.info":
-			fmt.Fprint(w, `{"ok":true,"user":{"id":"U1","name":"jan","profile":{"display_name":"Jan"}}}`)
+			names := map[string]string{"U1": "Jan", "U2": "Eva"}
+			fmt.Fprintf(w, `{"ok":true,"user":{"id":%q,"name":"x","profile":{"display_name":%q}}}`, r.Form.Get("user"), names[r.Form.Get("user")])
 		default:
 			http.NotFound(w, r)
 		}

@@ -1,7 +1,7 @@
 // Package plans changes uniflow's configuration by plans: a declarative
 // spec of steps, each the state one object is to be in, which is checked
 // against what there is, shown as a change, and applied once the person
-// takes it (ADR 0020). An agent of a control project proposes them; the
+// takes it (ADR 0020). A company agent proposes them in a room; the
 // person, the web UI and the CLI propose and apply them too.
 package plans
 
@@ -23,6 +23,7 @@ const (
 	KindPlan    = "uniflow.plan/v1"
 	KindChannel = "uniflow.slack-channel/v1"
 	KindProject = "uniflow.project/v1"
+	KindRoom    = "uniflow.room/v1"
 	KindTask    = "uniflow.task/v1"
 )
 
@@ -46,7 +47,8 @@ type ChannelStep struct {
 
 // ProjectStep is a project to be there as it says: made if none has its
 // name, else changed in the fields it gives, the others left as they
-// are. SlackChannel is a channel's ID, or #name for one by its name.
+// are. A room is written the same, without repositories and flows
+// (ADR 0029). SlackChannel is a channel's ID, or #name for one by its name.
 type ProjectStep struct {
 	Kind         string           `json:"kind"`
 	Name         string           `json:"name"`
@@ -153,6 +155,13 @@ type Channels interface {
 	FindChannel(ctx context.Context, name string) (id string, ok bool, err error)
 	CreateChannel(ctx context.Context, name string, private bool) (id string, err error)
 	Invite(ctx context.Context, channelID string, people []string) error
+	People(ctx context.Context) ([]Someone, error)
+}
+
+// Someone is a person in Slack.
+type Someone struct {
+	SlackUser string `json:"slack_user"`
+	Name      string `json:"name"`
 }
 
 type Service struct {
@@ -176,6 +185,15 @@ func (s *Service) SetChannels(c Channels) { s.channels = c }
 
 // SlackConnected reports whether a plan can make channels.
 func (s *Service) SlackConnected() bool { return s.channels != nil }
+
+// People are those in Slack who may be made approvers; none while it is
+// not connected.
+func (s *Service) People(ctx context.Context) ([]Someone, error) {
+	if s.channels == nil {
+		return []Someone{}, nil
+	}
+	return s.channels.People(ctx)
+}
 
 func (s *Service) Get(ctx context.Context, id int64) (Plan, error) { return s.store.GetPlan(ctx, id) }
 
@@ -208,9 +226,15 @@ func (s *Service) State(ctx context.Context) (Spec, error) {
 	if err != nil {
 		return Spec{}, err
 	}
-	spec := Spec{Kind: KindPlan, Summary: "uniflow's projects as they are", Concerns: []string{}, Steps: []json.RawMessage{}}
+	spec := Spec{Kind: KindPlan, Summary: "uniflow's projects and rooms as they are", Concerns: []string{}, Steps: []json.RawMessage{}}
 	for _, p := range ps {
-		repos, team := p.Repos, p.Team
+		team := p.Team
+		if p.Room {
+			raw, _ := json.Marshal(ProjectStep{Kind: KindRoom, Name: p.Name, Env: &p.Env, SlackChannel: &p.SlackChannel, Lead: &p.Persona, Team: &team})
+			spec.Steps = append(spec.Steps, raw)
+			continue
+		}
+		repos := p.Repos
 		if repos == nil {
 			repos = []projects.Repo{}
 		}

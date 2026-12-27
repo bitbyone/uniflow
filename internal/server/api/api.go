@@ -257,6 +257,27 @@ func (a *API) configRoutes(mux *http.ServeMux) {
 		return a.Projects.Save(r.Context(), p)
 	}))
 
+	// Who may apply plans from Slack, and who could be named.
+	mux.HandleFunc("GET /api/approvers", handle(func(r *http.Request) (any, error) {
+		as, err := a.Config.Approvers(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		people, err := a.Plans.People(r.Context())
+		out := map[string]any{"approvers": append([]config.Approver{}, as...), "people": people}
+		if err != nil {
+			out["people"], out["problem"] = []any{}, err.Error()
+		}
+		return out, nil
+	}))
+	mux.HandleFunc("PUT /api/approvers", handle(func(r *http.Request) (any, error) {
+		var as []config.Approver
+		if err := decode(r, &as); err != nil {
+			return nil, err
+		}
+		return nil, a.Config.SetApprovers(r.Context(), as)
+	}))
+
 	mux.HandleFunc("GET /api/settings", handle(func(r *http.Request) (any, error) {
 		st, err := a.Config.Settings(r.Context())
 		return st.View(), err

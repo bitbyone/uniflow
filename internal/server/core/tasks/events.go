@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/bitbyone/uniflow/internal/server/core"
@@ -70,7 +71,7 @@ func (s *Service) Events(ctx context.Context, taskID, afterID int64) ([]Event, e
 func EventData(v map[string]any) json.RawMessage {
 	for k, x := range v {
 		if s, ok := x.(string); ok && len(s) > maxEventText {
-			v[k] = s[:maxEventText] + "…"
+			v[k] = strings.ToValidUTF8(s[:maxEventText], "") + "…"
 		}
 	}
 	b, _ := json.Marshal(v)

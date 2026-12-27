@@ -6,12 +6,15 @@ import (
 	"strings"
 
 	"github.com/slack-go/slack"
+
+	"github.com/bitbyone/uniflow/internal/server/core/plans"
 )
 
 // The channels a plan finds, makes and invites people to (plans.Channels).
 
 // FindChannel is a channel by its name, public or private, archived ones
-// aside.
+// aside. A public one the app is not in yet, it joins: it hears and says
+// nothing in a channel from outside.
 func (a *Adapter) FindChannel(ctx context.Context, name string) (string, bool, error) {
 	p := &slack.GetConversationsParameters{ExcludeArchived: true, Limit: 1000, Types: []string{"public_channel", "private_channel"}}
 	for {
@@ -20,9 +23,15 @@ func (a *Adapter) FindChannel(ctx context.Context, name string) (string, bool, e
 			return "", false, fmt.Errorf("list Slack's channels: %w", err)
 		}
 		for _, c := range chs {
-			if c.Name == name {
-				return c.ID, true, nil
+			if c.Name != name {
+				continue
 			}
+			if !c.IsMember {
+				if _, _, _, err := a.api.JoinConversationContext(ctx, c.ID); err != nil {
+					return "", false, fmt.Errorf("the app is not in #%s and cannot join it (%w): write /invite @uniflow there", name, err)
+				}
+			}
+			return c.ID, true, nil
 		}
 		if next == "" {
 			return "", false, nil
@@ -81,4 +90,19 @@ func goesBy(u slack.User, name string) bool {
 		}
 	}
 	return false
+}
+
+// People are those of the workspace, bots and those who left aside.
+func (a *Adapter) People(ctx context.Context) ([]plans.Someone, error) {
+	users, err := a.api.GetUsersContext(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list Slack's people: %w", err)
+	}
+	out := []plans.Someone{}
+	for _, u := range users {
+		if !u.Deleted && !u.IsBot && u.ID != "USLACKBOT" {
+			out = append(out, plans.Someone{SlackUser: u.ID, Name: cmpOr(u.Profile.DisplayName, u.RealName, u.Name, u.ID)})
+		}
+	}
+	return out, nil
 }

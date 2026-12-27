@@ -6,6 +6,7 @@
   import { money } from '#lib/format.ts'
   import PersonaCard from '#lib/persona/PersonaCard.svelte'
   import { offered, unoffered } from '#lib/offers.ts'
+  import { fitting } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
   import ErrorNote from '#lib/ui/ErrorNote.svelte'
 
@@ -46,21 +47,28 @@
 </script>
 
 {#if project}
+  {#if project.room}
+    <p class="quiet small">
+      The lead answers what is said to uniflow here, unless it names another of these agents (<code>product: …</code>), and
+      may bring them in. Company agents are made under <a href="/company/personas">Company</a>.
+    </p>
+  {:else}
   <p class="quiet small">
     The lead takes each task, unless its first message names another of the team (<code>reviewer: …</code>), and
     hands parts of it to the team. Each works on a branch of its own. Personas themselves are edited under
     <a href="/company/personas">Company</a>.
   </p>
+  {/if}
 
   <div class="cards">
-    {#each personas.data ?? [] as p (p.name)}
+    {#each fitting(project, personas.data ?? []) as p (p.name)}
       {@const isLead = p.name === lead}
       {@const isMember = isLead || team.includes(p.name)}
       {@const spent = spentBy(p.name)}
       <PersonaCard persona={p} lead={isLead} quiet={!isMember} problems={unoffered(p, offers)}>
         {#snippet note()}{#if spent}{spent.runs} runs here · {money(spent.cost, spent.currency)}{/if}{/snippet}
         <div class="row tight">
-          <wa-checkbox size="s" checked={isMember} disabled={isLead} onchange={(e: Event) => onTeam(p.name, checked(e))}>On the team</wa-checkbox>
+          <wa-checkbox size="s" checked={isMember} disabled={isLead} onchange={(e: Event) => onTeam(p.name, checked(e))}>{project.room ? 'In the room' : 'On the team'}</wa-checkbox>
           <span class="grow"></span>
           {#if !isLead}<wa-button size="s" appearance="plain" onclick={() => makeLead(p.name)}><wa-icon slot="start" name="crown"></wa-icon> Make lead</wa-button>{/if}
           {#if project.persona === p.name || project.team?.includes(p.name)}

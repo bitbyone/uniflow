@@ -71,7 +71,7 @@
       { label: 'Log', value: 'log' },
     ]} tab={view} ontab={(v) => (view = v)}>
     {#snippet subtitle()}
-      <span>By {task.created_by}, <wa-relative-time date={task.created_at} sync></wa-relative-time></span>
+      <span>By {task.created_by}{#if task.from_task}{' '}from <a href="/tasks/{task.from_task}">#{task.from_task}</a>{/if}, <wa-relative-time date={task.created_at} sync></wa-relative-time></span>
       {#if task.status_text && active}<span>· {task.status_text}</span>{/if}
     {/snippet}
     {#snippet actions()}

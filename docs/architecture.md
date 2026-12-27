@@ -54,9 +54,11 @@ flowchart LR
    and for the MCP tools the person allowed that run. Calls to MCP servers
    go through uniflow, which alone holds the sign-in to them and refuses
    every other tool
-   ([ADR 0023](adr/0023-agents-use-mcp-servers-through-uniflow.md)). No agent changes uniflow's configuration: the agents of a
-   control project propose plans, which the person applies
-   ([ADR 0020](adr/0020-agents-plan-uniflows-configuration-the-person-applies.md)).
+   ([ADR 0023](adr/0023-agents-use-mcp-servers-through-uniflow.md)). No agent changes uniflow's configuration: company
+   agents propose plans, which the person applies
+   ([ADR 0020](adr/0020-agents-plan-uniflows-configuration-the-person-applies.md)). They work in rooms, channels outside the
+   projects, see all of uniflow and start tasks in its projects
+   ([ADR 0029](adr/0029-company-agents-work-in-rooms.md)).
 6. **Everything is configured in the web UI** and takes effect without a
    restart: Slack, Kroki, projects, personas, and each worker's settings,
    which the control plane pushes to it. A worker keeps only its server
@@ -85,7 +87,7 @@ flowchart LR
 | `internal/protocol` | server ↔ worker messages, job spec, agents' tools with what is said of them |
 | `internal/server/core` | shared kernel: errors, live events, `Publisher`, transactions |
 | `core/config` | control plane settings (Slack, Kroki), personas, the texts uniflow itself tells agents (ADR 0027) |
-| `core/projects` | projects: Slack channel, repositories, unibox env, lead and team, flows |
+| `core/projects` | projects: Slack channel, repositories, unibox env, lead and team, flows; rooms, a channel and its company agents (ADR 0029) |
 | `core/knowledge` | skills and documents: their sources and updates, what a run whose blocks give them gets, what each run got (ADR 0022) |
 | `core/mcps` | MCP servers: the sign-in to each, which of their tools agents may use, what a run whose blocks give them gets, and with which tools (ADR 0023, ADR 0024) |
 | `core/blocks` | what personas are told and given: texts, skills, documents, MCP servers and groups of them, placed at the company, a persona, a project and a persona in a project, turned off or replaced below (ADR 0028) |

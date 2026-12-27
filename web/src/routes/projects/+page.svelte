@@ -5,7 +5,7 @@
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
   import { value } from '#lib/dom.ts'
-  import { envNames, envStatus, members } from '#lib/project.ts'
+  import { envNames, envStatus, members, onlyProjects } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
   import type { Project } from '#lib/types.ts'
   import Avatar from '#lib/ui/Avatar.svelte'
@@ -19,6 +19,8 @@
   const personas = createQuery(() => q.personas())
   const workers = createQuery(() => q.workers())
   const tasks = createQuery(() => q.tasks())
+  const list = $derived(onlyProjects(projects.data))
+  const team = $derived((personas.data ?? []).filter((p) => !p.company))
   const envs = $derived(envNames(workers.data ?? []))
   const active = (id: number) => (tasks.data ?? []).filter((t) => t.project_id === id && ['QUEUED', 'RUNNING', 'WAITING_HUMAN'].includes(t.state))
 
@@ -35,19 +37,19 @@
   function startNew() {
     create.reset()
     open = true
-    creating = { id: 0, name: '', slack_channel: '', repos: [], env: envs[0] ?? '', persona: personas.data?.[0]?.name ?? '', team: [], flows: [], default_flow: '' }
+    creating = { id: 0, name: '', slack_channel: '', repos: [], env: envs[0] ?? '', persona: team[0]?.name ?? '', team: [], flows: [], default_flow: '', room: false }
   }
 </script>
 
 <Page title="Projects" subtitle="A Slack channel, the repositories its tasks work on, and the team that works on them">
   {#snippet actions()}<wa-button variant="brand" onclick={startNew}><wa-icon slot="start" name="plus"></wa-icon> New project</wa-button>{/snippet}
 
-  {#if projects.data?.length === 0}
+  {#if projects.isSuccess && !list.length}
     <Card><Empty>No projects yet.</Empty></Card>
   {/if}
 
   <div class="cards">
-    {#each projects.data ?? [] as p (p.id)}
+    {#each list as p (p.id)}
       {@const env = envStatus(workers.data ?? [], p.env)}
       {@const now = active(p.id)}
       {@const waiting = now.filter((t) => t.state === 'WAITING_HUMAN').length}
@@ -82,7 +84,7 @@
       {#each envs as env (env)}<wa-option value={env}>{env}</wa-option>{/each}
     </wa-select>
     <wa-select label="Lead" value={creating.persona} onchange={(e: Event) => creating && (creating.persona = value(e))}>
-      {#each personas.data ?? [] as p (p.name)}<wa-option value={p.name}>{p.display_name}</wa-option>{/each}
+      {#each team as p (p.name)}<wa-option value={p.name}>{p.display_name}</wa-option>{/each}
     </wa-select>
     <p class="quiet small">Its Slack channel, repositories and team are set up in its space next.</p>
   </Dialog>

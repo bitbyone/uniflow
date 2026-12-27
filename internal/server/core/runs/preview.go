@@ -58,7 +58,11 @@ func (s *Service) outset(ctx context.Context, tm team, persona config.Persona, a
 			b.add(kind, key, nil, text)
 		}
 	}
-	say(PartTask, config.TextTask, map[string]any{"TaskID": tm.task.ID, "Title": tm.task.Title, "Project": tm.project.Name, "Persona": persona.DisplayName})
+	if tm.project.Room {
+		say(PartTask, config.TextRoom, map[string]any{"TaskID": tm.task.ID, "Title": tm.task.Title, "Room": tm.project.Name, "Persona": persona.DisplayName})
+	} else {
+		say(PartTask, config.TextTask, map[string]any{"TaskID": tm.task.ID, "Title": tm.task.Title, "Project": tm.project.Name, "Persona": persona.DisplayName})
+	}
 	say(PartThread, config.TextThread, map[string]any{"Thread": thread})
 	say(PartWork, config.TextWork, map[string]any{"JobToken": token, "Persona": persona.DisplayName})
 	key, data, err := s.teamwork(ctx, tm, persona.Name)
@@ -68,8 +72,8 @@ func (s *Service) outset(ctx context.Context, tm team, persona config.Persona, a
 	if key != "" {
 		say(PartTeam, key, data)
 	}
-	if tm.project.Operator {
-		say(PartOperator, config.TextOperator, nil)
+	if tm.project.Room {
+		say(PartCompany, config.TextCompany, nil)
 	}
 	if tm.flow != nil && persona.Name == tm.lead {
 		data, err := stepData(tm)

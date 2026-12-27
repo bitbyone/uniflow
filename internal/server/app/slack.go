@@ -28,7 +28,7 @@ func (s *Server) syncSlack(ctx context.Context, want config.Slack) {
 		return
 	}
 	api, sm := slack.Connect(want.AppToken, want.BotToken)
-	a := slack.New(api, s.Domain.Tasks, s.Domain.Projects, s.log)
+	a := slack.New(api, s.Domain.Tasks, s.Domain.Projects, s.Domain.Runs, s.log)
 	s.Domain.Plans.SetChannels(a)
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	s.slack = &slackConn{settings: want, stop: func() { s.Domain.Plans.SetChannels(nil); cancel() }}

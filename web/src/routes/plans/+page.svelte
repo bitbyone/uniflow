@@ -63,7 +63,7 @@
 
   <p class="quiet small">
     A plan is a <code>uniflow.plan/v1</code> spec of steps, each the state an object is to be in, checked against uniflow as it
-    is. The agents of a control project propose them from its Slack channel; <code>uniflow validate</code> and
+    is. Company agents propose them from their rooms; <code>uniflow validate</code> and
     <code>uniflow apply</code> take them at a terminal.
   </p>
 

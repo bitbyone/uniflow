@@ -151,8 +151,9 @@ func (s *Service) tool(ctx context.Context, r Run, c protocol.ToolCall) (text st
 		text, err := s.sendMessage(ctx, r, from, a)
 		return text, false, err
 
-	case protocol.ToolUniflowState, protocol.ToolCheckPlan, protocol.ToolProposePlan:
-		return s.planTool(ctx, r, from, c)
+	case protocol.ToolUniflowState, protocol.ToolCheckPlan, protocol.ToolProposePlan,
+		protocol.ToolListTasks, protocol.ToolReadTask, protocol.ToolReadKnowledge, protocol.ToolStartTask:
+		return s.companyTool(ctx, r, from, c)
 
 	case protocol.ToolFinish:
 		var a protocol.FinishArgs
@@ -254,7 +255,7 @@ func (s *Service) author(ctx context.Context, r Run) (tasks.Author, error) {
 	if err != nil {
 		return tasks.Author{}, err
 	}
-	return tasks.Author{Kind: tasks.AuthorAgent, Name: p.Name, DisplayName: p.DisplayName, Icon: p.Icon}, nil
+	return tasks.Author{Kind: tasks.AuthorAgent, Name: p.Name, DisplayName: p.DisplayName, Icon: p.Icon, Face: p.Face}, nil
 }
 
 func decode(raw json.RawMessage, v any) error {
@@ -268,7 +269,7 @@ func decode(raw json.RawMessage, v any) error {
 func brief(raw json.RawMessage) string {
 	s := string(raw)
 	if len(s) > 200 {
-		s = s[:200] + "…"
+		s = strings.ToValidUTF8(s[:200], "") + "…"
 	}
 	return s
 }

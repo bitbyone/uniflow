@@ -23,11 +23,20 @@ go to the task's agent. An agent's question offers its answers as buttons,
 listed above them with what each means where the agent says; a reply in
 the thread answers it as well.
 
-A persona's posts have its *Slack emoji*. For the faces the web UI shows,
-upload the pictures in [`docs/faces`](faces) as custom emoji, each named
-as its file (*Add emoji* in Slack's emoji picker), then give each persona
-its own under **Company → Personas**: `:uf-engineer:`. Slack takes no
-picture from uniflow itself, which it cannot reach.
+A room's channel ([ADR 0029](adr/0029-company-agents-work-in-rooms.md)) is
+set up the same, under **Company → Rooms**. There uniflow speaks only when
+spoken to: mention `@uniflow`, or start with an agent's name (`chief: …`),
+in the channel or within a thread. Who may apply the plans its agents
+propose is under **Settings**.
+
+A persona's posts have its face, or its *Slack emoji* when it has none.
+Slack cannot reach uniflow, so it loads the faces from
+[`docs/faces`](faces) in this public repository on GitHub, at a commit
+fixed in `internal/server/slack/slack.go`.
+
+Agents write Markdown; it is posted in Slack's own notation: bold, italics,
+struck text, links, lists and code, headings as bold lines and tables as
+text of fixed width.
 
 | Scope | For |
 | --- | --- |
@@ -37,6 +46,7 @@ picture from uniflow itself, which it cannot reach.
 | `files:write` | diagrams |
 | `users:read` | the names of who wrote, and the people a plan invites |
 | `channels:read`, `groups:read` | a plan's channel found by its name |
+| `channels:join` | a plan's public channel that is there already joined |
 | `channels:manage`, `groups:write` | a plan's channel made, and people invited to it |
 
 When the adapter calls a new Slack method, add its scope here and to the

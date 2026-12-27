@@ -5,7 +5,7 @@
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
   import { createQuery } from '@tanstack/svelte-query'
-  import { envStatus } from '#lib/project.ts'
+  import { envStatus, onlyProjects } from '#lib/project.ts'
   import { prefs, setProject, setTheme, toggleDevtools, type Theme } from '#lib/prefs.svelte.ts'
   import { q } from '#lib/queries.ts'
   import Logo from '#lib/ui/Logo.svelte'
@@ -17,7 +17,10 @@
   const tasks = createQuery(() => q.tasks())
   const plans = createQuery(() => q.plans())
 
-  const project = $derived(projects.data?.find((p) => p.id === prefs.project))
+  const list = $derived(onlyProjects(projects.data))
+  // A room is a page of the company's.
+  const room = $derived(!!page.data.room)
+  const project = $derived(list.find((p) => p.id === prefs.project))
   const env = $derived(project ? envStatus(workers.data ?? [], project.env) : undefined)
   const online = $derived((workers.data ?? []).filter((w) => w.approved && w.status?.online))
   const waiting = $derived((tasks.data ?? []).filter((t) => t.state === 'WAITING_HUMAN' && (!project || t.project_id === project.id)).length)
@@ -48,7 +51,7 @@
   )
   const shared = $derived<Item[]>([
     { href: '/projects', label: 'Projects', icon: 'cubes', has: (p) => p === '/projects' },
-    { href: '/company', label: 'Company', icon: 'building' },
+    { href: '/company', label: 'Company', icon: 'building', has: (p) => under(p, '/company') || room },
     { href: '/knowledge', label: 'Knowledge', icon: 'book' },
     { href: '/workers', label: 'Workers', icon: 'server', count: unapproved },
     { href: '/settings', label: 'Settings', icon: 'gear' },
@@ -88,11 +91,11 @@
       <span class="mark"><wa-icon name={project ? 'folder' : 'cubes'}></wa-icon></span>
       <span class="grow">
         <b class="cut">{project?.name ?? 'All projects'}</b>
-        <small class="cut">{project && env ? `${project.env} · ${env.ok ? env.online.join(', ') : 'not ready'}` : projects.data?.length === 1 ? 'one project' : `${projects.data?.length ?? 0} projects`}</small>
+        <small class="cut">{project && env ? `${project.env} · ${env.ok ? env.online.join(', ') : 'not ready'}` : list.length === 1 ? 'one project' : `${list.length} projects`}</small>
       </span>
       <wa-icon name="chevron-down"></wa-icon>
     </button>
-    {#each projects.data ?? [] as p (p.id)}
+    {#each list as p (p.id)}
       <wa-dropdown-item value={String(p.id)}><wa-icon slot="icon" name={p.id === project?.id ? 'check' : 'folder'}></wa-icon>{p.name}</wa-dropdown-item>
     {/each}
     <wa-divider></wa-divider>
