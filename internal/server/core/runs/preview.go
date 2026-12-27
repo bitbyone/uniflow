@@ -113,11 +113,15 @@ func (s *Service) blocks(ctx context.Context, persona, agent string, projectID i
 	if b.mcp, err = s.MCPs.Brief(ctx, mrefs); err != nil {
 		return b, err
 	}
+	fill, err := s.Blocks.Filler(ctx, persona, projectID)
+	if err != nil {
+		return b, err
+	}
 	var texts []knowledge.Text
 	for _, n := range given {
 		switch g := n.Block; {
 		case g.Kind == blocks.Text:
-			b.add(PartBlock, "", &n, b.knowledge.Fill(g.Text, g.ProjectID))
+			b.add(PartBlock, "", &n, fill(b.knowledge.Fill(g.Text, g.ProjectID)))
 			texts = append(texts, knowledge.Text{Block: g.ID, ProjectID: g.ProjectID, Text: g.Text})
 		case g.Kind == blocks.Group && g.Heading:
 			b.add(PartBlock, "", &n, "# "+g.Name)

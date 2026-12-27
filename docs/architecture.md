@@ -90,7 +90,7 @@ flowchart LR
 | `core/projects` | projects: Slack channel, repositories, unibox env, lead and team, flows; rooms, a channel and its company agents (ADR 0029) |
 | `core/knowledge` | skills and documents: their sources and updates, what a run whose blocks give them gets, what each run got (ADR 0022); what texts mention and documents link to (ADR 0030) |
 | `core/mcps` | MCP servers: the sign-in to each, which of their tools agents may use, what a run whose blocks give them gets, and with which tools (ADR 0023, ADR 0024) |
-| `core/blocks` | what personas are told and given: texts, skills, documents, MCP servers and groups of them, placed at the company, a persona, a project and a persona in a project, turned off or replaced below (ADR 0028) |
+| `core/blocks` | what personas are told and given: texts, skills, documents, MCP servers and groups of them, placed at the company, a persona, a project and a persona in a project, turned off or replaced below (ADR 0028); the placeholders in texts and their values (ADR 0032) |
 | `core/plans` | uniflow's configuration as plans: checked, proposed, applied (ADR 0020) |
 | `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine; the tokens handed to the workers, the agents' sign-ins, what each machine lacks |
 | `core/tasks` | tasks, their thread (messages), open questions, closing |

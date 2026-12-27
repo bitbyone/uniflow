@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { AgentText, AgentTool, Approver, Approvers, BlockAgent, BlockChange, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, Layout, LiveEvent, LogLine, Look, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, SlackChannel, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
+import type { AgentText, AgentTool, Approver, Approvers, BlockAgent, BlockChange, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, Layout, LiveEvent, LogLine, Look, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Placeholder, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, SlackChannel, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const file = body instanceof Blob
@@ -65,6 +65,8 @@ export const api = {
   // What a level gives: a persona in a project gets all a run of it would.
   preview: (project: number, persona: string) =>
     call<PersonaPreview>('GET', `/api/blocks/preview?project=${project || ''}&persona=${encodeURIComponent(persona)}`),
+  // What a text of a project, or of the company, may hold.
+  placeholders: (project: number) => call<Placeholder[]>('GET', `/api/blocks/placeholders?project=${project || ''}`),
   blocks: () => call<Layout>('GET', '/api/blocks'),
   changeBlocks: (c: BlockChange) => call<{ made: Record<string, number> }>('POST', '/api/blocks/change', c),
   shareBlock: (id: number) => call<void>('POST', `/api/blocks/${id}/share`),

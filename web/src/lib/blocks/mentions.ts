@@ -12,12 +12,18 @@ export interface Mention {
 }
 
 export function mentions(text: string, registry: Registry | undefined, project: number): Mention[] {
-  const out: Mention[] = []
+  const all = registry ? mentionsAt(text, registry, project).map((x) => x.mention) : []
+  return all.filter((m, i) => all.findIndex((x) => x.name === m.name) === i)
+}
+
+// mentionsAt is every one of them, with where it is, its @ too.
+export function mentionsAt(text: string, registry: Registry, project: number): { from: number; to: number; mention: Mention }[] {
+  const out = []
   for (const m of text.matchAll(mention)) {
     const name = m[2]!.replace(/[.\-/]+$/, '')
-    if (out.some((x) => x.name === name)) continue
-    const found = registry && find(name, registry, project)
-    if (found) out.push({ name, ...found })
+    const found = find(name, registry, project)
+    const from = m.index + m[1]!.length
+    if (found) out.push({ from, to: from + 1 + name.length, mention: { name, ...found } })
   }
   return out
 }

@@ -230,6 +230,24 @@ export interface Persona {
   updated_at?: string
 }
 
+// Placeholder is what a text may hold to be filled in at a run.
+export type PlaceholderOf = 'me' | 'project' | 'personas' | 'projects' | 'rooms' | 'mcp'
+export interface Placeholder {
+  key: string
+  // The key as people read it: a name in it, not a number.
+  shown: string
+  of: PlaceholderOf
+  // Which of its kind it is of, what that is called, and what of it this
+  // says.
+  id: string
+  name: string
+  label: string
+  value: string
+  // Whether its value is one thing here; whom a text is for is known only
+  // at a run.
+  known: boolean
+}
+
 // AgentText is something uniflow itself tells agents, which the person may
 // change.
 export interface AgentText {

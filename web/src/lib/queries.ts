@@ -26,6 +26,7 @@ export const keys = {
   blocks: ['blocks'] as const,
   preview: (project: number, persona: string) => ['blocks', 'preview', project, persona] as const,
   agents: ['blocks', 'agents'] as const,
+  placeholders: (project: number) => ['blocks', 'placeholders', project] as const,
   reach: (id: number) => ['blocks', 'reach', id] as const,
   texts: ['texts'] as const,
   // The registry, and under it an item's files and a source's update.
@@ -56,6 +57,7 @@ export const q = {
   projectOverview: (id: number) => queryOptions({ queryKey: keys.projectOverview(id), queryFn: () => api.projectOverview(id) }),
   blocks: () => queryOptions({ queryKey: keys.blocks, queryFn: () => api.blocks() }),
   preview: (project: number, persona: string) => queryOptions({ queryKey: keys.preview(project, persona), queryFn: () => api.preview(project, persona) }),
+  placeholders: (project: number) => queryOptions({ queryKey: keys.placeholders(project), queryFn: () => api.placeholders(project) }),
   agents: () => queryOptions({ queryKey: keys.agents, queryFn: () => api.agents() }),
   reach: (id: number) => queryOptions({ queryKey: keys.reach(id), queryFn: async () => (await api.reach(id)) ?? [] }),
   faces: () => queryOptions({ queryKey: keys.faces, queryFn: () => api.faces() }),

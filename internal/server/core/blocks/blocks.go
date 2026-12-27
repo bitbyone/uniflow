@@ -14,7 +14,8 @@ type Kind string
 
 const (
 	// Text is words the agent is told, as they are written, but for the
-	// skills and documents it mentions, which become where those are.
+	// skills and documents it mentions, which become where those are, and
+	// its placeholders, which become their values.
 	Text Kind = "text"
 	// Group is an ordered list of blocks.
 	Group Kind = "group"

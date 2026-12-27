@@ -9,7 +9,7 @@
   import type { Block } from '#lib/types.ts'
   import Dialog from '#lib/ui/Dialog.svelte'
   import { kindName, type Blocks, type Names } from './blocks.ts'
-  import MentionArea from './MentionArea.svelte'
+  import TextEditor from './TextEditor.svelte'
   import { lacks, mentions } from './mentions.ts'
 
   let { block, bs, names, editable, busy = false, error = null, onsave, onclose, onreplace, where }: {
@@ -56,7 +56,7 @@
   }
 </script>
 
-<Dialog title={block.name || kindName[block.kind]} size="l" bind:open {onclose} onsubmit={editable ? () => onsave($state.snapshot(b) as Block) : undefined}
+<Dialog title={block.name || kindName[block.kind]} size={b.kind === 'text' ? 'xl' : 'l'} bind:open {onclose} onsubmit={editable ? () => onsave($state.snapshot(b) as Block) : undefined}
   {busy} {error} disabled={!b.name.trim() && (b.kind === 'text' || b.kind === 'group')} note={editable ? 'New runs get it.' : ''}>
   {#snippet actions()}
     {#if onreplace}<wa-button onclick={onreplace}><wa-icon slot="start" name="clone"></wa-icon> Replace only here</wa-button>{/if}
@@ -71,7 +71,7 @@
     <wa-input label="Name" required readonly={!editable} value={b.name} oninput={(e: Event) => (b.name = value(e))}></wa-input>
   {/if}
   {#if b.kind === 'text'}
-    <MentionArea bind:text={b.text} project={b.project_id} readonly={!editable} label="What the agent is told" hint="As it is written; @ names a document or a skill." />
+    <TextEditor bind:text={b.text} project={b.project_id} readonly={!editable} label="What the agent is told" hint="As it is written; badges are filled in for whoever gets it." />
     {#if lacking.length}
       <ul class="list small">
         {#each lacking as { a, missing } (`${a.persona}/${a.project_id}`)}
