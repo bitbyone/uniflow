@@ -96,7 +96,8 @@
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onkeydown={key} {@attach wheel}>
     <img src={img.src} alt="" draggable="false" style:width="{(w / cut.side) * 100}%" style:left="{(-cut.x / cut.side) * 100}%" style:top="{(-cut.y / cut.side) * 100}%" />
   </div>
-  <wa-slider label="Zoom" min="1" max={most} step="0.01" value={zoom.toFixed(2)} oninput={(e: Event) => scale(Number(value(e)) / zoom)}></wa-slider>
+  <!-- Numbers, as it counts with them and does not turn text into them. -->
+  <wa-slider label="Zoom" min={1} max={most} step={0.01} value={Number(zoom.toFixed(2))} oninput={(e: Event) => scale(Number(value(e)) / zoom)}></wa-slider>
 </Dialog>
 
 <style>
