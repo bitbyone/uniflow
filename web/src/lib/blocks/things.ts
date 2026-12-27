@@ -2,8 +2,8 @@
 // folders and documents, skills, and MCP servers.
 import { sourceName } from '#lib/knowledge.ts'
 import { usable } from '#lib/mcp.ts'
-import type { Block, BlockKind, Item, MCPServer, Registry, Source } from '#lib/types.ts'
-import { kindIcon, kindName, newBlock, type Blocks } from './blocks.ts'
+import type { Block, BlockKind, BlockNode, BlockTree, Item, Level, MCPServer, Registry, Source } from '#lib/types.ts'
+import { kindIcon, kindName, newBlock, sameLevel, type Blocks } from './blocks.ts'
 import { fuzzy, type Hit } from './fuzzy.ts'
 
 export interface Thing {
@@ -66,6 +66,20 @@ export function gives(b: Block, t: Thing): boolean {
   if (t.source) return b.source_id === t.source.id
   if (t.server) return b.server_id === t.server.id
   return b.id === t.block.id
+}
+
+// hadFrom says where a level gets a thing from already, '' when it does not.
+export function hadFrom(levels: BlockTree['levels'], t: Thing, own: Level, levelOf: (l: Level) => string): string {
+  const inside = (nodes: BlockNode[]): string => {
+    for (const n of nodes) {
+      if (n.off_at || n.repeated || n.under) continue
+      if (gives(n.block, t)) return n.path.length ? `from ${n.path.at(-1)}` : sameLevel(n.level, own) ? 'in this list' : `from ${levelOf(n.level)}`
+      const from = inside(n.blocks ?? [])
+      if (from) return from
+    }
+    return ''
+  }
+  return levels.map((l) => inside(l.nodes)).find(Boolean) ?? ''
 }
 
 // found are the things that match, the best first; without a search, all

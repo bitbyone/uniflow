@@ -58,3 +58,49 @@ test('a reusable block is on the Blocks page, which asks before it goes', async 
   await expect(page.getByText(name)).toHaveCount(0)
   expect(await prompt(page, id)).not.toContain('Be kind.')
 })
+
+test('a group is made and changed on the Blocks page', async ({ page }) => {
+  const mark = Math.random().toString(36).slice(2, 7)
+  await page.goto('/company/blocks')
+  await button(page, 'New block').click()
+  await page.getByRole('menuitem', { name: 'Group', exact: true }).click()
+  await dialog(page, 'New group').getByRole('textbox', { name: 'Name' }).fill(`Group ${mark}`)
+  await button(dialog(page, 'New group'), 'Make the group').click()
+
+  const group = page.locator('.block').filter({ hasText: `Group ${mark}` })
+  await group.locator('.name').first().click()
+  for (const name of ['First', 'Second']) {
+    await button(page, `Add to Group ${mark}`).click()
+    await button(dialog(page, `Add to Group ${mark}`), 'Write instructions').click()
+    const form = dialog(page, 'New instructions')
+    await form.getByRole('textbox', { name: 'Name' }).fill(`${name} ${mark}`)
+    await form.getByRole('textbox', { name: 'What the agent is told' }).fill('Words.')
+    await button(form, 'Save').click()
+    await expect(group.locator('.kids .name b').filter({ hasText: `${name} ${mark}` })).toBeVisible()
+  }
+  await choose(page, `Second ${mark}`, 'Move up')
+  await expect(group.locator('.kids .name b')).toHaveText([`Second ${mark}`, `First ${mark}`])
+  await choose(page, `First ${mark}`, 'Take out of')
+  await expect(group.locator('.kids .name b')).toHaveText([`Second ${mark}`])
+})
+
+test('a document is written, and one is told who names it before it goes', async ({ page }) => {
+  const mark = Math.random().toString(36).slice(2, 7)
+  await page.goto('/company/blocks')
+  await button(page, 'New block').click()
+  await page.getByRole('menuitem', { name: 'Document', exact: true }).click()
+  const form = dialog(page, 'Write a document')
+  await form.getByRole('textbox', { name: 'Name' }).fill(`rules-${mark}.md`)
+  await form.getByRole('textbox', { name: 'Text' }).fill('# Rules\nBe kind.')
+  await button(form, 'Save').click()
+  await expect(page.locator('.block').filter({ hasText: `rules-${mark}.md` })).toContainText('no one gets it')
+
+  // The engineer works in a project, so it is known what it gets there.
+  await tell(page, 'engineer', { Role: `Read @rules-${mark} first.` })
+  await page.reload()
+  await choose(page, `rules-${mark}.md`, 'Remove')
+  const ask = dialog(page, `Remove rules-${mark}.md?`)
+  await expect(ask).toContainText('Role names it.')
+  await button(ask, 'Cancel').click()
+  await expect(page.locator('.block').filter({ hasText: `rules-${mark}.md` })).toBeVisible()
+})

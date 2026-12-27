@@ -30,6 +30,18 @@ test('a dialog for what there is takes no focus', async ({ page }) => {
   expect(await writing(page)).toBe(false)
 })
 
+test('nor does a text opened on the Blocks page', async ({ page }) => {
+  const name = `Seen ${Math.random().toString(36).slice(2, 7)}`
+  await page.request.post('/api/blocks/change', { data: { blocks: [{ id: -1, kind: 'text', project_id: 0, name, text: 'Words.', library: true }] } })
+  await page.goto('/company/blocks')
+  await button(page, name).click()
+  await expect(dialog(page, name).getByRole('textbox', { name: 'What the agent is told' })).toBeVisible()
+  await page.waitForTimeout(500)
+  expect(await writing(page)).toBe(false)
+  // Nor its frame, which some browsers take for the first thing to focus.
+  await expect(page.locator('.editor:focus-within')).toHaveCount(0)
+})
+
 test('a persona with no blocks has a page', async ({ page }) => {
   const id = await persona(page, 'Bare')
   await page.goto(`/company/personas/${id}`)

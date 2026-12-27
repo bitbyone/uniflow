@@ -37,6 +37,12 @@
     if (!busy && !disabled) onsubmit?.()
   }
 
+  // Without one, the browser would start in the first field it finds. As an
+  // attribute: Svelte's own autofocus sets none.
+  const still = (el: HTMLElement) => {
+    if (!fresh) el.setAttribute('autofocus', '')
+  }
+
   // The field has to be drawn first; a dialog made open sends no
   // wa-after-show.
   onMount(async () => {
@@ -49,7 +55,7 @@
 
 <wa-dialog label={title} {open} onwa-after-hide={onClosed(onclose)} style="--width: var(--uf-dialog-{size})">
   {#if onsubmit}
-    <form class="stack" bind:this={form} onsubmit={submit}>{@render children()}</form>
+    <form class="stack" tabindex="-1" bind:this={form} onsubmit={submit} {@attach still}>{@render children()}</form>
     <div slot="footer" class="stack tight">
       <FormActions {label} {danger} {busy} {disabled} {error} {cancel} oncancel={() => (open = false)} onsubmit={() => form?.requestSubmit()}>
         {#if note}<span class="quiet small">{note}</span>{/if}
@@ -57,11 +63,14 @@
       </FormActions>
     </div>
   {:else}
-    <div class="stack">{@render children()}</div>
+    <div class="stack" tabindex="-1" {@attach still}>{@render children()}</div>
   {/if}
 </wa-dialog>
 
 <style>
+  .stack:focus {
+    outline: none;
+  }
   [slot='footer'] {
     width: 100%;
   }
