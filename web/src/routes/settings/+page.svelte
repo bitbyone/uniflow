@@ -17,12 +17,12 @@
 
   // The form starts from the settings as loaded; tokens are never sent back,
   // so their fields start empty and an empty one keeps what is set.
-  let form = $state<SettingsChange>({ slack: { enabled: false, app_token: '', bot_token: '' }, kroki_url: '', public_url: '' })
+  let form = $state<SettingsChange>({ slack: { enabled: false, app_token: '', bot_token: '', user_token: '' }, kroki_url: '', public_url: '' })
   let loaded = false
   $effect(() => {
     if (settings.data && !loaded) {
       loaded = true
-      form = { slack: { enabled: settings.data.slack.enabled, app_token: '', bot_token: '' }, kroki_url: settings.data.kroki_url, public_url: settings.data.public_url }
+      form = { slack: { enabled: settings.data.slack.enabled, app_token: '', bot_token: '', user_token: '' }, kroki_url: settings.data.kroki_url, public_url: settings.data.public_url }
     }
   })
 
@@ -31,6 +31,7 @@
     onSuccess: () => {
       form.slack.app_token = ''
       form.slack.bot_token = ''
+      form.slack.user_token = ''
     },
   }))
 
@@ -68,6 +69,8 @@
           <wa-input label="Bot token" type="password" autocomplete="off" placeholder="xoxb-…" hint={tokenHint(settings.data?.slack.bot_token_set)}
             value={form.slack.bot_token} oninput={(e: Event) => (form.slack.bot_token = value(e))}></wa-input>
         </div>
+        <wa-input label="User token" type="password" autocomplete="off" placeholder="xoxp-…" value={form.slack.user_token} oninput={(e: Event) => (form.slack.user_token = value(e))}
+          hint="Lets uniflow make Slack apps, so that personas have their own and are mentioned by name. It is the User OAuth Token of the uniflow app, with the user scopes of the manifest. {tokenHint(settings.data?.slack.user_token_set)}"></wa-input>
         <wa-input label="Public address" hint="Where the internet reaches /avatars, and nothing else of uniflow: Slack loads the pictures you upload for personas from there. Without it, it shows their emoji."
           placeholder="https://macbox.example.ts.net:8443" value={form.public_url} oninput={(e: Event) => (form.public_url = value(e))}></wa-input>
       </div>

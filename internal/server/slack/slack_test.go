@@ -1,6 +1,7 @@
 package slack_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"testing"
 
 	goslack "github.com/slack-go/slack"
+	"github.com/slack-go/slack/socketmode"
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/app"
@@ -173,7 +175,13 @@ func newFixture(t *testing.T) *fixture {
 	f.must(f.d.EnsureDefaults(f.ctx))
 	_, err := f.d.Projects.Save(f.ctx, projects.Project{Name: "web", SlackChannel: "C1", Env: "dev", Persona: "engineer"})
 	f.must(err)
-	f.slack = slack.New(f.api.client(), f.d.Tasks, f.d.Projects, f.d.Runs, func() string { return f.public }, log)
+	f.slack = slack.New(slack.Deps{
+		API: f.api.client("xoxb-test"), Tasks: f.d.Tasks, Projects: f.d.Projects, Personas: f.d.Config, Guard: f.d.Runs,
+		Manager: slack.Manager{Token: "xoxp-test", URL: f.api.srv.URL + "/"},
+		Dial:    func(_, bot string) (slack.API, *socketmode.Client) { return f.api.client(bot), nil },
+		Public:  func() string { return f.public }, Log: log,
+	})
+	f.d.Config.SetSlackApps(f.slack)
 	return f
 }
 
@@ -220,15 +228,32 @@ type fakeSlack struct {
 	joined         []string // channels the app joined
 	noJoin         bool     // the app may not join
 	infos          int      // how often a channel was asked about
+	// What the manager did, the invitations, and a bot that was put out.
+	did, invited []string
+	noInstall    string // why an app is not installed
+	mute         string
 }
 
 func newFakeSlack(t *testing.T) *fakeSlack {
 	f := &fakeSlack{}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = r.ParseForm()
+		_ = r.ParseMultipartForm(1 << 20)
+		token := cmp.Or(r.Form.Get("token"), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		r.Form.Set("token", token)
+		if strings.HasPrefix(r.URL.Path, "/apps.") {
+			f.managed(w, r)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
+		case "/conversations.invite":
+			f.invited = append(f.invited, r.Form.Get("users")+" to "+r.Form.Get("channel"))
+			fmt.Fprint(w, `{"ok":true,"channel":{"id":"C1"}}`)
 		case "/chat.postMessage":
+			if token == f.mute {
+				fmt.Fprint(w, `{"ok":false,"error":"account_inactive"}`)
+				return
+			}
 			f.posts = append(f.posts, r.Form)
 			fmt.Fprintf(w, `{"ok":true,"channel":%q,"ts":"200.%d"}`, r.Form.Get("channel"), len(f.posts))
 		case "/chat.update":
@@ -238,6 +263,10 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 			f.whispers = append(f.whispers, r.Form)
 			fmt.Fprint(w, `{"ok":true,"message_ts":"300.1"}`)
 		case "/auth.test":
+			if token == "xoxb-A1" {
+				fmt.Fprint(w, `{"ok":true,"user_id":"UBOSS","team_id":"T1"}`)
+				return
+			}
 			fmt.Fprint(w, `{"ok":true,"user_id":"UBOT","team_id":"T1","url":"https://acme.slack.com/"}`)
 		case "/conversations.replies":
 			fmt.Fprint(w, `{"ok":true,"messages":[{"user":"U1","text":"Shall we do billing first?","ts":"50.1"},
@@ -269,8 +298,8 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 	return f
 }
 
-func (f *fakeSlack) client() *goslack.Client {
-	return goslack.New("xoxb-test", goslack.OptionAPIURL(f.srv.URL+"/"))
+func (f *fakeSlack) client(token string) *goslack.Client {
+	return goslack.New(token, goslack.OptionAPIURL(f.srv.URL+"/"))
 }
 
 func (f *fakeSlack) find(t *testing.T, text string) url.Values {

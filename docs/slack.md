@@ -54,6 +54,26 @@ Agents write Markdown; it is posted in Slack's own notation: bold, italics,
 struck text, links, lists and code, headings as bold lines and tables as
 text of fixed width.
 
+### Personas with apps of their own
+
+A persona may have a Slack app of its own
+([ADR 0033](adr/0033-personas-may-have-slack-apps-of-their-own.md)): it is
+mentioned as `@Boss`, with its picture, and posts as itself. uniflow makes,
+changes and installs these apps; you let it, once:
+
+1. In the settings of the uniflow app at <https://api.slack.com/apps>, open
+   *OAuth & Permissions* and add three **User Token Scopes**:
+   `app_configurations:read`, `app_configurations:write` and
+   `managed_apps:install`.
+2. **Reinstall to Workspace**, and copy the *User OAuth Token* (`xoxp-…`)
+   into **Settings** as the *User token*. It makes and installs apps in
+   your name, so treat it as a password.
+3. **Edit persona → Give it a Slack app**. uniflow invites the app into
+   the channels the persona works in.
+
+Each takes one of the apps the workspace may have, ten on Slack's free
+plan.
+
 | Scope | For |
 | --- | --- |
 | `channels:history`, `groups:history` | messages in a project's public or private channel |

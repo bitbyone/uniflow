@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { AgentText, AgentTool, Approver, Approvers, BlockAgent, BlockChange, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, Layout, LiveEvent, LogLine, Look, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Placeholder, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, SlackChannel, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
+import type { AgentText, AgentTool, Approver, Approvers, BlockAgent, BlockChange, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, Layout, LiveEvent, LogLine, Look, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Placeholder, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, SlackApp, SlackChannel, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const file = body instanceof Blob
@@ -59,6 +59,9 @@ export const api = {
   saveProject: (p: Project) =>
     p.id ? call<Project>('PUT', `/api/projects/${p.id}`, p) : call<Project>('POST', '/api/projects', p),
 
+  slackApps: () => call<SlackApp[]>('GET', '/api/slack/apps'),
+  giveSlackApp: (persona: string) => call<void>('PUT', `/api/slack/apps/${encodeURIComponent(persona)}`),
+  takeSlackApp: (persona: string) => call<void>('DELETE', `/api/slack/apps/${encodeURIComponent(persona)}`),
   slackManifest: async () => (await fetch('/api/slack/manifest')).text(),
 
   personas: () => call<Persona[] | null>('GET', '/api/personas'),

@@ -24,6 +24,10 @@ oauth_config:
       - channels:join        # a plan's channel that is there already joined
       - channels:manage      # a plan's public channel made, people invited
       - groups:write         # and a private one
+    user:                    # to make the personas' own apps with (ADR 0033)
+      - app_configurations:read
+      - app_configurations:write
+      - managed_apps:install
 settings:
   event_subscriptions:
     bot_events:

@@ -32,6 +32,7 @@ type data struct {
 	faces       map[string][]byte
 	texts       map[config.TextKey]config.ChangedText
 	approvers   []config.Approver
+	slackApps   map[string]config.SlackApp
 	projects    map[int64]projects.Project
 	workers     map[string]fleet.Worker
 	tokens      map[string]fleet.Token
@@ -66,6 +67,7 @@ type overridden struct {
 
 func (d *data) clone() *data {
 	c := *d
+	c.slackApps = maps.Clone(d.slackApps)
 	c.texts, c.faces = maps.Clone(d.texts), maps.Clone(d.faces)
 	c.personas, c.projects, c.workers, c.tokens = maps.Clone(d.personas), maps.Clone(d.projects), maps.Clone(d.workers), maps.Clone(d.tokens)
 	c.tasks, c.messages, c.questions = maps.Clone(d.tasks), maps.Clone(d.messages), maps.Clone(d.questions)
@@ -88,7 +90,8 @@ type Store struct {
 func New() *Store {
 	return &Store{now: time.Now, d: &data{
 		personas: map[string]config.Persona{}, projects: map[int64]projects.Project{},
-		faces: map[string][]byte{}, texts: map[config.TextKey]config.ChangedText{},
+		slackApps: map[string]config.SlackApp{},
+		faces:     map[string][]byte{}, texts: map[config.TextKey]config.ChangedText{},
 		workers: map[string]fleet.Worker{}, tokens: map[string]fleet.Token{}, tasks: map[int64]tasks.Task{},
 		messages: map[int64]tasks.Message{}, questions: map[int64]tasks.Question{},
 		attachments: map[int64]tasks.Attachment{}, runs: map[int64]runs.Run{}, logs: map[int64]runs.LogLine{},
@@ -197,6 +200,18 @@ func (s *Store) DeleteFace(ctx context.Context, hash string) error {
 		}
 		return nil
 	})
+}
+
+func (s *Store) ListSlackApps(ctx context.Context) ([]config.SlackApp, error) {
+	return with(s, ctx, func(d *data) ([]config.SlackApp, error) { return sorted(d.slackApps, nil), nil })
+}
+
+func (s *Store) PutSlackApp(ctx context.Context, a config.SlackApp) error {
+	return do(s, ctx, func(d *data) error { d.slackApps[a.Persona] = a; return nil })
+}
+
+func (s *Store) DeleteSlackApp(ctx context.Context, persona string) error {
+	return do(s, ctx, func(d *data) error { delete(d.slackApps, persona); return nil })
 }
 
 func (s *Store) ListTexts(ctx context.Context) ([]config.ChangedText, error) {

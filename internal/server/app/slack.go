@@ -28,10 +28,15 @@ func (s *Server) syncSlack(ctx context.Context, want config.Slack) {
 		return
 	}
 	api, sm := slack.Connect(want.AppToken, want.BotToken)
-	a := slack.New(api, s.Domain.Tasks, s.Domain.Projects, s.Domain.Runs, func() string { return s.current().PublicURL }, s.log)
+	a := slack.New(slack.Deps{
+		API: api, Tasks: s.Domain.Tasks, Projects: s.Domain.Projects, Personas: s.Domain.Config, Guard: s.Domain.Runs,
+		Manager: slack.Manage(want.UserToken), Dial: slack.Connect,
+		Public: func() string { return s.current().PublicURL }, Log: s.log,
+	})
+	s.Domain.Config.SetSlackApps(a)
 	s.Domain.Plans.SetChannels(a)
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	s.slack = &slackConn{settings: want, stop: func() { s.Domain.Plans.SetChannels(nil); cancel() }}
+	s.slack = &slackConn{settings: want, stop: func() { s.Domain.Plans.SetChannels(nil); s.Domain.Config.SetSlackApps(nil); cancel() }}
 	go a.Run(ctx, sm, s.events)
 	s.log.Info("Slack connecting (Socket Mode)")
 }

@@ -272,6 +272,17 @@ func (a *API) configRoutes(mux *http.ServeMux) {
 		}
 		return out, nil
 	}))
+	// The personas' own Slack apps.
+	mux.HandleFunc("GET /api/slack/apps", handle(func(r *http.Request) (any, error) {
+		apps, err := a.Config.SlackAppList(r.Context())
+		return append([]config.SlackApp{}, apps...), err
+	}))
+	mux.HandleFunc("PUT /api/slack/apps/{persona}", handle(func(r *http.Request) (any, error) {
+		return nil, a.Config.GiveSlackApp(r.Context(), r.PathValue("persona"))
+	}))
+	mux.HandleFunc("DELETE /api/slack/apps/{persona}", handle(func(r *http.Request) (any, error) {
+		return nil, a.Config.TakeSlackApp(r.Context(), r.PathValue("persona"))
+	}))
 	// The channels of the projects and rooms, by name and as they are.
 	mux.HandleFunc("GET /api/slack/channels", handle(func(r *http.Request) (any, error) { return a.Plans.ProjectChannels(r.Context()) }))
 	mux.HandleFunc("PUT /api/approvers", handle(func(r *http.Request) (any, error) {
