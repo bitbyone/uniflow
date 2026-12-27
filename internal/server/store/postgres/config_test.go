@@ -44,6 +44,13 @@ func TestTheConfigurationIsKeptWithItsPartsInOrder(t *testing.T) {
 	if png, err := st.GetFace(ctx, own); err != nil || string(png) != "png" {
 		t.Fatalf("face %q, %v", png, err)
 	}
+	must(t, st.DeleteFace(ctx, own))
+	if one, err := st.GetPersona(ctx, "reviewer"); err != nil || one.Face != "" {
+		t.Fatalf("its face was deleted: %+v, %v", one, err)
+	}
+	if faces, err := st.ListFaces(ctx); err != nil || len(faces) != 0 {
+		t.Fatalf("faces %v, %v", faces, err)
+	}
 	reviewer.Face = "reviewer"
 	must(t, st.UpsertPersona(ctx, reviewer))
 	if one, err := st.GetPersona(ctx, "reviewer"); err != nil || one.Face != "reviewer" {

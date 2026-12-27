@@ -182,6 +182,23 @@ func (s *Store) GetFace(ctx context.Context, hash string) ([]byte, error) {
 	return with(s, ctx, func(d *data) ([]byte, error) { return get(d.faces, hash, "face") })
 }
 
+func (s *Store) ListFaces(ctx context.Context) ([]string, error) {
+	return with(s, ctx, func(d *data) ([]string, error) { return slices.Sorted(maps.Keys(d.faces)), nil })
+}
+
+func (s *Store) DeleteFace(ctx context.Context, hash string) error {
+	return do(s, ctx, func(d *data) error {
+		delete(d.faces, hash)
+		for name, p := range d.personas {
+			if p.Face == hash {
+				p.Face = ""
+				d.personas[name] = p
+			}
+		}
+		return nil
+	})
+}
+
 func (s *Store) ListTexts(ctx context.Context) ([]config.ChangedText, error) {
 	return with(s, ctx, func(d *data) ([]config.ChangedText, error) { return sorted(d.texts, nil), nil })
 }

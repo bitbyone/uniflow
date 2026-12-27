@@ -89,6 +89,16 @@ func (s *Store) GetFace(ctx context.Context, hash string) ([]byte, error) {
 	return one(rows, err, pgx.RowTo[[]byte], "face", hash)
 }
 
+func (s *Store) ListFaces(ctx context.Context) ([]string, error) {
+	rows, err := s.q(ctx).Query(ctx, `SELECT hash FROM faces ORDER BY created_at, hash`)
+	return all(rows, err, pgx.RowTo[string])
+}
+
+func (s *Store) DeleteFace(ctx context.Context, hash string) error {
+	_, err := s.q(ctx).Exec(ctx, `DELETE FROM faces WHERE hash = $1`, hash)
+	return err
+}
+
 func (s *Store) ListTexts(ctx context.Context) ([]config.ChangedText, error) {
 	rows, err := s.q(ctx).Query(ctx, `SELECT key, text, updated_at FROM agent_texts ORDER BY key`)
 	return all(rows, err, func(r pgx.CollectableRow) (t config.ChangedText, err error) {

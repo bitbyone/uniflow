@@ -21,6 +21,13 @@ func (a *API) faceRoutes(mux *http.ServeMux) {
 		face, err := a.Config.UploadFace(r.Context(), data)
 		return map[string]string{"face": face}, err
 	}))
+	mux.HandleFunc("GET /api/faces", handle(func(r *http.Request) (any, error) {
+		faces, err := a.Config.OwnFaceList(r.Context())
+		return append([]string{}, faces...), err
+	}))
+	mux.HandleFunc("DELETE /api/faces/{face}", handle(func(r *http.Request) (any, error) {
+		return nil, a.Config.RemoveFace(r.Context(), r.PathValue("face"))
+	}))
 	mux.HandleFunc("GET "+config.OwnFaces+"{file}", a.face)
 	// Nothing else is there, not even the SPA.
 	mux.HandleFunc(config.OwnFaces, http.NotFound)

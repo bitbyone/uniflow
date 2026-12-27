@@ -21,6 +21,7 @@ export const keys = {
   projectTasks: (id: number) => ['projects', id, 'tasks'] as const,
   projectOverview: (id: number) => ['projects', id, 'overview'] as const,
   personas: ['personas'] as const,
+  faces: ['faces'] as const,
   // The blocks, and under them what a level gives and who gets a block.
   blocks: ['blocks'] as const,
   preview: (project: number, persona: string) => ['blocks', 'preview', project, persona] as const,
@@ -57,6 +58,7 @@ export const q = {
   preview: (project: number, persona: string) => queryOptions({ queryKey: keys.preview(project, persona), queryFn: () => api.preview(project, persona) }),
   agents: () => queryOptions({ queryKey: keys.agents, queryFn: () => api.agents() }),
   reach: (id: number) => queryOptions({ queryKey: keys.reach(id), queryFn: async () => (await api.reach(id)) ?? [] }),
+  faces: () => queryOptions({ queryKey: keys.faces, queryFn: () => api.faces() }),
   personas: () => queryOptions({ queryKey: keys.personas, queryFn: async () => (await api.personas()) ?? [] }),
   texts: () => queryOptions({ queryKey: keys.texts, queryFn: () => api.texts() }),
   knowledge: () => queryOptions({ queryKey: keys.knowledge, queryFn: () => api.knowledge() }),

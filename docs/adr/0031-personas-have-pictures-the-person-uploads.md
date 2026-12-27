@@ -19,9 +19,12 @@ loaded from its public repository, which is no place for a person's own.
 - An uploaded picture is a row of `faces`, named by the hash of its
   bytes. A persona refers to one by a foreign key, or has one uniflow
   brings; to all others, both are its `face`.
-- The web UI cuts the picture to a square of 512 pixels. The server takes
-  a square PNG only, and writes it anew, so that nothing else in the file
-  is kept.
+- The person places the picture in the web UI, moved and zoomed within a
+  square, and the browser makes the 512 pixels of it that are sent. The
+  server takes a square PNG only, and writes it anew: the processed copy is
+  all that is kept, not the picture it was cut from.
+- Uploaded pictures are offered to every persona. The person may delete
+  one; personas that have it then have their emoji.
 - uniflow serves them at `/avatars/<hash>.png`, outside `/api`, so that
   a proxy can let the internet to that path alone.
 - *Public address* in Settings says where that is. Posts then name the
@@ -34,5 +37,6 @@ loaded from its public repository, which is no place for a person's own.
 - Setting the proxy up is the person's: uniflow does not open itself to
   the internet. docs/slack.md says how with Tailscale Funnel.
 - A new picture has a new address, so no cache shows an old one, and old
-  posts keep theirs: pictures are not deleted.
+  posts keep theirs, until the picture is deleted. Then they show it only
+  as long as Slack has it cached.
 - While the machine is off, Slack shows what it has cached.
