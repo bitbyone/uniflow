@@ -13,12 +13,14 @@ import type { Placeholder } from '#lib/types.ts'
 export interface Known {
   // Whether the text's placeholders are filled in.
   fills: boolean
+  // Whether badges show values, not keys.
+  values: boolean
   placeholders: Placeholder[]
   mentionable: { name: string; about: string }[]
   mentions: (text: string) => { from: number; to: number; mention: Mention }[]
 }
 
-const nothing: Known = { fills: true, placeholders: [], mentionable: [], mentions: () => [] }
+const nothing: Known = { fills: true, values: false, placeholders: [], mentionable: [], mentions: () => [] }
 export const know = StateEffect.define<Known>()
 
 const known = StateField.define<Known>({
@@ -26,16 +28,27 @@ const known = StateField.define<Known>({
   update: (v, tr) => tr.effects.reduce((v, e) => (e.is(know) ? e.value : v), v),
 })
 
+// The badges that show the other of the two, by their keys, until all are
+// switched.
+const flip = StateEffect.define<string>()
+const flipped = StateField.define<string[]>({
+  create: () => [],
+  update: (v, tr) => tr.effects.reduce((v, e) => {
+    if (e.is(flip)) return v.includes(e.value) ? v.filter((k) => k !== e.value) : [...v, e.value]
+    return e.is(know) && e.value.values !== tr.startState.field(known).values ? [] : v
+  }, v),
+})
+
 class Badge extends WidgetType {
-  constructor(readonly shown: string, readonly says: string, readonly bad: boolean, readonly moves: boolean) {
+  constructor(readonly shown: string, readonly says: string, readonly kind: 'key' | 'value' | 'bad', readonly moves: boolean) {
     super()
   }
   override eq(o: Badge) {
-    return o.shown === this.shown && o.says === this.says && o.bad === this.bad && o.moves === this.moves
+    return o.shown === this.shown && o.says === this.says && o.kind === this.kind && o.moves === this.moves
   }
   toDOM() {
     const el = document.createElement('span')
-    el.className = this.bad ? 'uf-placeholder bad' : 'uf-placeholder'
+    el.className = `uf-placeholder ${this.kind}`
     el.textContent = this.shown
     el.title = this.says
     el.draggable = this.moves
@@ -54,7 +67,12 @@ function draw(state: EditorState): DecorationSet {
   for (const p of k.fills ? placed(text) : []) {
     const what = k.placeholders.find((x) => x.key === p.key)
     // Until they are known, none is wrong.
-    out.push(Decoration.replace({ widget: new Badge(what?.shown ?? p.key, meaning(what), !what && k !== nothing, !state.readOnly) }).range(p.from, p.to))
+    const name = what?.shown ?? p.key
+    // One whose value depends on who gets the text keeps its key.
+    const badge = what?.known && k.values !== state.field(flipped).includes(p.key)
+      ? new Badge(what.value || 'empty', name, 'value', !state.readOnly)
+      : new Badge(name, meaning(what), !what && k !== nothing ? 'bad' : 'key', !state.readOnly)
+    out.push(Decoration.replace({ widget: badge }).range(p.from, p.to))
   }
   for (const { from, to, mention } of k.mentions(text)) {
     const there = mention.items.length > 0
@@ -65,7 +83,7 @@ function draw(state: EditorState): DecorationSet {
 
 const drawn = StateField.define<DecorationSet>({
   create: draw,
-  update: (v, tr) => (tr.docChanged || tr.effects.some((e) => e.is(know)) ? draw(tr.state) : v),
+  update: (v, tr) => (tr.docChanged || tr.effects.some((e) => e.is(know) || e.is(flip)) ? draw(tr.state) : v),
   provide: (f) => [
     EditorView.decorations.from(f),
     // The caret goes over a badge, and Backspace takes all of it.
@@ -93,14 +111,25 @@ function best(from: number, to: number, all: (Completion & { find: string })[], 
   return options.length ? { from, to, options, filter: false } : null
 }
 
-// after puts the caret after a badge that is clicked.
-const after = EditorView.domEventHandlers({
+// pressed is what a badge does: a click puts the caret after it, and one
+// with Shift, or two, show its value or its key again.
+const badgeAt = (e: Event, view: EditorView) => {
+  const el = (e.target as Element).closest?.('.uf-placeholder')
+  return el ? placed(view.state.doc.toString()).find((p) => p.from === view.posAtDOM(el)) : undefined
+}
+const pressed = EditorView.domEventHandlers({
   click(e, view) {
-    const el = (e.target as Element).closest?.('.uf-placeholder')
-    const p = el && placed(view.state.doc.toString()).find((p) => p.from === view.posAtDOM(el))
+    const p = badgeAt(e, view)
     if (!p) return false
-    view.dispatch({ selection: { anchor: p.to } })
-    view.focus()
+    view.dispatch(e.shiftKey ? { effects: flip.of(p.key) } : { selection: { anchor: p.to } })
+    if (!e.shiftKey) view.focus()
+    return true
+  },
+  dblclick(e, view) {
+    const p = badgeAt(e, view)
+    if (!p || e.shiftKey) return false
+    e.preventDefault()
+    view.dispatch({ effects: flip.of(p.key) })
     return true
   },
 })
@@ -117,7 +146,7 @@ export function editor(parent: HTMLElement, o: { text: string; readonly: boolean
     state: EditorState.create({
       doc: o.text,
       extensions: [
-        known, drawn, after, dropped, history(), drawSelection(), dropCursor(), EditorView.lineWrapping, empty(o.hint),
+        known, flipped, drawn, pressed, dropped, history(), drawSelection(), dropCursor(), EditorView.lineWrapping, empty(o.hint),
         EditorState.readOnly.of(o.readonly), EditorView.editable.of(!o.readonly),
         EditorView.contentAttributes.of({ 'aria-label': o.label, 'aria-multiline': 'true', autocapitalize: 'sentences', ...(o.readonly && { tabindex: '0' }) }),
         autocompletion({ override: [offers], icons: false }),

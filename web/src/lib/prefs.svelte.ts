@@ -21,6 +21,8 @@ function write(key: string, value: string) {
 export const prefs = $state({
   theme: read('uniflow-theme', 'system') as Theme,
   devtools: read('uniflow-devtools', 'off') === 'on' || new URLSearchParams(location.search).has('devtools'),
+  // Whether a text shows its placeholders' values, not their keys.
+  values: read('uniflow-values', 'off') === 'on',
   // 0 for all projects.
   project: Number(read('uniflow-project', '0')) || 0,
 })
@@ -45,6 +47,11 @@ export function setTheme(t: Theme) {
 export function toggleDevtools() {
   prefs.devtools = !prefs.devtools
   write('uniflow-devtools', prefs.devtools ? 'on' : 'off')
+}
+
+export function setValues(on: boolean) {
+  prefs.values = on
+  write('uniflow-values', on ? 'on' : 'off')
 }
 
 export function setProject(id: number) {

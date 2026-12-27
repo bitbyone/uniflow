@@ -65,8 +65,9 @@ export const api = {
   // What a level gives: a persona in a project gets all a run of it would.
   preview: (project: number, persona: string) =>
     call<PersonaPreview>('GET', `/api/blocks/preview?project=${project || ''}&persona=${encodeURIComponent(persona)}`),
-  // What a text of a project, or of the company, may hold.
-  placeholders: (project: number) => call<Placeholder[]>('GET', `/api/blocks/placeholders?project=${project || ''}`),
+  // What a text may hold, with the values for a persona in a project.
+  placeholders: (project: number, persona: string) =>
+    call<Placeholder[]>('GET', `/api/blocks/placeholders?project=${project || ''}&persona=${encodeURIComponent(persona)}`),
   blocks: () => call<Layout>('GET', '/api/blocks'),
   changeBlocks: (c: BlockChange) => call<{ made: Record<string, number> }>('POST', '/api/blocks/change', c),
   shareBlock: (id: number) => call<void>('POST', `/api/blocks/${id}/share`),

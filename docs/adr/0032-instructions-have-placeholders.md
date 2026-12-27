@@ -32,7 +32,8 @@ was a Go template, which no one could write without knowing one.
 - A level alone does not know them all: a persona's text seen outside a
   project keeps `{{project.name}}` as it is.
 - The editor draws a placeholder as a **badge**, dragged in from beside the
-  text, put in by a click, or written after `{{`. All that can be named is
+  text, put in by a click, or written after `{{`. It shows the key or, for
+  whom one is looking at, the value: all switched at once, or one. All that can be named is
   there, by its kind: a thing dragged in puts its name, and opened, it
   offers what else there is to say of it. Skills and documents are there
   too, as mentions. It is

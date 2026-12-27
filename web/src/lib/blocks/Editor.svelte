@@ -325,7 +325,7 @@
 
 {#if editing && editingBlock}
   {@const where = !editing.editable && !sameLevel(editing.node.level, own) ? levelHref(editing.node.level) : undefined}
-  <BlockDialog block={editingBlock} {bs} {names} editable={editing.editable} busy={change.isPending} error={change.error}
+  <BlockDialog block={editingBlock} {bs} {names} at={own} editable={editing.editable} busy={change.isPending} error={change.error}
     {where} onreplace={editing.canReplace ? () => { const n = editing!.node; editing = null; act('replace', n, 'list', 0) } : undefined}
     onsave={(b) => apply({ blocks: [b] }, () => (editing = null))} onclose={() => (editing = null)} />
 {/if}
@@ -337,7 +337,7 @@
 {#if writing}
   <WriteDialog kind={writing.kind} name={writing.name} text={writing.text} hint={writing.hint}
     title={writing.replace ? `Replace ${writing.replace.block.name} only here` : writing.group ? `Group ${writing.group.length} blocks` : writing.kind === 'group' ? 'New group' : 'New instructions'}
-    library={!writing.replace} {project} busy={change.isPending} error={change.error} onsave={written} onclose={() => (writing = null)} />
+    library={!writing.replace} {project} at={own} busy={change.isPending} error={change.error} onsave={written} onclose={() => (writing = null)} />
 {/if}
 
 <style>

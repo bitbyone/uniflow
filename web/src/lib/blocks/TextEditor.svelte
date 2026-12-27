@@ -5,16 +5,21 @@
   import { createQuery } from '@tanstack/svelte-query'
   import { untrack } from 'svelte'
   import type { EditorView } from '@codemirror/view'
+  import { checked } from '#lib/dom.ts'
+  import { prefs, setValues } from '#lib/prefs.svelte.ts'
   import { q } from '#lib/queries.ts'
+  import type { Level } from '#lib/types.ts'
   import { editor, insert, know } from './codemirror.ts'
   import { mentionable, mentionsAt } from './mentions.ts'
   import Values from './Values.svelte'
   import { values } from './values.ts'
 
-  let { text = $bindable(), project, fills = true, readonly = false, label, hint, placeholder = '' }: {
+  let { text = $bindable(), project, at, fills = true, readonly = false, label, hint, placeholder = '' }: {
     text: string
     // Whose text it is: a project's may name its own things too.
     project: number
+    // Who is looked at as getting it, whose values are shown.
+    at?: Level
     // Whether it may have placeholders: a document is a file, the same for
     // everyone.
     fills?: boolean
@@ -24,9 +29,8 @@
     placeholder?: string
   } = $props()
 
-  const id = $props.id()
   const registry = createQuery(() => q.knowledge())
-  const known = createQuery(() => q.placeholders(project))
+  const known = createQuery(() => q.placeholders(at?.project_id || project, at?.persona ?? ''))
   const placeholders = $derived(fills ? known.data : [])
   const personas = createQuery(() => q.personas())
   const named = $derived(mentionable(registry.data, project))
@@ -43,7 +47,7 @@
   $effect(() => {
     if (!placeholders || !registry.data) return
     const r = registry.data
-    view?.dispatch({ effects: know.of({ fills, placeholders, mentionable: named, mentions: (t) => mentionsAt(t, r, project) }) })
+    view?.dispatch({ effects: know.of({ fills, values: prefs.values, placeholders, mentionable: named, mentions: (t) => mentionsAt(t, r, project) }) })
   })
   // Changed from outside.
   $effect(() => {
@@ -53,7 +57,10 @@
 
 <div class={['area', { alone: readonly }]}>
   <div class="field">
-    <span class="label" id="{id}-label">{label}</span>
+    <div class="row tight">
+      <span class="label grow">{label}</span>
+      {#if fills}<wa-switch size="s" checked={prefs.values} title="Shift and a click, or two, switch one badge" onchange={(e: Event) => setValues(checked(e))}>Show values</wa-switch>{/if}
+    </div>
     <div class="editor" {@attach start}></div>
     {#if hint}<span class="quiet hint">{hint}</span>{/if}
   </div>
@@ -136,6 +143,12 @@
       font-weight: var(--wa-font-weight-semibold);
       cursor: grab;
       overflow-wrap: anywhere;
+      /* Two taps are its own, not a zoom. */
+      touch-action: manipulation;
+    }
+    .uf-placeholder.value {
+      background: var(--uf-done-fill);
+      color: var(--uf-done-text);
     }
     .uf-mention {
       color: var(--uf-active-text);
