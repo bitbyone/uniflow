@@ -108,6 +108,16 @@ func (s *Service) IsCompany(ctx context.Context, name string) (bool, error) {
 	return p.Company, err
 }
 
+// DisplayNames are the names people see, by the personas' own.
+func (s *Service) DisplayNames(ctx context.Context) (map[string]string, error) {
+	ps, err := s.store.ListPersonas(ctx)
+	names := make(map[string]string, len(ps))
+	for _, p := range ps {
+		names[p.Name] = p.DisplayName
+	}
+	return names, err
+}
+
 // EnsureDefaults seeds the default persona when there is none yet, and
 // says whether it did; from then on it is configuration like any other.
 func (s *Service) EnsureDefaults(ctx context.Context) (bool, error) {

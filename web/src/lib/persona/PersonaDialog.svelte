@@ -30,7 +30,19 @@
       onsaved?.(saved)
     },
   }))
-  type Field = 'name' | 'display_name' | 'icon' | 'description'
+  // A new one's id follows its name until the person writes their own.
+  let ownID = false
+  const idOf = (name: string) =>
+    name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+/, '').slice(0, 32).replace(/-$/, '')
+  function named(e: Event) {
+    p.display_name = value(e)
+    if (!persona && !ownID) p.name = idOf(p.display_name)
+  }
+  function identified(e: Event) {
+    p.name = value(e)
+    ownID = p.name !== ''
+  }
+  type Field = 'icon' | 'description'
   const set = (f: Field) => (e: Event) => (p[f] = value(e))
 </script>
 
@@ -38,8 +50,8 @@
   busy={save.isPending} error={save.error} note="New runs use it; running ones keep their prompt.">
   <FacePicker bind:face={p.face} icon={p.icon} />
   <div class="fields">
-    <wa-input label="Name" hint="Its id; it cannot change." required readonly={!!persona} value={p.name} oninput={set('name')}></wa-input>
-    <wa-input label="Display name" value={p.display_name} oninput={set('display_name')}></wa-input>
+    <wa-input label="Name" required placeholder="Security reviewer" value={p.display_name} oninput={named}></wa-input>
+    <wa-input label="ID" hint={persona ? 'It cannot change.' : 'Lower case letters, digits and dashes; it cannot change later.'} required={!persona} disabled={!!persona} value={p.name} oninput={identified}></wa-input>
     <wa-input label="Slack emoji" hint="Its picture when it has no face." value={p.icon} oninput={set('icon')}></wa-input>
     <AgentFields bind:agent={p.agent} bind:model={p.model} bind:effort={p.effort} />
   </div>

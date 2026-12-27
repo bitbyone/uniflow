@@ -41,6 +41,41 @@ func TestInARoomOnlyWhatIsSaidToUniflowOpensATask(t *testing.T) {
 	}
 }
 
+func TestARenamedAgentIsCalledByItsNewName(t *testing.T) {
+	f := newFixture(t)
+	f.room()
+	_, err := f.d.Config.SavePersona(f.ctx, config.Persona{Name: "chief", DisplayName: "Boss", Agent: "claude", Company: true})
+	f.must(err)
+	for i, text := range []string{"Boss: how do we stand?", "chief: how do we stand?"} {
+		ts := fmt.Sprintf("%d.1", i+1)
+		f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "CR", User: "U1", Text: text, TS: ts}))
+		if task, err := f.d.Tasks.BySlackThread(f.ctx, "CR", ts); err != nil || task.Lead != "chief" {
+			t.Errorf("%q: %+v, %v", text, task, err)
+		}
+	}
+}
+
+func TestAHandoffSaysTheNamePeopleKnow(t *testing.T) {
+	f := newFixture(t)
+	f.room()
+	_, err := f.d.Config.SavePersona(f.ctx, config.Persona{Name: "product", DisplayName: "Ideas", Agent: "claude", Company: true})
+	f.must(err)
+	room, err := f.d.Projects.BySlackChannel(f.ctx, "CR")
+	f.must(err)
+	room.Team = []string{"product"}
+	_, err = f.d.Projects.Save(f.ctx, room)
+	f.must(err)
+	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "CR", User: "U1", Text: "<@UBOT> what next?", TS: "1.1"}))
+	task, _ := f.d.Tasks.BySlackThread(f.ctx, "CR", "1.1")
+	_, err = f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "c1", RunID: f.startRun(task.ID), Tool: protocol.ToolDelegate,
+		Args: json.RawMessage(`{"to":"product","brief":"Weigh it"}`)})
+	f.must(err)
+
+	f.syncAll(task.ID)
+
+	f.api.find(t, ":arrow_right: *Ideas*, over to you:\nWeigh it")
+}
+
 func TestUniflowCalledIntoAThreadReadsIt(t *testing.T) {
 	f := newFixture(t)
 	f.room()
