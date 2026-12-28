@@ -53,6 +53,10 @@ test('a placeholder is offered after two braces, and goes whole', async ({ page 
 test('badges show their values, all or one', async ({ page }) => {
   await edit(page, 'Shower', 'You are {{me.name}} of {{project.name}}, led by {{personas.chief.name}}.')
   await expect(badges(page)).toHaveText(['me.name', 'project.name', 'personas.chief.name'])
+  // Off, its knob is there too.
+  const knob = await toggle(page, 'Show values').evaluate((el) => getComputedStyle(el.shadowRoot!.querySelector('[part~=thumb]')!).backgroundColor)
+  expect(knob).not.toMatch(/, 0\)$|\/ 0\)$/)
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}5.png` })
   await toggle(page, 'Show values').click()
   // Its project is not one here.
   await expect(badges(page)).toHaveText(['Shower', 'project.name', 'Chief'])

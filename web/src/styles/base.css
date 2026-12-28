@@ -504,6 +504,11 @@ wa-switch {
   border-color: var(--uf-control-line);
 }
 
+/* It would take the fields' border colour, which is none. */
+wa-switch:not(:state(checked))::part(thumb) {
+  background: var(--wa-color-text-quiet);
+}
+
 /* Code to edit. */
 wa-textarea.code::part(textarea) {
   font-family: var(--wa-font-family-code);
