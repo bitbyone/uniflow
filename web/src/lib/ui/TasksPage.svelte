@@ -41,7 +41,7 @@
   {#snippet actions()}<NewTask project={project?.id} />{/snippet}
 
   <div class="row filters">
-    <wa-input class="search" size="s" placeholder="Search tasks" value={text} oninput={(e: Event) => (text = value(e))}>
+    <wa-input data-live class="search" size="s" placeholder="Search tasks" value={text} oninput={(e: Event) => (text = value(e))}>
       <wa-icon slot="start" name="magnifying-glass"></wa-icon>
     </wa-input>
     {#if leads.length > 1}

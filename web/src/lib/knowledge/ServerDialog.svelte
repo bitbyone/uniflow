@@ -72,7 +72,7 @@
 <Dialog title={was ? `Edit ${was.name}` : 'Add an MCP server'} bind:open fresh={!was} {onclose} onsubmit={() => save.mutate()} label={was ? 'Save' : 'Add'}
   busy={save.isPending} disabled={!complete} error={save.error ?? found.error}>
   {#if !url}
-    <wa-input label="Server" placeholder="linear, or https://mcp.example.com/mcp" value={what} oninput={(e: Event) => typed(value(e))}
+    <wa-input data-live label="Server" placeholder="linear, or https://mcp.example.com/mcp" value={what} oninput={(e: Event) => typed(value(e))}
       hint="Search the public MCP registry, or paste the server's URL."></wa-input>
     {#if found.isFetching}<wa-spinner></wa-spinner>{/if}
     {#if query && found.data}

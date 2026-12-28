@@ -3,6 +3,7 @@
   // something to read. It is there as long as it is open.
   import { onMount, type Snippet } from 'svelte'
   import { onClosed } from '#lib/dom.ts'
+  import { compose, type Field } from './compose.svelte.ts'
   import FormActions from './FormActions.svelte'
 
   let { title, size = 'm', open = $bindable(true), fresh = false, onclose, onsubmit, label, danger, busy, disabled, error, cancel, note = '', actions, children }: {
@@ -47,9 +48,9 @@
   // wa-after-show.
   onMount(async () => {
     if (!fresh) return
-    const field = form?.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>('wa-input, wa-textarea')
+    const field = form?.querySelector<Field & { updateComplete: Promise<unknown> }>('wa-input, wa-textarea')
     await field?.updateComplete
-    requestAnimationFrame(() => field?.focus())
+    requestAnimationFrame(() => field && (compose(field) || field.focus()))
   })
 </script>
 

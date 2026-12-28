@@ -9,6 +9,8 @@
   import { connectLive } from '#lib/live.ts'
   import { applyTheme, prefs, setProject } from '#lib/prefs.svelte.ts'
   import { queryClient } from '#lib/queries.ts'
+  import Composer from '#lib/ui/Composer.svelte'
+  import { compose, writing, type Field } from '#lib/ui/compose.svelte.ts'
   import Confirm from '#lib/ui/Confirm.svelte'
   import { asking } from '#lib/ui/confirm.svelte.ts'
   import Sidebar from '#lib/ui/Sidebar.svelte'
@@ -33,6 +35,12 @@
     if (page.route.id?.startsWith('/projects/[id]') && page.data.id && !page.data.room) setProject(page.data.id)
   })
 
+  // A tap into a field; one on its label or its hint may not focus it.
+  function tapped(e: MouseEvent) {
+    const field = (e.target as Element).closest?.<Field>('wa-input, wa-textarea')
+    if (field && field === document.activeElement) compose(field)
+  }
+
   // The devtools load only when turned on.
   let Devtools = $state<Component | null>(null)
   $effect(() => {
@@ -42,11 +50,14 @@
   })
 </script>
 
+<svelte:document onclick={tapped} />
+
 <QueryClientProvider client={queryClient}>
   <div class="app">
     <Sidebar />
     <main>{@render children()}</main>
   </div>
+  {#if writing.in}{#key writing.in}<Composer field={writing.in} />{/key}{/if}
   {#if asking.now}{#key asking.now}<Confirm question={asking.now} answer={asking.now.answer} />{/key}{/if}
 
   {#if prefs.devtools && Devtools}<Devtools buttonPosition="bottom-right" />{/if}

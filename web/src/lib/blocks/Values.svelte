@@ -45,7 +45,7 @@
 </script>
 
 <div class="values" role="group" aria-label="To put in the text">
-  <wa-input size="s" placeholder="Search to put in" aria-label="Search what to put in" with-clear value={search} oninput={(e: Event) => (search = value(e))}>
+  <wa-input data-live size="s" placeholder="Search to put in" aria-label="Search what to put in" with-clear value={search} oninput={(e: Event) => (search = value(e))}>
     <wa-icon slot="start" name="magnifying-glass"></wa-icon>
   </wa-input>
   {#if here && !search.trim()}

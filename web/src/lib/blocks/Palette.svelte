@@ -46,7 +46,7 @@
   }
 </script>
 
-<wa-input placeholder="Search blocks" aria-label="Search blocks" with-clear value={search} oninput={(e: Event) => (search = value(e))}>
+<wa-input data-live placeholder="Search blocks" aria-label="Search blocks" with-clear value={search} oninput={(e: Event) => (search = value(e))}>
   <wa-icon slot="start" name="magnifying-glass"></wa-icon>
 </wa-input>
 <KindChips bind:kind />

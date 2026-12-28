@@ -36,7 +36,7 @@
   note="{count} of {tools.length} ticked">
   <p class="quiet">Agents use the tools you tick without asking you again, those that change things too. All others are refused.</p>
   <div class="row tight">
-    <wa-input class="grow" placeholder="Search" with-clear value={search} oninput={(e: Event) => (search = value(e))}>
+    <wa-input data-live class="grow" placeholder="Search" with-clear value={search} oninput={(e: Event) => (search = value(e))}>
       <wa-icon slot="start" name="magnifying-glass"></wa-icon>
     </wa-input>
     <wa-button onclick={() => tick((t) => t.read_only)}>Read-only</wa-button>

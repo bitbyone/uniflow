@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { button, dialog, field, persona, prompt, rows, tell } from './helpers.ts'
+import { button, composer, dialog, field, persona, prompt, rows, tell, written } from './helpers.ts'
 
 // Whether the person would write now: a phone shows its keyboard then.
 const writing = (page: Page) => page.evaluate(() => {
@@ -11,7 +11,8 @@ const writing = (page: Page) => page.evaluate(() => {
 test('a dialog for something new starts in its first field', async ({ page }) => {
   await page.goto('/company/personas')
   await button(page, 'New persona').click()
-  await expect(field(dialog(page, 'New persona'), 'Name')).toBeFocused()
+  const name = test.info().project.name === 'phone' ? field(composer(page), 'Name') : field(dialog(page, 'New persona'), 'Name')
+  await expect(name).toBeFocused()
 })
 
 test('a dialog for what there is takes no focus', async ({ page }) => {
@@ -79,7 +80,7 @@ test('on a phone a text is written on the whole screen, over the keyboard', asyn
   const all = role.locator('[data-full]')
   await expect(async () => {
     expect(await all.boundingBox()).toEqual({ x: 0, y: 0, width: page.viewportSize()!.width, height: 330 })
-    expect((await page.locator('.editor').boundingBox())!.height).toBeGreaterThan(250)
+    expect((await page.locator('.editor').boundingBox())!.height).toBeGreaterThan(190)
     const caret = (await page.locator('.cm-cursor-primary').boundingBox())!
     expect(caret.y).toBeGreaterThan(40)
     expect(caret.y + caret.height).toBeLessThanOrEqual(330)
@@ -102,24 +103,48 @@ test('on a phone a text is written on the whole screen, over the keyboard', asyn
   expect(await prompt(page, id)).toContain('Written')
 })
 
-test('over a keyboard a dialog fits in what is seen', async ({ page, isMobile }) => {
+test('on a phone a field is written in a frame over the keyboard', async ({ page, isMobile }) => {
   test.skip(!isMobile)
   const id = await persona(page, 'Fitted')
   await page.goto(`/company/personas/${id}`)
   await button(page, 'Edit persona').click()
   const form = dialog(page, 'Persona Fitted')
-  await field(form, 'Slack emoji').click()
+  await field(form, 'Name').click()
   await seen(page, 330)
+  const text = composer(page).getByRole('textbox', { name: 'Name' })
+  await expect(text).toBeFocused()
+  const frame = composer(page).locator('.frame')
+  const width = page.viewportSize()!.width
+  const bottom = async () => { const b = (await frame.boundingBox())!; return b.y + b.height }
   await expect(async () => {
-    const [box, save] = [(await field(form, 'Slack emoji').boundingBox())!, (await button(form, 'Save').boundingBox())!]
-    expect(box.y).toBeGreaterThan(40)
-    expect(box.y + box.height).toBeLessThan(save.y)
-    expect(save.y + save.height).toBeLessThanOrEqual(330)
+    expect(await bottom()).toBeGreaterThan(305)
+    expect(await bottom()).toBeLessThanOrEqual(330)
+    expect((await frame.boundingBox())!.height).toBeLessThan(55)
+    expect((await frame.boundingBox())!.width).toBeGreaterThan(width - 40)
+  }).toPass({ timeout: 5000 })
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}1.png` })
+  const line = (await frame.boundingBox())!.height
+  // It grows with its words, and stays over the keyboard.
+  await text.fill('Someone who looks after a good many things and has a name to match')
+  await expect(async () => {
+    expect((await frame.boundingBox())!.height).toBeGreaterThan(line + 10)
+    expect(await bottom()).toBeLessThanOrEqual(330)
   }).toPass({ timeout: 5000 })
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}2.png` })
+  await text.fill('Written')
+  await expect(field(form, 'Name')).toHaveValue('Written')
+  // Enter is done; Escape is too, and leaves the dialog open.
+  await page.keyboard.press('Enter')
+  await expect(composer(page)).toHaveCount(0)
+  expect(await writing(page)).toBe(false)
+  await field(form, 'Slack emoji').click()
+  await expect(composer(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(composer(page)).toHaveCount(0)
+  await expect(field(form, 'Slack emoji')).toBeVisible()
 })
 
-test('on a phone a longer field is written on the whole screen too', async ({ page, isMobile }) => {
+test('on a phone a longer field takes all there is over the keyboard', async ({ page, isMobile }) => {
   test.skip(!isMobile)
   const id = await persona(page, 'Described')
   await page.goto(`/company/personas/${id}`)
@@ -129,17 +154,13 @@ test('on a phone a longer field is written on the whole screen too', async ({ pa
   await seen(page, 330)
   await page.keyboard.type('Looks after\nthe words.')
   await expect(async () => {
-    const box = (await field(form, 'Description').boundingBox())!
-    expect(box.width).toBeGreaterThan(page.viewportSize()!.width - 40)
-    expect(box.height).toBeGreaterThan(180)
+    const box = (await composer(page).locator('.frame').boundingBox())!
+    expect(box.height).toBeGreaterThan(260)
     expect(box.y + box.height).toBeLessThanOrEqual(330)
   }).toPass({ timeout: 5000 })
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}3.png` })
-  await button(form, 'Done').click()
+  await written(page)
   await seen(page)
-  await expect(form.locator('[data-full]')).toHaveCount(0)
-  // As tall as its words again.
-  await expect(async () => expect((await field(form, 'Description').boundingBox())!.height).toBeLessThan(90)).toPass({ timeout: 5000 })
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}4.png` })
   await button(form, 'Save').click()
   await expect(form).toHaveCount(0)

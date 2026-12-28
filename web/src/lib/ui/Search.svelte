@@ -61,7 +61,7 @@
   {#if shown}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="stack tight" onkeydown={key}>
-      <wa-input bind:this={field} placeholder="A task, a project or a page" value={text} oninput={(e: Event) => {
+      <wa-input data-live bind:this={field} placeholder="A task, a project or a page" value={text} oninput={(e: Event) => {
         text = value(e)
         at = 0
       }}><wa-icon slot="start" name="magnifying-glass"></wa-icon></wa-input>
