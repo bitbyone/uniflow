@@ -81,3 +81,20 @@ test('a thing is dragged in, and writing goes on after it', async ({ page, isMob
   await badges(page).first().dragTo(text(page), { targetPosition: { x: 11, y: 18 } })
   await expect(text(page)).toHaveText(/^personas\.chief\.name\s*Ask\s+first$/)
 })
+
+test('what is offered stays within the editor', async ({ page }) => {
+  const id = await persona(page, 'Offered')
+  await tell(page, id, { Role: 'You are one of the people who look after the company' })
+  await page.goto(`/company/personas/${id}`)
+  await rows(page).filter({ hasText: 'Role' }).click()
+  await text(page).click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type(' {{')
+  const offers = page.locator('.cm-tooltip-autocomplete')
+  await expect(offers).toBeVisible()
+  await expect(async () => {
+    const [o, e] = [(await offers.boundingBox())!, (await page.locator('.editor').boundingBox())!]
+    expect(o.x).toBeGreaterThanOrEqual(e.x)
+    expect(o.x + o.width).toBeLessThanOrEqual(e.x + e.width)
+  }).toPass()
+})

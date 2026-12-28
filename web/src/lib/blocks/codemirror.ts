@@ -3,7 +3,7 @@
 import { acceptCompletion, autocompletion, closeCompletion, completionKeymap, type Completion, type CompletionContext } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { EditorState, Prec, StateEffect, StateField, type Range } from '@codemirror/state'
-import { Decoration, drawSelection, dropCursor, EditorView, keymap, placeholder as empty, WidgetType, type DecorationSet } from '@codemirror/view'
+import { Decoration, drawSelection, dropCursor, EditorView, keymap, placeholder as empty, tooltips, WidgetType, type DecorationSet } from '@codemirror/view'
 import { fuzzy } from './fuzzy.ts'
 import { meaning, placed, written } from './placeholders.ts'
 import type { Mention } from './mentions.ts'
@@ -111,6 +111,15 @@ function best(from: number, to: number, all: (Completion & { find: string })[], 
   return options.length ? { from, to, options, filter: false } : null
 }
 
+// The offers stay as wide as the editor, and above a phone's keyboard.
+const inSight = tooltips({
+  tooltipSpace: (view) => {
+    const { left, right } = view.dom.getBoundingClientRect()
+    const top = window.visualViewport?.offsetTop ?? 0
+    return { left, right, top, bottom: top + (window.visualViewport?.height ?? innerHeight) }
+  },
+})
+
 // pressed is what a badge does: a click puts the caret after it, and one
 // with Shift, or two, show its value or its key again.
 const badgeAt = (e: Event, view: EditorView) => {
@@ -149,7 +158,7 @@ export function editor(parent: HTMLElement, o: { text: string; readonly: boolean
         known, flipped, drawn, pressed, dropped, history(), drawSelection(), dropCursor(), EditorView.lineWrapping, empty(o.hint),
         EditorState.readOnly.of(o.readonly), EditorView.editable.of(!o.readonly),
         EditorView.contentAttributes.of({ 'aria-label': o.label, 'aria-multiline': 'true', autocapitalize: 'sentences', ...(o.readonly && { tabindex: '0' }) }),
-        autocompletion({ override: [offers], icons: false }),
+        autocompletion({ override: [offers], icons: false }), inSight,
         // Escape closes the offers, not the dialog around.
         Prec.highest(keymap.of([{ key: 'Escape', run: closeCompletion, stopPropagation: true }, { key: 'Tab', run: acceptCompletion }])),
         keymap.of([...completionKeymap, ...historyKeymap, ...defaultKeymap]),
