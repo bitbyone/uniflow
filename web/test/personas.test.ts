@@ -78,7 +78,12 @@ test('the faces are in one row on a phone, the last in sight cut in half', async
   const [a, b] = [(await all.nth(0).boundingBox())!, (await all.nth(1).boundingBox())!]
   expect(b.x - a.x - a.width).toBeLessThan(9)
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}6.png` })
-  // The chosen one is in sight when it opens again.
+  // What is drawn around the first one, chosen, is not cut off.
+  await all.first().click()
+  await row.evaluate((e) => (e.scrollLeft = 0))
+  const start = await row.evaluate((e) => e.getBoundingClientRect().left)
+  expect((await all.first().boundingBox())!.x - start).toBeGreaterThanOrEqual(2)
+  if (process.env.SHOT) await form.locator('.strip').screenshot({ path: `${process.env.SHOT}7.png` })
   await all.last().scrollIntoViewIfNeeded()
   await all.nth(await all.count() - 2).click()
   await expect(form.locator('.strip')).not.toHaveClass(/after/)
