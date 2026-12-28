@@ -206,10 +206,6 @@
   }
   :global([data-full]) .editor {
     height: auto;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    outline: none;
   }
   /* iOS zooms into smaller letters. */
   @supports (-webkit-touch-callout: none) {

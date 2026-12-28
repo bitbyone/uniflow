@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/bitbyone/uniflow/internal/server/core"
 )
@@ -21,8 +22,10 @@ type Persona struct {
 	DisplayName string `json:"display_name" yaml:"display_name"`
 	// Face is its picture in the web UI and in Slack, one of Faces or one
 	// the person uploaded; without one, both show Icon, a Slack emoji.
-	Icon        string `json:"icon" yaml:"icon"`
-	Face        string `json:"face" yaml:"face"`
+	Icon string `json:"icon" yaml:"icon"`
+	Face string `json:"face" yaml:"face"`
+	// Description is what it is for, in one line of at most
+	// MaxDescription characters: teams list it, and so does Slack.
 	Description string `json:"description" yaml:"description"`
 	// Company makes it a company agent, which works in rooms and in no
 	// project (ADR 0029). It stays what it was made as.
@@ -75,6 +78,9 @@ func (s *Service) Persona(ctx context.Context, name string) (Persona, error) {
 	return s.store.GetPersona(ctx, name)
 }
 
+// MaxDescription is how much of a description Slack shows of an app.
+const MaxDescription = 140
+
 var nameRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 // SavePersona creates or replaces a persona.
@@ -85,6 +91,10 @@ func (s *Service) SavePersona(ctx context.Context, p Persona) (Persona, error) {
 	}
 	if p.Agent == "" {
 		return p, fmt.Errorf("persona %s needs an agent: %w", p.Name, core.ErrInvalid)
+	}
+	p.Description = strings.Join(strings.Fields(p.Description), " ")
+	if n := utf8.RuneCountInString(p.Description); n > MaxDescription {
+		return p, fmt.Errorf("the description of persona %s has %d characters, and may have %d: %w", p.Name, n, MaxDescription, core.ErrInvalid)
 	}
 	if err := s.checkFace(ctx, p.Face); err != nil {
 		return p, fmt.Errorf("persona %s: %w", p.Name, err)

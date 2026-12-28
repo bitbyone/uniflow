@@ -71,3 +71,17 @@ func picture(t *testing.T, w, h int) []byte {
 	}
 	return b.Bytes()
 }
+
+func TestADescriptionIsOneShortLine(t *testing.T) {
+	st, ctx := memstore.New(), context.Background()
+	s := config.NewService(st, st, nopPublisher{})
+	p, err := s.SavePersona(ctx, config.Persona{Name: "a", Agent: "claude", Description: "Looks after\n the words. "})
+	if err != nil || p.Description != "Looks after the words." {
+		t.Errorf("description %q, err %v", p.Description, err)
+	}
+	for n, want := range map[int]error{config.MaxDescription: nil, config.MaxDescription + 1: core.ErrInvalid} {
+		if _, err := s.SavePersona(ctx, config.Persona{Name: "a", Agent: "claude", Description: strings.Repeat("ž", n)}); !errors.Is(err, want) {
+			t.Errorf("%d characters: %v, want %v", n, err, want)
+		}
+	}
+}

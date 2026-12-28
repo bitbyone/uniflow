@@ -95,7 +95,7 @@
     }
     > .what {
       grid-template-rows: minmax(0, 1fr);
-      border-block-start: 1px solid var(--uf-line);
+      padding: var(--wa-space-3xs) var(--wa-space-s) var(--wa-space-s);
     }
     > .hint {
       display: none;
@@ -110,7 +110,8 @@
       position: absolute;
       clip-path: inset(50%);
     }
-    :global(wa-textarea::part(hint)),
+    /* One that counts its letters goes on counting. */
+    :global(wa-textarea:not([with-count])::part(hint)),
     :global(wa-textarea::part(textarea-adjuster)) {
       display: none;
     }
@@ -119,19 +120,10 @@
       flex: 1;
       min-height: 0;
       height: auto !important;
-      border: 0;
-      border-radius: 0;
-      box-shadow: none;
-      outline: none;
     }
     :global(wa-textarea::part(textarea)) {
       height: 100% !important;
       max-height: none;
-      padding-inline: var(--wa-space-s);
-      border: 0;
-      border-radius: 0;
-      box-shadow: none;
-      outline: none;
       resize: none;
     }
   }
