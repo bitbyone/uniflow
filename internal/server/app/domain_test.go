@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -289,6 +290,21 @@ func TestADiagramThatFailsToRenderIsPostedAsSource(t *testing.T) {
 	}
 }
 
+func TestADiagramIsToldToSlack(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Draw it")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+
+	f.call(run, protocol.ToolRenderDiagram, protocol.RenderDiagramArgs{Mermaid: "graph TD; A-->B", Title: "Flow"})
+
+	all := f.messages(task.ID)
+	if want := (core.LiveEvent{Kind: core.LiveMessageCreated, TaskID: task.ID, ID: all[len(all)-1].ID}); !slices.Contains(f.live.events, want) {
+		t.Fatalf("%+v is not among %+v", want, f.live.events)
+	}
+}
+
 func TestAPictureIsPostedAndKeptOnce(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
@@ -303,6 +319,9 @@ func TestAPictureIsPostedAndKeptOnce(t *testing.T) {
 	last := all[len(all)-1]
 	if last.Text != "The new page" || last.AttachmentID == nil {
 		t.Fatalf("last message %+v", last)
+	}
+	if !slices.Contains(f.live.events, core.LiveEvent{Kind: core.LiveMessageCreated, TaskID: task.ID, ID: last.ID}) {
+		t.Fatal("no one is told of it, so Slack never gets it")
 	}
 	att, err := f.d.Tasks.Attachment(f.ctx, *last.AttachmentID)
 	if err != nil || att.Name != "shot.png" || att.MIME != "image/png" || !bytes.Equal(att.Data, png) {
@@ -352,6 +371,7 @@ type fixture struct {
 	d       *app.Domain
 	gw      *fakeGateway
 	render  *fakeRenderer
+	live    livePublisher
 	repos   *fakeRepositories
 	mcp     *fakeMCP
 	project projects.Project
@@ -361,7 +381,7 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, ctx: context.Background(), gw: &fakeGateway{}, render: &fakeRenderer{}, repos: &fakeRepositories{}, mcp: &fakeMCP{}}
 	st := memstore.New()
-	f.d = app.NewDomain(st, nopPublisher{}, f.gw, f.render, f.repos, f.mcp, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	f.d = app.NewDomain(st, &f.live, f.gw, f.render, f.repos, f.mcp, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	f.must(f.d.EnsureDefaults(f.ctx))
 	p, err := f.d.Projects.Save(f.ctx, projects.Project{
 		Name: "demo", Env: "dev", Persona: config.DefaultPersona().Name,
@@ -465,9 +485,10 @@ func (f *fixture) messages(taskID int64) []tasks.Message {
 	return ms
 }
 
-type nopPublisher struct{}
+// livePublisher keeps what is told to the web UI and Slack.
+type livePublisher struct{ events []core.LiveEvent }
 
-func (nopPublisher) Publish(core.LiveEvent) {}
+func (p *livePublisher) Publish(e core.LiveEvent) { p.events = append(p.events, e) }
 
 type fakeGateway struct {
 	mu         sync.Mutex
