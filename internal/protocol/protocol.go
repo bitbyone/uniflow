@@ -64,6 +64,9 @@ const (
 	ConnectPath  = "/api/workers/connect"
 	// RunFilesPath is a tar of the files a run given to the worker has.
 	RunFilesPath = "/api/runs/{id}/files"
+	// RunAttachmentPath is a file of the thread of a run given to the
+	// worker.
+	RunAttachmentPath = "/api/runs/{id}/attachments/{attachment}"
 	// RunMCPPath is an MCP server a run given to the worker has.
 	RunMCPPath = "/api/runs/{id}/mcp/{server}"
 )

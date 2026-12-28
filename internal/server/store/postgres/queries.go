@@ -61,18 +61,21 @@ func (s *Store) TaskBySlackThread(ctx context.Context, channel, threadTS string)
 	return one(rows, err, scanTask, "task of thread", channel+"/"+threadTS)
 }
 
-const messageCols = `id, task_id, author, text, attachment_id, question_id, coalesce(to_persona, ''), kind, slack_ts, created_at`
+// A message comes with what its attachments are, without their data.
+const messageCols = `id, task_id, author, text, question_id, coalesce(to_persona, ''), kind, slack_ts, created_at,
+	(SELECT json_agg(json_build_object('id', a.id, 'task_id', a.task_id, 'name', a.name, 'mime', a.mime, 'size', octet_length(a.data)) ORDER BY a.id)
+		FROM attachments a WHERE a.message_id = messages.id)`
 
 func scanMessage(r pgx.CollectableRow) (m tasks.Message, err error) {
-	err = r.Scan(&m.ID, &m.TaskID, &m.Author, &m.Text, &m.AttachmentID, &m.QuestionID, &m.To, &m.Kind, &m.SlackTS, &m.CreatedAt)
+	err = r.Scan(&m.ID, &m.TaskID, &m.Author, &m.Text, &m.QuestionID, &m.To, &m.Kind, &m.SlackTS, &m.CreatedAt, &m.Attachments)
 	return m, err
 }
 
 func (s *Store) CreateMessage(ctx context.Context, m *tasks.Message) error {
 	return s.q(ctx).QueryRow(ctx, `
-		INSERT INTO messages (task_id, author, text, attachment_id, question_id, to_persona, kind, slack_ts)
-		VALUES ($1, $2, $3, $4, $5, NULLIF($6::text, ''), $7, $8)
-		RETURNING id, created_at`, m.TaskID, m.Author, m.Text, m.AttachmentID, m.QuestionID, m.To, m.Kind, m.SlackTS).Scan(&m.ID, &m.CreatedAt)
+		INSERT INTO messages (task_id, author, text, question_id, to_persona, kind, slack_ts)
+		VALUES ($1, $2, $3, $4, NULLIF($5::text, ''), $6, $7)
+		RETURNING id, created_at`, m.TaskID, m.Author, m.Text, m.QuestionID, m.To, m.Kind, m.SlackTS).Scan(&m.ID, &m.CreatedAt)
 }
 
 func (s *Store) GetMessage(ctx context.Context, id int64) (tasks.Message, error) {
@@ -181,15 +184,16 @@ func (s *Store) ListQuestions(ctx context.Context, taskID int64) ([]tasks.Questi
 	return all(rows, err, scanQuestion)
 }
 
-func (s *Store) CreateAttachment(ctx context.Context, a *tasks.Attachment) error {
-	return s.q(ctx).QueryRow(ctx, `INSERT INTO attachments (task_id, name, mime, data) VALUES ($1, $2, $3, $4) RETURNING id`,
-		a.TaskID, a.Name, a.MIME, a.Data).Scan(&a.ID)
+func (s *Store) CreateAttachment(ctx context.Context, messageID int64, a *tasks.Attachment) error {
+	return s.q(ctx).QueryRow(ctx, `INSERT INTO attachments (task_id, message_id, name, mime, data) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		a.TaskID, messageID, a.Name, a.MIME, a.Data).Scan(&a.ID)
 }
 
 func (s *Store) GetAttachment(ctx context.Context, id int64) (tasks.Attachment, error) {
 	rows, err := s.q(ctx).Query(ctx, `SELECT id, task_id, name, mime, data FROM attachments WHERE id = $1`, id)
 	return one(rows, err, func(r pgx.CollectableRow) (a tasks.Attachment, err error) {
 		err = r.Scan(&a.ID, &a.TaskID, &a.Name, &a.MIME, &a.Data)
+		a.Size = len(a.Data)
 		return a, err
 	}, "attachment", id)
 }

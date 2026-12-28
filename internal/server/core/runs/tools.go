@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"path"
 	"slices"
 	"strings"
@@ -147,6 +146,14 @@ func (s *Service) tool(ctx context.Context, r Run, c protocol.ToolCall) (text st
 		text, err := s.image(ctx, r, from, a)
 		return text, false, err
 
+	case protocol.ToolOpenFile:
+		var a protocol.OpenedFile
+		if err := decode(c.Args, &a); err != nil {
+			return "", false, err
+		}
+		text, err := s.opened(ctx, r, a.Attachment, a.Path)
+		return text, false, err
+
 	case protocol.ToolDelegate:
 		var a protocol.DelegateArgs
 		if err := decode(c.Args, &a); err != nil {
@@ -262,23 +269,15 @@ func (s *Service) diagram(ctx context.Context, r Run, from tasks.Author, a proto
 	return "Diagram posted.", false, err
 }
 
-// images are the kinds of picture every browser and Slack show, by their
-// content; a file's name may lie.
-var images = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
-
 func (s *Service) image(ctx context.Context, r Run, from tasks.Author, a protocol.PostedImage) (string, error) {
-	mime := http.DetectContentType(a.Data)
-	ext, ok := images[mime]
+	att, ok := tasks.PictureOf(path.Base(a.Path), a.Data)
 	if !ok {
 		return "", fmt.Errorf("%s is no PNG, JPEG, GIF or WebP", a.Path)
 	}
 	if len(a.Data) > protocol.MaxImage {
 		return "", fmt.Errorf("%s is larger than %d MB", a.Path, protocol.MaxImage>>20)
 	}
-	base := path.Base(a.Path)
-	name := strings.TrimSuffix(base, path.Ext(base)) + ext
-	caption := cmp.Or(strings.TrimSpace(a.Caption), name)
-	_, err := s.Tasks.Say(ctx, r.TaskID, from, caption, &tasks.Attachment{Name: name, MIME: mime, Data: a.Data})
+	_, err := s.Tasks.Say(ctx, r.TaskID, from, cmp.Or(strings.TrimSpace(a.Caption), att.Name), &att)
 	return "Picture posted.", err
 }
 

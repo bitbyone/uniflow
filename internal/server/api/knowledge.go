@@ -105,6 +105,7 @@ func (a *API) knowledgeRoutes(mux *http.ServeMux) {
 		return append([]knowledge.Given{}, given...), err
 	}))
 	mux.HandleFunc("GET "+protocol.RunFilesPath, a.runFiles)
+	mux.HandleFunc("GET "+protocol.RunAttachmentPath, a.runAttachment)
 }
 
 func byID(f func(r *http.Request, id int64) (any, error)) http.HandlerFunc {
@@ -155,6 +156,31 @@ func (a *API) runFiles(w http.ResponseWriter, r *http.Request) {
 		// The connection broke; the worker sees that too.
 		a.Log.Warn("send run files", "run", id, "worker", worker, "err", err)
 	}
+}
+
+// runAttachment is a file of a run's thread, for its worker.
+func (a *API) runAttachment(w http.ResponseWriter, r *http.Request) {
+	worker := a.worker(r)
+	if worker == "" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	run, err := pathID(r, "id")
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	id, err := pathID(r, "attachment")
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	att, err := a.Runs.Attachment(r.Context(), worker, run, id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	send(w, att, "attachment")
 }
 
 func writeTar(w http.ResponseWriter, files []knowledge.File) error {

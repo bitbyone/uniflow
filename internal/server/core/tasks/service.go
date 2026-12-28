@@ -88,6 +88,8 @@ type NewTask struct {
 	SlackThreadTS string
 	// SlackTS is the message itself, when it is not the thread's first.
 	SlackTS string
+	// Files come with the message, which may be nothing but them.
+	Files []Attachment
 	// From is the company agent that starts it, and FromTask the task it
 	// does so from, instead of a person.
 	From     *Author
@@ -97,7 +99,7 @@ type NewTask struct {
 // Open starts a task from its first message, the person's or a company
 // agent's.
 func (s *Service) Open(ctx context.Context, n NewTask) (Task, error) {
-	text := strings.TrimSpace(n.Text)
+	text := cmp.Or(strings.TrimSpace(n.Text), names(n.Files))
 	if text == "" || n.ProjectID == 0 {
 		return Task{}, fmt.Errorf("a task needs a project and a message: %w", core.ErrInvalid)
 	}
@@ -125,7 +127,7 @@ func (s *Service) Open(ctx context.Context, n NewTask) (Task, error) {
 			Summary: "opened: " + t.Title, Data: EventData(map[string]any{"to": t.State})}); err != nil {
 			return err
 		}
-		m := Message{TaskID: t.ID, Author: author, Text: text, SlackTS: cmp.Or(n.SlackTS, n.SlackThreadTS)}
+		m := Message{TaskID: t.ID, Author: author, Text: text, SlackTS: cmp.Or(n.SlackTS, n.SlackThreadTS), Attachments: n.Files}
 		if err := s.addMessage(ctx, &m); err != nil {
 			return err
 		}
@@ -135,10 +137,12 @@ func (s *Service) Open(ctx context.Context, n NewTask) (Task, error) {
 	return t, err
 }
 
-// Post is the person writing into a task's thread. It answers the open
+// Post is the person writing into a task's thread, or sending files to it.
+// It answers the open
 // question if there is one, reaches the agent at work otherwise, and
 // reopens a task that has ended.
-func (s *Service) Post(ctx context.Context, taskID int64, text, by, slackTS string) (Message, error) {
+func (s *Service) Post(ctx context.Context, taskID int64, text, by, slackTS string, files ...Attachment) (Message, error) {
+	text = cmp.Or(strings.TrimSpace(text), names(files))
 	var m Message
 	err := s.commit(ctx, func(ctx context.Context) error {
 		t, err := s.store.LockTask(ctx, taskID)
@@ -156,10 +160,10 @@ func (s *Service) Post(ctx context.Context, taskID int64, text, by, slackTS stri
 		if q, asker, ok, err := s.openQuestion(ctx, taskID); err != nil {
 			return err
 		} else if ok && (to == "" || to == asker) {
-			m, err = s.answer(ctx, t, q, text, by, slackTS)
+			m, err = s.answer(ctx, t, q, text, by, slackTS, files)
 			return err
 		}
-		m = Message{TaskID: taskID, Author: Human(by), Text: text, To: to, SlackTS: slackTS}
+		m = Message{TaskID: taskID, Author: Human(by), Text: text, To: to, SlackTS: slackTS, Attachments: files}
 		if err := s.addMessage(ctx, &m); err != nil {
 			return err
 		}
@@ -186,12 +190,12 @@ func (s *Service) Answer(ctx context.Context, questionID int64, answer, by strin
 		if err != nil {
 			return err
 		}
-		_, err = s.answer(ctx, t, q, answer, by, "")
+		_, err = s.answer(ctx, t, q, answer, by, "", nil)
 		return err
 	})
 }
 
-func (s *Service) answer(ctx context.Context, t Task, q Question, answer, by, slackTS string) (Message, error) {
+func (s *Service) answer(ctx context.Context, t Task, q Question, answer, by, slackTS string, files []Attachment) (Message, error) {
 	if !q.Open() {
 		return Message{}, fmt.Errorf("question %d is answered already: %w", q.ID, core.ErrConflict)
 	}
@@ -201,7 +205,7 @@ func (s *Service) answer(ctx context.Context, t Task, q Question, answer, by, sl
 		return Message{}, err
 	}
 	publish(ctx, core.LiveQuestionUpdated, t.ID, q.ID)
-	m := Message{TaskID: t.ID, Author: Human(by), Text: q.Answer, QuestionID: &q.ID, SlackTS: slackTS}
+	m := Message{TaskID: t.ID, Author: Human(by), Text: q.Answer, QuestionID: &q.ID, SlackTS: slackTS, Attachments: files}
 	if err := s.addMessage(ctx, &m); err != nil {
 		return m, err
 	}
@@ -213,7 +217,7 @@ func (s *Service) answer(ctx context.Context, t Task, q Question, answer, by, sl
 			return m, err
 		}
 	}
-	return m, s.hooks.QuestionAnswered(ctx, q)
+	return m, s.hooks.QuestionAnswered(ctx, q, m)
 }
 
 // Close is the person saying the task is done.
@@ -280,16 +284,10 @@ func (s *Service) SetStatus(ctx context.Context, taskID int64, text string) erro
 // Say posts an agent's message, with an attachment if it has one.
 func (s *Service) Say(ctx context.Context, taskID int64, from Author, text string, att *Attachment) (Message, error) {
 	m := Message{TaskID: taskID, Author: from, Text: text}
-	err := s.commit(ctx, func(ctx context.Context) error {
-		if att != nil {
-			att.TaskID = taskID
-			if err := s.store.CreateAttachment(ctx, att); err != nil {
-				return err
-			}
-			m.AttachmentID = &att.ID
-		}
-		return s.addMessage(ctx, &m)
-	})
+	if att != nil {
+		m.Attachments = []Attachment{*att}
+	}
+	err := s.commit(ctx, func(ctx context.Context) error { return s.addMessage(ctx, &m) })
 	return m, err
 }
 
@@ -420,6 +418,16 @@ func (s *Service) addMessage(ctx context.Context, m *Message) error {
 	if err := s.store.CreateMessage(ctx, m); err != nil {
 		return err
 	}
+	// The caller's files stay as they were.
+	m.Attachments = slices.Clone(m.Attachments)
+	for i := range m.Attachments {
+		a := &m.Attachments[i]
+		a.TaskID = m.TaskID
+		if err := s.store.CreateAttachment(ctx, m.ID, a); err != nil {
+			return err
+		}
+		*a = a.WithoutData()
+	}
 	publish(ctx, core.LiveMessageCreated, m.TaskID, m.ID)
 	return s.messageEvent(ctx, *m)
 }
@@ -449,6 +457,15 @@ func (s *Service) openQuestion(ctx context.Context, taskID int64) (Question, str
 		return q, asker, true, nil
 	}
 	return Question{}, "", false, nil
+}
+
+// names stand for the words of a message that has files only.
+func names(files []Attachment) string {
+	var ns []string
+	for _, f := range files {
+		ns = append(ns, f.Name)
+	}
+	return strings.Join(ns, ", ")
 }
 
 // title is the first line of the person's message, shortened.

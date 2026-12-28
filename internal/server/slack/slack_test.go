@@ -252,6 +252,26 @@ type fakeSlack struct {
 	did, invited []string
 	noInstall    string // why an app is not installed
 	mute         string
+	noFiles      bool     // the app has no files:read
+	thread       []string // files of the thread it reads
+}
+
+// sent are the files people sent, by name.
+var sent = map[string]string{"page.png": png, "photo.HEIC": "heic", "photo-small": "\xff\xd8\xffjpeg", "a.log": "it broke"}
+
+const png = "\x89PNG\r\n\x1a\npicture"
+
+func (f *fakeSlack) file(name, mime string) goslack.File {
+	return goslack.File{ID: "F-" + name, Name: name, Mimetype: mime, Size: len(sent[name]), URLPrivateDownload: f.srv.URL + "/files-pri/" + name}
+}
+
+func (f *fakeSlack) inThread() string {
+	files := []goslack.File{}
+	for _, n := range f.thread {
+		files = append(files, f.file(n, "image/png"))
+	}
+	b, _ := json.Marshal(files)
+	return string(b)
 }
 
 func newFakeSlack(t *testing.T) *fakeSlack {
@@ -262,6 +282,18 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		r.Form.Set("token", token)
 		if strings.HasPrefix(r.URL.Path, "/apps.") {
 			f.managed(w, r)
+			return
+		}
+		if name, ok := strings.CutPrefix(r.URL.Path, "/files-pri/"); ok {
+			if f.noFiles {
+				http.Redirect(w, r, "/signin?redir="+url.QueryEscape(r.URL.Path), http.StatusFound)
+				return
+			}
+			fmt.Fprint(w, sent[name])
+			return
+		}
+		if r.URL.Path == "/signin" {
+			fmt.Fprint(w, "<html>Sign in</html>")
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -297,7 +329,7 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 			fmt.Fprint(w, `{"ok":true,"user_id":"UBOT","team_id":"T1","url":"https://acme.slack.com/"}`)
 		case "/conversations.replies":
 			fmt.Fprint(w, `{"ok":true,"messages":[{"user":"U1","text":"Shall we do billing first?","ts":"50.1"},
-				{"user":"U2","text":"Yes, in January","ts":"50.2"},{"user":"U1","text":"<@UBOT> what do you think?","ts":"50.3"}]}`)
+				{"user":"U2","text":"Yes, in January","ts":"50.2","files":`+f.inThread()+`},{"user":"U1","text":"<@UBOT> what do you think?","ts":"50.3"}]}`)
 		case "/conversations.list":
 			fmt.Fprint(w, `{"ok":true,"channels":[{"id":"CIN","name":"inside","is_member":true},{"id":"COUT","name":"outside","is_member":false}]}`)
 		case "/conversations.info":

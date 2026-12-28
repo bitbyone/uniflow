@@ -33,13 +33,21 @@ export interface Message {
   task_id: number
   author: Author
   text: string
-  attachment_id: number | null
+  attachments: Attachment[] | null
   question_id: number | null
   // The persona it is for, '' for the thread; and what it is between
   // personas: a handoff, a result, or a note only the web UI shows.
   to: string
   kind: '' | 'handoff' | 'result' | 'note'
   created_at: string
+}
+
+// A file of a message: an agent's picture, or whatever a person sent.
+export interface Attachment {
+  id: number
+  name: string
+  mime: string
+  size: number
 }
 
 export interface Question {

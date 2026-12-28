@@ -5,7 +5,10 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/bitbyone/uniflow/internal/server/core"
@@ -64,12 +67,13 @@ func Human(name string) Author {
 }
 
 type Message struct {
-	ID           int64  `json:"id"`
-	TaskID       int64  `json:"task_id"`
-	Author       Author `json:"author"`
-	Text         string `json:"text"`
-	AttachmentID *int64 `json:"attachment_id"`
-	QuestionID   *int64 `json:"question_id"`
+	ID     int64  `json:"id"`
+	TaskID int64  `json:"task_id"`
+	Author Author `json:"author"`
+	Text   string `json:"text"`
+	// Attachments are its files, without their data.
+	Attachments []Attachment `json:"attachments"`
+	QuestionID  *int64       `json:"question_id"`
 	// To is the persona the message is for, "" for the thread: the person
 	// and the lead.
 	To        string      `json:"to"`
@@ -129,12 +133,36 @@ func (o *Option) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, (*plain)(o))
 }
 
+// Attachment is a file of a message: a picture an agent made, or whatever
+// a person sent.
 type Attachment struct {
 	ID     int64  `json:"id"`
 	TaskID int64  `json:"task_id"`
 	Name   string `json:"name"`
 	MIME   string `json:"mime"`
+	Size   int    `json:"size"`
 	Data   []byte `json:"-"`
+}
+
+// pictures are the kinds of picture every browser, Slack and agent shows,
+// with the ending of their files.
+var pictures = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
+
+// Picture reports whether everyone can show it as a picture.
+func (a Attachment) Picture() bool { return pictures[a.MIME] != "" }
+
+// PictureOf makes an attachment of a picture by its content, as a file's
+// name may lie; ok is false for anything else.
+func PictureOf(name string, data []byte) (a Attachment, ok bool) {
+	mime := http.DetectContentType(data)
+	ext, ok := pictures[mime]
+	return Attachment{Name: strings.TrimSuffix(name, path.Ext(name)) + ext, MIME: mime, Data: data}, ok
+}
+
+// WithoutData is what a message says of an attachment.
+func (a Attachment) WithoutData() Attachment {
+	a.Size, a.Data = len(a.Data), nil
+	return a
 }
 
 type Store interface {
@@ -157,7 +185,7 @@ type Store interface {
 	UpdateQuestion(ctx context.Context, q Question) error
 	ListQuestions(ctx context.Context, taskID int64) ([]Question, error)
 
-	CreateAttachment(ctx context.Context, a *Attachment) error
+	CreateAttachment(ctx context.Context, messageID int64, a *Attachment) error
 	GetAttachment(ctx context.Context, id int64) (Attachment, error)
 
 	GetFlowRun(ctx context.Context, taskID int64) (FlowRun, bool, error)
@@ -184,8 +212,9 @@ type Hooks interface {
 	// Addressee is the persona of the task's project a message starts by
 	// naming, "" if none.
 	Addressee(ctx context.Context, t Task, text string) (string, error)
-	// QuestionAnswered: the agent waiting on q can go on.
-	QuestionAnswered(ctx context.Context, q Question) error
+	// QuestionAnswered: the agent waiting on q can go on; m is the answer
+	// as the person gave it.
+	QuestionAnswered(ctx context.Context, q Question, m Message) error
 	// TaskClosed: the person ended the task; its agent stops.
 	TaskClosed(ctx context.Context, t Task) error
 	// TaskEnded: a task started from another is done or failed, with what

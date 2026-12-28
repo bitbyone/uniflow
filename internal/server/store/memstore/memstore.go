@@ -363,7 +363,9 @@ func (s *Store) TaskBySlackThread(ctx context.Context, channel, threadTS string)
 func (s *Store) CreateMessage(ctx context.Context, m *tasks.Message) error {
 	return do(s, ctx, func(d *data) error {
 		m.ID, m.CreatedAt = d.next(), s.now()
-		d.messages[m.ID] = *m
+		kept := *m
+		kept.Attachments = nil // each is created on its own
+		d.messages[m.ID] = kept
 		return nil
 	})
 }
@@ -404,10 +406,16 @@ func (s *Store) ListQuestions(ctx context.Context, taskID int64) ([]tasks.Questi
 	})
 }
 
-func (s *Store) CreateAttachment(ctx context.Context, a *tasks.Attachment) error {
+func (s *Store) CreateAttachment(ctx context.Context, messageID int64, a *tasks.Attachment) error {
 	return do(s, ctx, func(d *data) error {
+		m, err := get(d.messages, messageID, "message")
+		if err != nil {
+			return err
+		}
 		a.ID = d.next()
 		d.attachments[a.ID] = *a
+		m.Attachments = append(slices.Clone(m.Attachments), a.WithoutData())
+		d.messages[m.ID] = m
 		return nil
 	})
 }

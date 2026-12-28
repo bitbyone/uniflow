@@ -88,10 +88,13 @@ func (a *Adapter) incoming(ctx context.Context, sm *socketmode.Client, evt socke
 			return
 		}
 		msg, ok := ev.InnerEvent.Data.(*slackevents.MessageEvent)
-		if !ok || msg.BotID != "" || msg.SubType != "" {
+		if !ok || msg.BotID != "" || (msg.SubType != "" && msg.SubType != slack.MsgSubTypeFileShare) {
 			return // ours, a bot's, or an edit
 		}
 		in := Incoming{Channel: msg.Channel, User: msg.User, Text: msg.Text, TS: msg.TimeStamp, ThreadTS: msg.ThreadTimeStamp}
+		if msg.Message != nil {
+			in.Files = msg.Message.Files
+		}
 		if err := a.HandleMessage(ctx, in); err != nil {
 			a.log.Warn("slack message", "channel", in.Channel, "err", err)
 		}

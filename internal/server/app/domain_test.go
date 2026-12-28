@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"reflect"
@@ -317,13 +318,13 @@ func TestAPictureIsPostedAndKeptOnce(t *testing.T) {
 
 	all := f.messages(task.ID)
 	last := all[len(all)-1]
-	if last.Text != "The new page" || last.AttachmentID == nil {
+	if last.Text != "The new page" || len(last.Attachments) != 1 || last.Attachments[0].Size != len(png) {
 		t.Fatalf("last message %+v", last)
 	}
 	if !slices.Contains(f.live.events, core.LiveEvent{Kind: core.LiveMessageCreated, TaskID: task.ID, ID: last.ID}) {
 		t.Fatal("no one is told of it, so Slack never gets it")
 	}
-	att, err := f.d.Tasks.Attachment(f.ctx, *last.AttachmentID)
+	att, err := f.d.Tasks.Attachment(f.ctx, last.Attachments[0].ID)
 	if err != nil || att.Name != "shot.png" || att.MIME != "image/png" || !bytes.Equal(att.Data, png) {
 		t.Fatalf("attachment %s %s, %d bytes, %v", att.Name, att.MIME, len(att.Data), err)
 	}
@@ -332,6 +333,67 @@ func TestAPictureIsPostedAndKeptOnce(t *testing.T) {
 	kept, _ := json.Marshal(events)
 	if s := string(kept); strings.Contains(s, "iVBORw0K") || !strings.Contains(s, `"bytes":308`) {
 		t.Fatalf("the steps keep the picture: %s", s)
+	}
+}
+
+func TestAnAgentOpensWhatThePersonSent(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	shot := tasks.Attachment{Name: "page.png", MIME: "image/png", Data: make([]byte, 1500)}
+	task, err := f.d.Tasks.Open(f.ctx, tasks.NewTask{ProjectID: f.project.ID, Text: "Fix this", By: "jan", Files: []tasks.Attachment{shot}})
+	f.must(err)
+	f.dispatch()
+	start := f.gw.lastStart(t)
+	id := f.messages(task.ID)[0].Attachments[0].ID
+	if want := fmt.Sprintf("Fix this [attachment %d: page.png, image/png, 2 KB]", id); !strings.Contains(start.Prompt, want) {
+		t.Fatalf("the prompt lacks %q:\n%s", want, start.Prompt)
+	}
+	f.started(start.RunID)
+
+	got, err := f.d.Runs.Attachment(f.ctx, "w1", start.RunID, id)
+	if err != nil || len(got.Data) != 1500 {
+		t.Fatalf("%d bytes, %v", len(got.Data), err)
+	}
+	if said := f.call(start.RunID, protocol.ToolOpenFile, protocol.OpenedFile{Attachment: id, Path: "/work/a/page.png"}).Text; !strings.Contains(said, "page.png (image/png) is at /work/a/page.png") {
+		t.Fatalf("told %q", said)
+	}
+
+	_, err = f.d.Tasks.Post(f.ctx, task.ID, "", "jan", "", tasks.Attachment{Name: "a.log", MIME: "text/plain", Data: []byte("x")}, shot)
+	f.must(err)
+	if said := f.call(start.RunID, protocol.ToolReadMessages, map[string]any{}).Text; !strings.Contains(said, "a.log, page.png [attachment ") || strings.Count(said, "[attachment ") != 2 {
+		t.Fatalf("read %q", said)
+	}
+}
+
+func TestAnAnswerMayComeWithAFile(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Draw it")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+	_, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "q", RunID: run, Tool: protocol.ToolAskHuman, Args: json.RawMessage(`{"question":"Like what?"}`)})
+	f.must(err)
+
+	_, err = f.d.Tasks.Post(f.ctx, task.ID, "Like this", "jan", "", tasks.Attachment{Name: "sketch.png", MIME: "image/png", Data: []byte("x")})
+	f.must(err)
+
+	if got := f.gw.results[len(f.gw.results)-1].Text; !strings.Contains(got, "The person answered: Like this [attachment ") {
+		t.Fatalf("the agent is told %q", got)
+	}
+}
+
+func TestAnAttachmentOfAnotherTaskIsNotGiven(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 2)
+	other, err := f.d.Tasks.Open(f.ctx, tasks.NewTask{ProjectID: f.project.ID, Text: "Mine", By: "jan", Files: []tasks.Attachment{{Name: "a.txt", MIME: "text/plain", Data: []byte("x")}}})
+	f.must(err)
+	f.dispatch()
+	f.open("Theirs")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+
+	if _, err := f.d.Runs.Attachment(f.ctx, "w1", run, f.messages(other.ID)[0].Attachments[0].ID); !errors.Is(err, core.ErrNotFound) {
+		t.Fatalf("got it: %v", err)
 	}
 }
 
