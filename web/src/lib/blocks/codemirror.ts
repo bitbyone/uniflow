@@ -1,6 +1,6 @@
 // The editor of a text: plain text, in which a placeholder is drawn as a
 // badge and a mention is marked. What it holds is what is kept.
-import { acceptCompletion, autocompletion, closeCompletion, completionKeymap, type Completion, type CompletionContext } from '@codemirror/autocomplete'
+import { acceptCompletion, autocompletion, closeCompletion, completionKeymap, startCompletion, type Completion, type CompletionContext } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { EditorState, Prec, StateEffect, StateField, type Range } from '@codemirror/state'
 import { Decoration, drawSelection, dropCursor, EditorView, keymap, placeholder as empty, tooltips, WidgetType, type DecorationSet } from '@codemirror/view'
@@ -168,6 +168,9 @@ export function editor(parent: HTMLElement, o: { text: string; readonly: boolean
   })
 }
 
+// keepCaret scrolls to where one writes.
+export const keepCaret = (view: EditorView) => view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) })
+
 // insert puts something at the caret, apart from the word before it.
 export function insert(view: EditorView, what: string) {
   const { from, to } = view.state.selection.main
@@ -175,4 +178,10 @@ export function insert(view: EditorView, what: string) {
   const text = from > 0 && !/[\s(["'“„]/.test(before) ? ` ${what}` : what
   view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length }, scrollIntoView: true, userEvent: 'input' })
   view.focus()
+}
+
+// offer brings up the placeholders, as two braces do.
+export function offer(view: EditorView) {
+  insert(view, '{{')
+  startCompletion(view)
 }
