@@ -352,10 +352,16 @@ func (a *Adapter) postMessage(ctx context.Context, id int64) error {
 		if err != nil {
 			return err
 		}
-		post = func(api API, _ ...slack.MsgOption) error {
+		post = func(api API, as ...slack.MsgOption) error {
+			// A file cannot be posted under a persona's name, so uniflow's
+			// app says whose it is.
+			comment := mrkdwn(m.Text)
+			if len(as) > 0 {
+				comment = "*" + m.Author.DisplayName + ":* " + comment
+			}
 			f, err := api.UploadFileContext(ctx, slack.UploadFileParameters{
-				Reader: bytes.NewReader(att.Data), FileSize: len(att.Data), Filename: att.Name, Title: m.Text,
-				Channel: t.SlackChannel, ThreadTimestamp: t.SlackThreadTS,
+				Reader: bytes.NewReader(att.Data), FileSize: len(att.Data), Filename: att.Name, Title: att.Name, AltTxt: m.Text,
+				InitialComment: comment, Channel: t.SlackChannel, ThreadTimestamp: t.SlackThreadTS,
 			})
 			if err != nil {
 				return fmt.Errorf("upload %s: %w", att.Name, err)

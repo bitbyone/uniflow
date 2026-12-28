@@ -92,7 +92,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	ws.SetReadLimit(4 << 20)
+	ws.SetReadLimit(protocol.MaxFrame)
 	ctx := r.Context()
 	c := &conn{ws: ws}
 	id, err := h.hello(ctx, c, workerID, approved)

@@ -2,8 +2,12 @@
 package render
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"image"
+	"image/draw"
+	"image/png"
 	"io"
 	"net/http"
 	"strings"
@@ -42,5 +46,24 @@ func (k *Kroki) RenderMermaid(ctx context.Context, src string) ([]byte, error) {
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("kroki: %s: %s", res.Status, strings.TrimSpace(string(body[:min(len(body), 300)])))
 	}
-	return body, nil
+	return onWhite(body), nil
+}
+
+// onWhite puts a picture on white, with a margin: Mermaid draws dark lines
+// on nothing, which are not seen where a dark theme shows them.
+func onWhite(b []byte) []byte {
+	const margin = 24
+	img, err := png.Decode(bytes.NewReader(b))
+	if err != nil {
+		return b
+	}
+	size := img.Bounds().Size()
+	page := image.NewRGBA(image.Rect(0, 0, size.X+2*margin, size.Y+2*margin))
+	draw.Draw(page, page.Bounds(), image.White, image.Point{}, draw.Src)
+	draw.Draw(page, image.Rect(margin, margin, margin+size.X, margin+size.Y), img, img.Bounds().Min, draw.Over)
+	var out bytes.Buffer
+	if err := png.Encode(&out, page); err != nil {
+		return b
+	}
+	return out.Bytes()
 }

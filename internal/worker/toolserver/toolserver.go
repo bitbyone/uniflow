@@ -17,6 +17,8 @@ import (
 // Forwarder takes a tool call to the server and returns its answer.
 type Forwarder interface {
 	Call(ctx context.Context, runID int64, tool string, args json.RawMessage) (string, error)
+	// File reads a file where the run's agent works.
+	File(ctx context.Context, runID int64, path string) ([]byte, error)
 }
 
 type Server struct {
@@ -34,6 +36,7 @@ func New(fwd Forwarder, version string) *Server {
 	add(s, protocol.ToolAskHuman, func(a protocol.AskHumanArgs) string { return a.JobToken })
 	add(s, protocol.ToolReadMessages, func(a protocol.ReadMessagesArgs) string { return a.JobToken })
 	add(s, protocol.ToolRenderDiagram, func(a protocol.RenderDiagramArgs) string { return a.JobToken })
+	addWith(s, protocol.ToolPostImage, func(a protocol.PostImageArgs) string { return a.JobToken }, s.image)
 	add(s, protocol.ToolFinish, func(a protocol.FinishArgs) string { return a.JobToken })
 	add(s, protocol.ToolDelegate, func(a protocol.DelegateArgs) string { return a.JobToken })
 	add(s, protocol.ToolSendMessage, func(a protocol.SendMessageArgs) string { return a.JobToken })
@@ -75,16 +78,30 @@ func (s *Server) Handler() http.Handler {
 		&mcp.StreamableHTTPOptions{DisableLocalhostProtection: true})
 }
 
+// image reads the picture an agent names.
+func (s *Server) image(ctx context.Context, runID int64, a protocol.PostImageArgs) (json.RawMessage, error) {
+	data, err := s.fwd.File(ctx, runID, a.Path)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(protocol.PostedImage{Path: a.Path, Caption: a.Caption, Data: data})
+}
+
 func add[In any](s *Server, name string, token func(In) string) {
+	addWith(s, name, token, func(_ context.Context, _ int64, in In) (json.RawMessage, error) { return withoutToken(in) })
+}
+
+// addWith serves a tool whose arguments become others on their way.
+func addWith[In any](s *Server, name string, token func(In) string, forward func(context.Context, int64, In) (json.RawMessage, error)) {
 	mcp.AddTool(s.mcp, &mcp.Tool{Name: name, Description: protocol.ToolNamed(name).Description},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 			runID, ok := s.Run(token(in))
 			if !ok {
 				return failed("unknown or expired job_token; use the one from your instructions"), nil, nil
 			}
-			args, err := withoutToken(in)
+			args, err := forward(ctx, runID, in)
 			if err != nil {
-				return nil, nil, err
+				return failed(err.Error()), nil, nil
 			}
 			text, err := s.fwd.Call(ctx, runID, name, args)
 			if err != nil {

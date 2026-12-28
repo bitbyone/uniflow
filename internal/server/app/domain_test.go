@@ -1,12 +1,14 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -288,6 +290,66 @@ func TestADiagramThatFailsToRenderIsPostedAsSource(t *testing.T) {
 	}
 }
 
+func TestADiagramIsToldToSlack(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Draw it")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+
+	f.call(run, protocol.ToolRenderDiagram, protocol.RenderDiagramArgs{Mermaid: "graph TD; A-->B", Title: "Flow"})
+
+	all := f.messages(task.ID)
+	if want := (core.LiveEvent{Kind: core.LiveMessageCreated, TaskID: task.ID, ID: all[len(all)-1].ID}); !slices.Contains(f.live.events, want) {
+		t.Fatalf("%+v is not among %+v", want, f.live.events)
+	}
+}
+
+func TestAPictureIsPostedAndKeptOnce(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Show it")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 300)...)
+
+	f.call(run, protocol.ToolPostImage, protocol.PostedImage{Path: "/work/shot.jpg", Caption: "The new page", Data: png})
+
+	all := f.messages(task.ID)
+	last := all[len(all)-1]
+	if last.Text != "The new page" || last.AttachmentID == nil {
+		t.Fatalf("last message %+v", last)
+	}
+	if !slices.Contains(f.live.events, core.LiveEvent{Kind: core.LiveMessageCreated, TaskID: task.ID, ID: last.ID}) {
+		t.Fatal("no one is told of it, so Slack never gets it")
+	}
+	att, err := f.d.Tasks.Attachment(f.ctx, *last.AttachmentID)
+	if err != nil || att.Name != "shot.png" || att.MIME != "image/png" || !bytes.Equal(att.Data, png) {
+		t.Fatalf("attachment %s %s, %d bytes, %v", att.Name, att.MIME, len(att.Data), err)
+	}
+	events, err := f.d.Tasks.Events(f.ctx, task.ID, 0)
+	f.must(err)
+	kept, _ := json.Marshal(events)
+	if s := string(kept); strings.Contains(s, "iVBORw0K") || !strings.Contains(s, `"bytes":308`) {
+		t.Fatalf("the steps keep the picture: %s", s)
+	}
+}
+
+func TestWhatIsNoPictureIsNotPosted(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	f.open("Show it")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+	args, _ := json.Marshal(protocol.PostedImage{Path: "/work/a.png", Data: []byte("<html>")})
+
+	res, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "x", RunID: run, Tool: protocol.ToolPostImage, Args: args})
+
+	if err != nil || !strings.Contains(res.Error, "no PNG") {
+		t.Fatalf("%+v, %v", res, err)
+	}
+}
+
 func TestToolCallsOfARunNotOnTheWorkerAreRefused(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
@@ -309,6 +371,7 @@ type fixture struct {
 	d       *app.Domain
 	gw      *fakeGateway
 	render  *fakeRenderer
+	live    livePublisher
 	repos   *fakeRepositories
 	mcp     *fakeMCP
 	project projects.Project
@@ -318,7 +381,7 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, ctx: context.Background(), gw: &fakeGateway{}, render: &fakeRenderer{}, repos: &fakeRepositories{}, mcp: &fakeMCP{}}
 	st := memstore.New()
-	f.d = app.NewDomain(st, nopPublisher{}, f.gw, f.render, f.repos, f.mcp, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	f.d = app.NewDomain(st, &f.live, f.gw, f.render, f.repos, f.mcp, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	f.must(f.d.EnsureDefaults(f.ctx))
 	p, err := f.d.Projects.Save(f.ctx, projects.Project{
 		Name: "demo", Env: "dev", Persona: config.DefaultPersona().Name,
@@ -422,9 +485,10 @@ func (f *fixture) messages(taskID int64) []tasks.Message {
 	return ms
 }
 
-type nopPublisher struct{}
+// livePublisher keeps what is told to the web UI and Slack.
+type livePublisher struct{ events []core.LiveEvent }
 
-func (nopPublisher) Publish(core.LiveEvent) {}
+func (p *livePublisher) Publish(e core.LiveEvent) { p.events = append(p.events, e) }
 
 type fakeGateway struct {
 	mu         sync.Mutex

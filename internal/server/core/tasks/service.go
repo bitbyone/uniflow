@@ -280,21 +280,25 @@ func (s *Service) SetStatus(ctx context.Context, taskID int64, text string) erro
 // Say posts an agent's message, with an attachment if it has one.
 func (s *Service) Say(ctx context.Context, taskID int64, from Author, text string, att *Attachment) (Message, error) {
 	m := Message{TaskID: taskID, Author: from, Text: text}
-	if att != nil {
-		att.TaskID = taskID
-		if err := s.store.CreateAttachment(ctx, att); err != nil {
-			return m, err
+	err := s.commit(ctx, func(ctx context.Context) error {
+		if att != nil {
+			att.TaskID = taskID
+			if err := s.store.CreateAttachment(ctx, att); err != nil {
+				return err
+			}
+			m.AttachmentID = &att.ID
 		}
-		m.AttachmentID = &att.ID
-	}
-	return m, s.addMessage(ctx, &m)
+		return s.addMessage(ctx, &m)
+	})
+	return m, err
 }
 
 // Note posts a message from one persona to another: a handoff, a result
 // or a note between them.
 func (s *Service) Note(ctx context.Context, taskID int64, from Author, to string, kind MessageKind, text string) (Message, error) {
 	m := Message{TaskID: taskID, Author: from, To: to, Kind: kind, Text: text}
-	return m, s.addMessage(ctx, &m)
+	err := s.commit(ctx, func(ctx context.Context) error { return s.addMessage(ctx, &m) })
+	return m, err
 }
 
 // Ask opens an agent's question; the task waits for the person.
