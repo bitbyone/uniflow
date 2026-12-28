@@ -108,13 +108,41 @@ test('over a keyboard a dialog fits in what is seen', async ({ page, isMobile })
   await page.goto(`/company/personas/${id}`)
   await button(page, 'Edit persona').click()
   const form = dialog(page, 'Persona Fitted')
-  await field(form, 'Description').click()
+  await field(form, 'Slack emoji').click()
   await seen(page, 330)
   await expect(async () => {
-    const [box, save] = [(await field(form, 'Description').boundingBox())!, (await button(form, 'Save').boundingBox())!]
+    const [box, save] = [(await field(form, 'Slack emoji').boundingBox())!, (await button(form, 'Save').boundingBox())!]
     expect(box.y).toBeGreaterThan(40)
     expect(box.y + box.height).toBeLessThan(save.y)
     expect(save.y + save.height).toBeLessThanOrEqual(330)
   }).toPass({ timeout: 5000 })
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}2.png` })
+})
+
+test('on a phone a longer field is written on the whole screen too', async ({ page, isMobile }) => {
+  test.skip(!isMobile)
+  const id = await persona(page, 'Described')
+  await page.goto(`/company/personas/${id}`)
+  await button(page, 'Edit persona').click()
+  const form = dialog(page, 'Persona Described')
+  await field(form, 'Description').click()
+  await seen(page, 330)
+  await page.keyboard.type('Looks after\nthe words.')
+  await expect(async () => {
+    const box = (await field(form, 'Description').boundingBox())!
+    expect(box.width).toBe(page.viewportSize()!.width)
+    expect(box.height).toBeGreaterThan(260)
+    expect(box.y + box.height).toBeLessThanOrEqual(330)
+  }).toPass({ timeout: 5000 })
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}3.png` })
+  await button(form, 'Done').click()
+  await seen(page)
+  await expect(form.locator('[data-full]')).toHaveCount(0)
+  // As tall as its words again.
+  await expect(async () => expect((await field(form, 'Description').boundingBox())!.height).toBeLessThan(90)).toPass({ timeout: 5000 })
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}4.png` })
+  await button(form, 'Save').click()
+  await expect(form).toHaveCount(0)
+  const all = await (await page.request.get('/api/personas')).json()
+  expect(JSON.stringify(all)).toContain('"Looks after the words."')
 })
