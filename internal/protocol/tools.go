@@ -7,6 +7,7 @@ const (
 	ToolAskHuman      = "ask_human"
 	ToolReadMessages  = "read_messages"
 	ToolRenderDiagram = "render_and_post_diagram"
+	ToolPostImage     = "post_image"
 	ToolFinish        = "finish"
 	ToolDelegate      = "delegate"
 	ToolSendMessage   = "send_message"
@@ -48,6 +49,27 @@ type RenderDiagramArgs struct {
 	Mermaid  string `json:"mermaid" jsonschema:"Mermaid source of the diagram"`
 	Title    string `json:"title" jsonschema:"short caption of the diagram"`
 }
+
+type PostImageArgs struct {
+	JobToken string `json:"job_token" jsonschema:"the job token from your instructions"`
+	Path     string `json:"path" jsonschema:"absolute path of the file where you work: a PNG, JPEG, GIF or WebP of at most 10 MB"`
+	Caption  string `json:"caption" jsonschema:"what the picture shows, a short line"`
+}
+
+// PostedImage is what a worker makes of PostImageArgs: the control plane
+// does not reach the sandbox, so the file comes along.
+type PostedImage struct {
+	Path    string `json:"path"`
+	Caption string `json:"caption"`
+	Data    []byte `json:"data"`
+}
+
+// MaxImage is how large a picture may be, and MaxFrame a message that
+// carries one between a worker and the control plane, in base64.
+const (
+	MaxImage = 10 << 20
+	MaxFrame = 16 << 20
+)
 
 type DelegateArgs struct {
 	JobToken string `json:"job_token" jsonschema:"the job token from your instructions"`

@@ -131,6 +131,25 @@ func TestAThreadReplyGoesToTheTaskAndIsNotEchoed(t *testing.T) {
 	}
 }
 
+func TestAPictureIsPostedInTheThreadWithWhoseItIs(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Show me", TS: "100.1"}))
+	task, _ := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
+	from := tasks.Author{Kind: tasks.AuthorAgent, Name: "engineer", DisplayName: "Engineer"}
+	_, err := f.d.Tasks.Say(f.ctx, task.ID, from, "The new page", &tasks.Attachment{Name: "shot.png", MIME: "image/png", Data: []byte("png")})
+	f.must(err)
+
+	f.syncAll(task.ID)
+
+	if len(f.api.files) != 1 {
+		t.Fatalf("%d files", len(f.api.files))
+	}
+	got := f.api.files[0]
+	if got.Get("channel_id") != "C1" || got.Get("thread_ts") != "100.1" || got.Get("initial_comment") != "*Engineer:* The new page" {
+		t.Fatalf("posted %v", got)
+	}
+}
+
 func TestTheStatusIsOneMessageEditedInPlace(t *testing.T) {
 	f := newFixture(t)
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Go", TS: "100.1"}))
@@ -224,6 +243,7 @@ func (f *fixture) syncAll(taskID int64) {
 type fakeSlack struct {
 	srv            *httptest.Server
 	posts, updates []url.Values
+	files          []url.Values
 	whispers       []url.Values
 	joined         []string // channels the app joined
 	noJoin         bool     // the app may not join
@@ -262,6 +282,13 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		case "/chat.postEphemeral":
 			f.whispers = append(f.whispers, r.Form)
 			fmt.Fprint(w, `{"ok":true,"message_ts":"300.1"}`)
+		case "/files.getUploadURLExternal":
+			fmt.Fprintf(w, `{"ok":true,"upload_url":"%s/upload","file_id":"F1"}`, f.srv.URL)
+		case "/upload":
+			fmt.Fprint(w, "OK")
+		case "/files.completeUploadExternal":
+			f.files = append(f.files, r.Form)
+			fmt.Fprint(w, `{"ok":true,"files":[{"id":"F1","title":"shot.png"}]}`)
 		case "/auth.test":
 			if token == "xoxb-A1" {
 				fmt.Fprint(w, `{"ok":true,"user_id":"UBOSS","team_id":"T1"}`)

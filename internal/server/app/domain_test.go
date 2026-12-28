@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -285,6 +286,48 @@ func TestADiagramThatFailsToRenderIsPostedAsSource(t *testing.T) {
 	}
 	if last := f.messages(task.ID); !strings.Contains(last[len(last)-1].Text, "A-->B") {
 		t.Fatalf("last message %+v", last[len(last)-1])
+	}
+}
+
+func TestAPictureIsPostedAndKeptOnce(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	task := f.open("Show it")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 300)...)
+
+	f.call(run, protocol.ToolPostImage, protocol.PostedImage{Path: "/work/shot.jpg", Caption: "The new page", Data: png})
+
+	all := f.messages(task.ID)
+	last := all[len(all)-1]
+	if last.Text != "The new page" || last.AttachmentID == nil {
+		t.Fatalf("last message %+v", last)
+	}
+	att, err := f.d.Tasks.Attachment(f.ctx, *last.AttachmentID)
+	if err != nil || att.Name != "shot.png" || att.MIME != "image/png" || !bytes.Equal(att.Data, png) {
+		t.Fatalf("attachment %s %s, %d bytes, %v", att.Name, att.MIME, len(att.Data), err)
+	}
+	events, err := f.d.Tasks.Events(f.ctx, task.ID, 0)
+	f.must(err)
+	kept, _ := json.Marshal(events)
+	if s := string(kept); strings.Contains(s, "iVBORw0K") || !strings.Contains(s, `"bytes":308`) {
+		t.Fatalf("the steps keep the picture: %s", s)
+	}
+}
+
+func TestWhatIsNoPictureIsNotPosted(t *testing.T) {
+	f := newFixture(t)
+	f.worker("w1", 1)
+	f.open("Show it")
+	run := f.gw.lastStart(t).RunID
+	f.started(run)
+	args, _ := json.Marshal(protocol.PostedImage{Path: "/work/a.png", Data: []byte("<html>")})
+
+	res, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "x", RunID: run, Tool: protocol.ToolPostImage, Args: args})
+
+	if err != nil || !strings.Contains(res.Error, "no PNG") {
+		t.Fatalf("%+v, %v", res, err)
 	}
 }
 

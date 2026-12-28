@@ -29,6 +29,8 @@ var Tools = []Tool{
 		argsOf[ReadMessagesArgs]()},
 	{ToolRenderDiagram, "Render a Mermaid diagram and post it to the task's thread.",
 		argsOf[RenderDiagramArgs]()},
+	{ToolPostImage, "Post a picture from a file to the task's thread: a screenshot, a chart, a mock-up. The person sees no file you only name.",
+		argsOf[PostImageArgs]()},
 	{ToolFinish, "Say your work is done, with a short summary and links. Ends your session. The lead's ends the task; another persona's summary goes to the lead.",
 		argsOf[FinishArgs]()},
 	{ToolDelegate, "Lead only: hand work to a persona of your team, who starts on it in this task, or give one at work more to do. Their result comes back to you as a message.",

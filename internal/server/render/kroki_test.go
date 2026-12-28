@@ -1,7 +1,10 @@
 package render
 
 import (
+	"bytes"
 	"context"
+	"image"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -35,5 +38,19 @@ func TestRenderMermaidReportsKrokisError(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "Syntax error") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestADiagramIsOnWhite(t *testing.T) {
+	var b bytes.Buffer
+	_ = png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 10, 4)))
+
+	img, err := png.Decode(bytes.NewReader(onWhite(b.Bytes())))
+
+	if err != nil || img.Bounds().Dx() != 58 || img.Bounds().Dy() != 52 {
+		t.Fatalf("%v, %v", img.Bounds(), err)
+	}
+	if r, _, _, a := img.At(29, 26).RGBA(); r != 0xffff || a != 0xffff {
+		t.Fatalf("the middle is %v", img.At(29, 26))
 	}
 }

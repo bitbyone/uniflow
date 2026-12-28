@@ -151,7 +151,8 @@ flowchart LR
    `ask_human` (which blocks until answered, and offers answers as
    buttons, with what each means where the agent says; ADR 0014),
    `read_messages`,
-   `render_and_post_diagram`, `delegate`, `send_message`, `finish`.
+   `render_and_post_diagram`, `post_image` (a picture's file, which the
+   worker reads in the sandbox; [ADR 0034](adr/0034-agents-post-pictures-from-their-sandbox.md)), `delegate`, `send_message`, `finish`.
    A project's flow, if the task runs one, sets instead whose step comes
    when, by each step's outcome, with bounded loops and the person's
    answers between ([ADR 0019](adr/0019-projects-run-flows-and-personas-remember.md)).

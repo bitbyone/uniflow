@@ -4,6 +4,7 @@ name: uniflow-kroki
 services:
   kroki:
     image: yuzutech/kroki:0.28.0
+    restart: unless-stopped
     environment:
       KROKI_MERMAID_HOST: kroki-mermaid
     ports: ["127.0.0.1:8000:8000"]
@@ -11,3 +12,4 @@ services:
 
   kroki-mermaid:
     image: yuzutech/kroki-mermaid:0.28.0
+    restart: unless-stopped

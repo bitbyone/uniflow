@@ -65,6 +65,8 @@ type Bridge struct {
 	SignIns signin.Sandboxes
 	// Offers asks an agent what it offers a run; sbx by default.
 	Offers OfferAsker
+	// Read reads a file in a sandbox; sbx by default.
+	Read func(ctx context.Context, sandbox, path string) ([]byte, error)
 
 	mu       sync.Mutex
 	conn     *websocket.Conn
@@ -104,7 +106,7 @@ type run struct {
 func New(id Identity, dir string, log *slog.Logger) *Bridge {
 	finder := machine.Finder{Unibox: "unibox"}
 	b := &Bridge{id: id, dir: dir, log: log, runs: map[int64]*run{}, calls: map[string]chan protocol.ToolResult{},
-		Machine: finder.Find, Tokens: finder, SignIns: signin.Sandboxes{SBX: "sbx"}, Offers: offers.Sandboxes{SBX: "sbx", Version: id.Version},
+		Machine: finder.Find, Tokens: finder, SignIns: signin.Sandboxes{SBX: "sbx"}, Offers: offers.Sandboxes{SBX: "sbx", Version: id.Version}, Read: sandboxFile,
 		signIns: map[string]map[string]protocol.SignIn{}, checkedAt: map[string]time.Time{}, sessions: map[string]*signin.Session{}}
 	b.tools = toolserver.New(b, id.Version)
 	b.loadTokens()

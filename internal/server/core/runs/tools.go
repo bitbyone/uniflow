@@ -1,9 +1,12 @@
 package runs
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -24,14 +27,15 @@ func (s *Service) ToolCall(ctx context.Context, workerID string, c protocol.Tool
 	if r.WorkerID != workerID || !r.State.OnWorker() {
 		return nil, fmt.Errorf("run %d is not active on worker %s: %w", r.ID, workerID, core.ErrConflict)
 	}
-	_ = s.Store.AppendLogs(ctx, r.ID, []string{"[tool] " + c.Tool + " " + brief(c.Args)})
+	told := protocol.ToolCall{CallID: c.CallID, RunID: c.RunID, Tool: c.Tool, Args: withoutData(c)}
+	_ = s.Store.AppendLogs(ctx, r.ID, []string{"[tool] " + c.Tool + " " + brief(told.Args)})
 	s.Pub.Publish(core.LiveEvent{Kind: core.LiveRunLog, TaskID: r.TaskID, ID: r.ID})
 	began := s.now()
 	text, deferred, err := s.tool(ctx, r, c)
 	if err == nil && !deferred && c.Tool != protocol.ToolReadMessages && c.Tool != protocol.ToolFinish {
 		text += s.unreadNotice(ctx, r)
 	}
-	s.recordTool(ctx, r, c, began, text, deferred, err)
+	s.recordTool(ctx, r, told, began, text, deferred, err)
 	switch {
 	case err != nil:
 		return &protocol.ToolResult{CallID: c.CallID, Error: err.Error()}, nil
@@ -134,6 +138,14 @@ func (s *Service) tool(ctx context.Context, r Run, c protocol.ToolCall) (text st
 			return "", false, err
 		}
 		return s.diagram(ctx, r, from, a)
+
+	case protocol.ToolPostImage:
+		var a protocol.PostedImage
+		if err := decode(c.Args, &a); err != nil {
+			return "", false, err
+		}
+		text, err := s.image(ctx, r, from, a)
+		return text, false, err
 
 	case protocol.ToolDelegate:
 		var a protocol.DelegateArgs
@@ -248,6 +260,37 @@ func (s *Service) diagram(ctx context.Context, r Run, from tasks.Author, a proto
 	att := &tasks.Attachment{Name: a.Title + ".png", MIME: "image/png", Data: png}
 	_, err := s.Tasks.Say(ctx, r.TaskID, from, a.Title, att)
 	return "Diagram posted.", false, err
+}
+
+// images are the kinds of picture every browser and Slack show, by their
+// content; a file's name may lie.
+var images = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
+
+func (s *Service) image(ctx context.Context, r Run, from tasks.Author, a protocol.PostedImage) (string, error) {
+	mime := http.DetectContentType(a.Data)
+	ext, ok := images[mime]
+	if !ok {
+		return "", fmt.Errorf("%s is no PNG, JPEG, GIF or WebP", a.Path)
+	}
+	if len(a.Data) > protocol.MaxImage {
+		return "", fmt.Errorf("%s is larger than %d MB", a.Path, protocol.MaxImage>>20)
+	}
+	base := path.Base(a.Path)
+	name := strings.TrimSuffix(base, path.Ext(base)) + ext
+	caption := cmp.Or(strings.TrimSpace(a.Caption), name)
+	_, err := s.Tasks.Say(ctx, r.TaskID, from, caption, &tasks.Attachment{Name: name, MIME: mime, Data: a.Data})
+	return "Picture posted.", err
+}
+
+// withoutData are a call's arguments as they are kept: the picture itself
+// is an attachment.
+func withoutData(c protocol.ToolCall) json.RawMessage {
+	var a protocol.PostedImage
+	if c.Tool != protocol.ToolPostImage || json.Unmarshal(c.Args, &a) != nil {
+		return c.Args
+	}
+	kept, _ := json.Marshal(map[string]any{"path": a.Path, "caption": a.Caption, "bytes": len(a.Data)})
+	return kept
 }
 
 func (s *Service) author(ctx context.Context, r Run) (tasks.Author, error) {

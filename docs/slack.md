@@ -79,7 +79,7 @@ plan.
 | `channels:history`, `groups:history` | messages in a project's public or private channel |
 | `chat:write` | task threads, status messages, questions |
 | `chat:write.customize` | posts under a persona's name and icon |
-| `files:write` | diagrams |
+| `files:write` | diagrams and the agents' pictures |
 | `users:read` | the names of who wrote, and the people a plan invites |
 | `channels:read`, `groups:read` | a plan's channel found by its name; a project's channel by name in the web UI, with what it is about |
 | `channels:join` | a plan's public channel that is there already joined |
