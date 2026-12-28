@@ -9,6 +9,7 @@
   import Avatar from '#lib/ui/Avatar.svelte'
   import { confirmed } from '#lib/ui/confirm.svelte.ts'
   import ErrorNote from '#lib/ui/ErrorNote.svelte'
+  import Strip from '#lib/ui/Strip.svelte'
   import PictureDialog from './PictureDialog.svelte'
   import { load } from './picture.ts'
 
@@ -19,6 +20,7 @@
   const personas = createQuery(() => q.personas())
   const settings = createQuery(() => q.settings())
   const own = $derived(uploaded.data ?? (ownFace(face) ? [face] : []))
+  const all = $derived([...faces, ...own, ''])
   const unseen = $derived(ownFace(face) && settings.data?.slack.enabled && !settings.data.public_url)
 
   // The picture being placed. What a face made here was cut from is kept
@@ -68,16 +70,16 @@
   }
 </script>
 
-<div class="faces" role="group" aria-label="Face">
-  {#each [...faces, ...own, ''] as f (f)}
+<Strip label="Face" count={all.length + 1}>
+  {#each all as f (f)}
     {@const label = ownFace(f) ? 'Your picture' : f || 'The Slack emoji'}
     <button type="button" class:on={face === f} aria-pressed={face === f} aria-label={label} title={label} onclick={() => (face = f)}><Avatar large {icon} face={f} /></button>
   {/each}
   <button type="button" class="upload" aria-label="Upload a picture" title="Upload a picture" disabled={place.isPending} onclick={() => picker?.click()}>
     <span><wa-icon name="plus"></wa-icon></span>
   </button>
-  <input bind:this={picker} type="file" accept="image/*" onchange={picked} />
-</div>
+</Strip>
+<input bind:this={picker} type="file" accept="image/*" onchange={picked} />
 {#if ownFace(face)}
   <div class="row tight">
     <wa-button size="s" loading={place.isPending} onclick={again}><wa-icon slot="start" name="pen"></wa-icon> Place it again</wa-button>
@@ -94,11 +96,6 @@
 {/if}
 
 <style>
-  .faces {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--wa-space-xs);
-  }
   button {
     height: auto;
     padding: var(--wa-space-2xs);

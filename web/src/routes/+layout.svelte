@@ -35,11 +35,11 @@
     if (page.route.id?.startsWith('/projects/[id]') && page.data.id && !page.data.room) setProject(page.data.id)
   })
 
-  // A tap into a field; one on its label or its hint may not focus it.
-  function tapped(e: MouseEvent) {
-    const field = (e.target as Element).closest?.<Field>('wa-input, wa-textarea')
-    if (field && field === document.activeElement) compose(field)
-  }
+  // A tap into a field, though the page may move under the finger. One on
+  // its label or its hint may not focus it.
+  let pressed: Field | null = null
+  const press = (e: MouseEvent) => (pressed = (e.target as Element).closest<Field>('wa-input, wa-textarea'))
+  const tapped = () => void (pressed && pressed === document.activeElement && compose(pressed))
 
   // The devtools load only when turned on.
   let Devtools = $state<Component | null>(null)
@@ -50,7 +50,7 @@
   })
 </script>
 
-<svelte:document onclick={tapped} />
+<svelte:document onmousedown={press} onclick={tapped} />
 
 <QueryClientProvider client={queryClient}>
   <div class="app">
