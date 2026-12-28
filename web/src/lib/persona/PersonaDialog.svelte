@@ -26,8 +26,7 @@
   const problems = $derived(unoffered(p, offers).map((problem) => `${problem}: runs take the agent's default`))
 
   const save = createMutation(() => ({
-    // A line in the list of a team, however it was written.
-    mutationFn: () => api.savePersona({ ...p, description: p.description.replace(/\s+/g, ' ').trim() }),
+    mutationFn: () => api.savePersona(p),
     onSuccess: (saved) => {
       open = false
       onsaved?.(saved)
@@ -59,7 +58,7 @@
     <AgentFields bind:agent={p.agent} bind:model={p.model} bind:effort={p.effort} />
   </div>
   <Full label="Description">
-    <wa-textarea label="Description" hint="What it is for: its team knows it by this, and the lead picks by it. How it works, you say in its blocks." rows="2" resize="auto"
+    <wa-textarea label="Description" hint="What it is for: its team knows it by this, and the lead picks by it. How it works, you say in its blocks." rows="2" resize="auto" maxlength={140} with-count
       value={p.description} oninput={set('description')}></wa-textarea>
   </Full>
   {#if persona}<OwnSlackApp {persona} />{/if}
