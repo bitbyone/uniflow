@@ -12,7 +12,10 @@ export default defineConfig({
   reporter: 'list',
   timeout: 20_000,
   expect: { timeout: 5_000 },
-  use: { baseURL: process.env.UNIFLOW_URL ?? 'http://127.0.0.1:8080', trace: 'retain-on-failure' },
+  // A trace without pictures on a Mac: while its display sleeps, macOS keeps
+  // a surface for every one taken of WebKit, gigabytes a run, until it
+  // wakes (microsoft/playwright#43066).
+  use: { baseURL: process.env.UNIFLOW_URL ?? 'http://127.0.0.1:8080', trace: { mode: 'retain-on-failure', screenshots: process.platform !== 'darwin' } },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1300, height: 900 } } },
     { name: 'phone', use: { ...devices['iPhone 15'] } },
