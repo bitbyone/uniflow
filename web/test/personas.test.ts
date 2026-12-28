@@ -75,6 +75,8 @@ test('the faces are in one row on a phone, the last in sight cut in half', async
   const cut = await all.evaluateAll((els, edge) => els.map((e) => e.getBoundingClientRect()).filter((b) => b.left < edge && b.right > edge).map((b) => (edge - b.left) / b.width), edge)
   expect(cut).toHaveLength(1)
   expect(cut[0]).toBeCloseTo(0.5, 1)
+  const [a, b] = [(await all.nth(0).boundingBox())!, (await all.nth(1).boundingBox())!]
+  expect(b.x - a.x - a.width).toBeLessThan(9)
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}6.png` })
   // The chosen one is in sight when it opens again.
   await all.last().scrollIntoViewIfNeeded()

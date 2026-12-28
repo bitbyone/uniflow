@@ -13,10 +13,13 @@
     children: Snippet
   } = $props()
 
-  const least = 8
+  // Between them: in rows, and at the least in one that is swiped, where
+  // as many are in sight as can be.
+  const apart = 8
+  const least = 2
   let row = $state<HTMLElement>()
   let room = $state(0)
-  let gap = $state(least)
+  let gap = $state(apart)
   let before = $state(false)
   let after = $state(false)
 
@@ -30,8 +33,8 @@
     const item = (row?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0
     if (!room || !item) return
     const whole = Math.floor((room - item / 2) / (item + least))
-    const over = onPhone() && whole > 0 && count * (item + least) - least > room
-    gap = over ? (room - (whole + 0.5) * item) / whole : least
+    const over = onPhone() && whole > 0 && count * (item + apart) - apart > room
+    gap = over ? (room - (whole + 0.5) * item) / whole : apart
     void tick().then(look)
   })
   // The chosen one is in sight at first.
