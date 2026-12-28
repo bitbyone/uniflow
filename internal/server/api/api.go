@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -407,8 +408,20 @@ func (a *API) attachment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", att.MIME)
 	w.Header().Set("Cache-Control", "private, max-age=86400, immutable")
+	// Anything but a picture, a page above all, is saved and not shown: it
+	// would act as uniflow's own.
+	how := "attachment"
+	if att.Picture() {
+		how = "inline"
+	}
+	send(w, att, how)
+}
+
+func send(w http.ResponseWriter, att tasks.Attachment, how string) {
+	w.Header().Set("Content-Type", att.MIME)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(how, map[string]string{"filename": att.Name}))
 	_, _ = w.Write(att.Data)
 }
 

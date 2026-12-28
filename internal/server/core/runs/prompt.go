@@ -38,14 +38,20 @@ const (
 	PartStep    PartKind = "step"
 )
 
+// attached names a message's files so that an agent can open them.
+func attached(m tasks.Message) string {
+	var b strings.Builder
+	for _, a := range m.Attachments {
+		fmt.Fprintf(&b, " [attachment %d: %s, %s, %d KB]", a.ID, a.Name, a.MIME, (a.Size+1023)/1024)
+	}
+	return b.String()
+}
+
 // transcript is the thread as an agent reads it.
 func transcript(ms []tasks.Message) string {
 	var b strings.Builder
 	for _, m := range ms {
-		text := strings.TrimSpace(m.Text)
-		if m.AttachmentID != nil {
-			text += " [image]"
-		}
+		text := strings.TrimSpace(m.Text) + attached(m)
 		to := ""
 		switch {
 		case m.Kind == tasks.KindHandoff:

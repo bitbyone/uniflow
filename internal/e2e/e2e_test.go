@@ -55,7 +55,7 @@ func TestATaskGoesFromTheFirstMessageToDone(t *testing.T) {
 	}
 	var diagram bool
 	for _, m := range ms {
-		diagram = diagram || m.AttachmentID != nil || strings.Contains(m.Text, "flowchart")
+		diagram = diagram || len(m.Attachments) > 0 || strings.Contains(m.Text, "flowchart")
 	}
 	if !diagram {
 		t.Error("the agent's diagram is not in the thread")

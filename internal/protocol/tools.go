@@ -8,6 +8,7 @@ const (
 	ToolReadMessages  = "read_messages"
 	ToolRenderDiagram = "render_and_post_diagram"
 	ToolPostImage     = "post_image"
+	ToolOpenFile      = "open_attachment"
 	ToolFinish        = "finish"
 	ToolDelegate      = "delegate"
 	ToolSendMessage   = "send_message"
@@ -64,6 +65,18 @@ type PostedImage struct {
 	Data    []byte `json:"data"`
 }
 
+type OpenFileArgs struct {
+	JobToken   string `json:"job_token" jsonschema:"the job token from your instructions"`
+	Attachment int64  `json:"attachment" jsonschema:"its number, as the thread shows it: [attachment 12: page.png, …]"`
+}
+
+// OpenedFile is what a worker makes of OpenFileArgs once it has put the
+// file where the agent works.
+type OpenedFile struct {
+	Attachment int64  `json:"attachment"`
+	Path       string `json:"path"`
+}
+
 // MaxImage is how large a picture may be, and MaxFrame a message that
 // carries one between a worker and the control plane, in base64.
 const (
@@ -106,7 +119,7 @@ type ReadKnowledgeArgs struct {
 type StartTaskArgs struct {
 	JobToken string `json:"job_token" jsonschema:"the job token from your instructions"`
 	Project  string `json:"project" jsonschema:"the project that is to do it, by its name"`
-	Text     string `json:"text" jsonschema:"what is to be done, understandable on its own: the goal, what you know, when it is done; its first line is the task's title"`
+	Text     string `json:"text" jsonschema:"what is to be done, understandable on its own: the goal, what you know, when it is done; its first line is the task's title; the team can open an attachment of your thread when you give its number"`
 	Lead     string `json:"lead,omitempty" jsonschema:"the persona of the project's team to lead it; else the project's lead"`
 	Flow     string `json:"flow,omitempty" jsonschema:"the project's flow to run, or free for none; else the project's default"`
 }

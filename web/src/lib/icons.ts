@@ -63,6 +63,7 @@ import objectUngroup from '@fortawesome/fontawesome-free/svgs/solid/object-ungro
 import cube from '@fortawesome/fontawesome-free/svgs/solid/cube.svg?raw'
 import screwdriverWrench from '@fortawesome/fontawesome-free/svgs/solid/screwdriver-wrench.svg?raw'
 import arrowRotateLeft from '@fortawesome/fontawesome-free/svgs/solid/arrow-rotate-left.svg?raw'
+import paperclip from '@fortawesome/fontawesome-free/svgs/solid/paperclip.svg?raw'
 import slack from '@fortawesome/fontawesome-free/svgs/brands/slack.svg?raw'
 
 const icons: Record<string, string> = {
@@ -70,6 +71,7 @@ const icons: Record<string, string> = {
   'server': server,
   'folder-open': folderOpen,
   'robot': robot,
+  'paperclip': paperclip,
   'gear': gear,
   'sun': sun,
   'moon': moon,

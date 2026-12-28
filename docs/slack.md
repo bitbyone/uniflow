@@ -26,6 +26,11 @@ go to the task's agent. An agent's question offers its answers as buttons,
 listed above them with what each means where the agent says; a reply in
 the thread answers it as well.
 
+Files sent with a message go to the agent as well, up to ten of 25 MB
+each: screenshots, documents, logs. When uniflow is called into a thread,
+those sent there before come too
+([ADR 0035](adr/0035-people-send-agents-files.md)).
+
 A room's channel ([ADR 0029](adr/0029-company-agents-work-in-rooms.md)) is
 set up the same, under **Company → Rooms**. There uniflow speaks only when
 spoken to: mention `@uniflow`, or start with an agent's name or ID (`chief: …`),
@@ -80,6 +85,7 @@ plan.
 | `chat:write` | task threads, status messages, questions |
 | `chat:write.customize` | posts under a persona's name and icon |
 | `files:write` | diagrams and the agents' pictures |
+| `files:read` | the files people send |
 | `users:read` | the names of who wrote, and the people a plan invites |
 | `channels:read`, `groups:read` | a plan's channel found by its name; a project's channel by name in the web UI, with what it is about |
 | `channels:join` | a plan's public channel that is there already joined |

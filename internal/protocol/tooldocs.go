@@ -31,6 +31,8 @@ var Tools = []Tool{
 		argsOf[RenderDiagramArgs]()},
 	{ToolPostImage, "Post a picture from a file to the task's thread: a screenshot, a chart, a mock-up. The person sees no file you only name.",
 		argsOf[PostImageArgs]()},
+	{ToolOpenFile, "Get a file sent to the task's thread, such as a screenshot or a document, shown there as [attachment 12: page.png, …]. Says where you find it; then read it as any file, pictures too.",
+		argsOf[OpenFileArgs]()},
 	{ToolFinish, "Say your work is done, with a short summary and links. Ends your session. The lead's ends the task; another persona's summary goes to the lead.",
 		argsOf[FinishArgs]()},
 	{ToolDelegate, "Lead only: hand work to a persona of your team, who starts on it in this task, or give one at work more to do. Their result comes back to you as a message.",

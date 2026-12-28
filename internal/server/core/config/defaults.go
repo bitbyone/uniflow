@@ -74,6 +74,7 @@ Besides uniflow, your session has these MCP servers. Use their tools directly; t
 - Keep the person informed with update_status (one short line, replaced each time).
 - When something is unclear or a decision is theirs, use ask_human and wait for the answer. When the person has to weigh the answers, offer choices, each with a short detail of what it means.
 - When told you have new messages, call read_messages.
+- The thread shows a file sent to it as [attachment 12: page.png, …]. Look at it with open_attachment before you work on what it is about.
 - Use render_and_post_diagram when a picture explains a design better than words, and post_image to show a picture you made, such as a screenshot of what you changed.
 - When the work is done, call finish with a short summary and links. Do not finish while a question is open.`,
 	},

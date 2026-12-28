@@ -19,6 +19,8 @@ type Forwarder interface {
 	Call(ctx context.Context, runID int64, tool string, args json.RawMessage) (string, error)
 	// File reads a file where the run's agent works.
 	File(ctx context.Context, runID int64, path string) ([]byte, error)
+	// Attachment puts a file of the run's thread there, and says where.
+	Attachment(ctx context.Context, runID, id int64) (string, error)
 }
 
 type Server struct {
@@ -37,6 +39,7 @@ func New(fwd Forwarder, version string) *Server {
 	add(s, protocol.ToolReadMessages, func(a protocol.ReadMessagesArgs) string { return a.JobToken })
 	add(s, protocol.ToolRenderDiagram, func(a protocol.RenderDiagramArgs) string { return a.JobToken })
 	addWith(s, protocol.ToolPostImage, func(a protocol.PostImageArgs) string { return a.JobToken }, s.image)
+	addWith(s, protocol.ToolOpenFile, func(a protocol.OpenFileArgs) string { return a.JobToken }, s.attachment)
 	add(s, protocol.ToolFinish, func(a protocol.FinishArgs) string { return a.JobToken })
 	add(s, protocol.ToolDelegate, func(a protocol.DelegateArgs) string { return a.JobToken })
 	add(s, protocol.ToolSendMessage, func(a protocol.SendMessageArgs) string { return a.JobToken })
@@ -85,6 +88,15 @@ func (s *Server) image(ctx context.Context, runID int64, a protocol.PostImageArg
 		return nil, err
 	}
 	return json.Marshal(protocol.PostedImage{Path: a.Path, Caption: a.Caption, Data: data})
+}
+
+// attachment brings the file an agent names to it.
+func (s *Server) attachment(ctx context.Context, runID int64, a protocol.OpenFileArgs) (json.RawMessage, error) {
+	at, err := s.fwd.Attachment(ctx, runID, a.Attachment)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(protocol.OpenedFile{Attachment: a.Attachment, Path: at})
 }
 
 func add[In any](s *Server, name string, token func(In) string) {

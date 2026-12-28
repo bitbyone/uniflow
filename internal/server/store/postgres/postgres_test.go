@@ -58,10 +58,13 @@ func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	call(t, d, run, protocol.ToolAskHuman, `{"question":"Sure?","options":["Yes"]}`)
 	qs, _ := d.Tasks.Questions(ctx, task.ID)
 	must(t, d.Tasks.Answer(ctx, qs[0].ID, "Yes", "jan"))
-	_, err = d.Tasks.Post(ctx, task.ID, "and add tests", "jan", "1.2")
+	_, err = d.Tasks.Post(ctx, task.ID, "and add tests", "jan", "1.2", tasks.Attachment{Name: "a.log", MIME: "text/plain", Data: []byte("one")}, tasks.Attachment{Name: "b.log", MIME: "text/plain", Data: []byte("two!")})
 	must(t, err)
-	if got := call(t, d, run, protocol.ToolReadMessages, `{}`); got != "jan (human): and add tests" {
+	if got := call(t, d, run, protocol.ToolReadMessages, `{}`); got != "jan (human): and add tests [attachment 1: a.log, text/plain, 1 KB] [attachment 2: b.log, text/plain, 1 KB]" {
 		t.Fatalf("read_messages %q", got)
+	}
+	if a, err := d.Runs.Attachment(ctx, "w1", run, 2); err != nil || a.Name != "b.log" || string(a.Data) != "two!" || a.Size != 4 {
+		t.Fatalf("attachment %+v, %v", a, err)
 	}
 	call(t, d, run, protocol.ToolFinish, `{"summary":"done"}`)
 

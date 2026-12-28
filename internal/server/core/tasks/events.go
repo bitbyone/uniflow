@@ -86,8 +86,8 @@ func (s *Service) messageEvent(ctx context.Context, m Message) error {
 	if m.QuestionID != nil {
 		data["question_id"] = *m.QuestionID
 	}
-	if m.AttachmentID != nil {
-		data["attachment_id"] = *m.AttachmentID
+	if len(m.Attachments) > 0 {
+		data["attachments"] = m.Attachments
 	}
 	return s.Record(ctx, Event{TaskID: m.TaskID, At: m.CreatedAt, Kind: EventMessage, Actor: m.Author.Name, ActorKind: m.Author.Kind,
 		Target: m.To, Summary: title(m.Text), Data: EventData(data)})

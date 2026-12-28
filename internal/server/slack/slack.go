@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -27,6 +28,7 @@ type API interface {
 	PostMessageContext(ctx context.Context, channel string, opts ...slack.MsgOption) (string, string, error)
 	UpdateMessageContext(ctx context.Context, channel, ts string, opts ...slack.MsgOption) (string, string, string, error)
 	UploadFileContext(ctx context.Context, p slack.UploadFileParameters) (*slack.FileSummary, error)
+	GetFileContext(ctx context.Context, url string, w io.Writer) error
 	GetUserInfoContext(ctx context.Context, user string, opts ...slack.GetUserInfoOption) (*slack.User, error)
 	// A plan's channels.
 	GetConversationsContext(ctx context.Context, p *slack.GetConversationsParameters) ([]slack.Channel, string, error)
@@ -101,6 +103,7 @@ func New(d Deps) *Adapter {
 // Incoming is a person's message in a channel.
 type Incoming struct {
 	Channel, User, Text, TS, ThreadTS string
+	Files                             []slack.File
 }
 
 // HandleMessage takes a person's message: a top-level one in a project's
@@ -121,7 +124,8 @@ func (a *Adapter) HandleMessage(ctx context.Context, m Incoming) error {
 		if p.Room && !called {
 			return nil // not said to uniflow
 		}
-		_, err = a.tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: text, By: by, SlackChannel: m.Channel, SlackThreadTS: m.TS})
+		text, files := a.take(ctx, m, text)
+		_, err = a.tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: text, By: by, SlackChannel: m.Channel, SlackThreadTS: m.TS, Files: files})
 		return err
 	}
 	t, err := a.tasks.BySlackThread(ctx, m.Channel, m.ThreadTS)
@@ -139,7 +143,8 @@ func (a *Adapter) HandleMessage(ctx context.Context, m Incoming) error {
 	if ok, err := a.mayWrite(ctx, t, m); err != nil || !ok {
 		return err
 	}
-	_, err = a.tasks.Post(ctx, t.ID, a.withoutMe(ctx, m.Text), by, m.TS)
+	text, files := a.take(ctx, m, a.withoutMe(ctx, m.Text))
+	_, err = a.tasks.Post(ctx, t.ID, text, by, m.TS, files...)
 	return err
 }
 
@@ -157,38 +162,51 @@ func (a *Adapter) join(ctx context.Context, m Incoming, by string) error {
 	if !called {
 		return nil
 	}
-	said, err := a.said(ctx, m)
+	said, before, err := a.said(ctx, m)
 	if err != nil {
 		return err
 	}
 	if said != "" {
 		text += "\n\nThe thread so far:\n" + said
 	}
-	_, err = a.tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: text, By: by, SlackChannel: m.Channel, SlackThreadTS: m.ThreadTS, SlackTS: m.TS})
+	// What it is called about is most often in the message just before.
+	slices.Reverse(before)
+	m.Files = append(m.Files, before...)
+	text, files := a.take(ctx, m, text)
+	_, err = a.tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: text, By: by, SlackChannel: m.Channel, SlackThreadTS: m.ThreadTS, SlackTS: m.TS, Files: files})
 	return err
 }
 
-// said is what a thread holds before a message, a line each.
-func (a *Adapter) said(ctx context.Context, m Incoming) (string, error) {
+// said is what a thread holds before a message, a line each, and its files.
+func (a *Adapter) said(ctx context.Context, m Incoming) (string, []slack.File, error) {
 	p := &slack.GetConversationRepliesParameters{ChannelID: m.Channel, Timestamp: m.ThreadTS, Limit: 200}
 	var lines []string
+	var files []slack.File
 	for {
 		ms, more, next, err := a.api.GetConversationRepliesContext(ctx, p)
 		if err != nil {
-			return "", fmt.Errorf("read the thread: %w", err)
+			return "", nil, fmt.Errorf("read the thread: %w", err)
 		}
 		for _, r := range ms {
-			if r.Timestamp == m.TS || strings.TrimSpace(r.Text) == "" {
+			if r.Timestamp == m.TS {
+				continue
+			}
+			text := strings.TrimSpace(r.Text)
+			for _, f := range r.Files {
+				files = append(files, f)
+				text = strings.TrimSpace(text + " [" + f.Name + "]")
+			}
+			if text == "" {
 				continue
 			}
 			who := r.Username
 			if r.User != "" {
 				who = a.name(ctx, r.User)
 			}
-			lines = append(lines, cmpOr(who, "someone")+": "+r.Text)
+			lines = append(lines, cmpOr(who, "someone")+": "+text)
 		}
 		if !more || next == "" {
-			return strings.Join(lines, "\n"), nil
+			return strings.Join(lines, "\n"), files, nil
 		}
 		p.Cursor = next
 	}
@@ -347,8 +365,9 @@ func (a *Adapter) postMessage(ctx context.Context, id int64) error {
 	}
 	var ts string
 	var post func(api API, more ...slack.MsgOption) error
-	if m.AttachmentID != nil {
-		att, err := a.tasks.Attachment(ctx, *m.AttachmentID)
+	if len(m.Attachments) > 0 {
+		// One posted here is an agent's, which has one.
+		att, err := a.tasks.Attachment(ctx, m.Attachments[0].ID)
 		if err != nil {
 			return err
 		}

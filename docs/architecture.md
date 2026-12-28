@@ -93,7 +93,7 @@ flowchart LR
 | `core/blocks` | what personas are told and given: texts, skills, documents, MCP servers and groups of them, placed at the company, a persona, a project and a persona in a project, turned off or replaced below (ADR 0028); the placeholders in texts and their values (ADR 0032) |
 | `core/plans` | uniflow's configuration as plans: checked, proposed, applied (ADR 0020) |
 | `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine; the tokens handed to the workers, the agents' sign-ins, what each machine lacks |
-| `core/tasks` | tasks, their thread (messages), open questions, closing |
+| `core/tasks` | tasks, their thread (messages and their attachments), open questions, closing |
 | `core/runs` | agent runs: queue, dispatch, prompt, the preview of what a persona is given and the tokens it takes (ADR 0025), tool calls, message delivery, the MCP servers each run got and its calls to them |
 | `internal/server/store` | `postgres` (configuration and state), `memstore` (both, in memory, for tests); `sealed` seals the secrets kept with `token.key`; `files` imports the YAML files of an earlier uniflow once; `localdb` starts a PostgreSQL container when no database is configured |
 | `internal/server/hub` | worker WebSocket connections |
@@ -152,7 +152,9 @@ flowchart LR
    buttons, with what each means where the agent says; ADR 0014),
    `read_messages`,
    `render_and_post_diagram`, `post_image` (a picture's file, which the
-   worker reads in the sandbox; [ADR 0034](adr/0034-agents-post-pictures-from-their-sandbox.md)), `delegate`, `send_message`, `finish`.
+   worker reads in the sandbox; [ADR 0034](adr/0034-agents-post-pictures-from-their-sandbox.md)),
+   `open_attachment` (a file of the thread, which the worker puts beside the
+   repositories; [ADR 0035](adr/0035-people-send-agents-files.md)), `delegate`, `send_message`, `finish`.
    A project's flow, if the task runs one, sets instead whose step comes
    when, by each step's outcome, with bounded loops and the person's
    answers between ([ADR 0019](adr/0019-projects-run-flows-and-personas-remember.md)).

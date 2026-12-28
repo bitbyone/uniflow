@@ -17,7 +17,8 @@ oauth_config:
       - groups:history       # and in a private one
       - chat:write           # task threads, status messages, questions
       - chat:write.customize # posts under a persona's name and icon
-      - files:write          # diagrams
+      - files:write          # diagrams and the agents' pictures
+      - files:read           # the files people send
       - users:read           # the names of who wrote, and whom a plan invites
       - channels:read        # a plan's channel found by its name
       - groups:read

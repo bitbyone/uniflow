@@ -157,7 +157,7 @@ func (s *Service) HumanMessage(ctx context.Context, t tasks.Task, m tasks.Messag
 	return s.reach(ctx, tm, cmp.Or(m.To, tm.lead), m.Author.DisplayName)
 }
 
-func (s *Service) QuestionAnswered(ctx context.Context, q tasks.Question) error {
+func (s *Service) QuestionAnswered(ctx context.Context, q tasks.Question, m tasks.Message) error {
 	if q.RunID == 0 && strings.HasPrefix(q.CallID, "flow") {
 		return s.flowAnswered(ctx, q)
 	}
@@ -172,7 +172,7 @@ func (s *Service) QuestionAnswered(ctx context.Context, q tasks.Question) error 
 	if !r.State.OnWorker() {
 		return nil
 	}
-	res := protocol.ToolResult{CallID: q.CallID, Text: "The person answered: " + q.Answer}
+	res := protocol.ToolResult{CallID: q.CallID, Text: "The person answered: " + q.Answer + attached(m)}
 	s.after(ctx, "tool result", r, func(ctx context.Context) error { return s.Gateway.ToolResult(ctx, r.WorkerID, res) })
 	return nil
 }

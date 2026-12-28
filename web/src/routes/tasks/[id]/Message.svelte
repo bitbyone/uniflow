@@ -12,6 +12,8 @@
   const personas = createQuery(() => q.personas())
   const face = $derived(m.author.kind === 'agent' ? personas.data?.find((p) => p.name === m.author.name)?.face : '')
   const kinds: Record<string, string> = { handoff: 'Hands over', result: 'Hands back', note: 'Between agents' }
+  // What every browser shows; anything else is there to save.
+  const pictures = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
   const options = $derived(question?.options ?? [])
 </script>
 
@@ -25,7 +27,13 @@
       <span class="quiet tiny"><wa-relative-time date={m.created_at} sync></wa-relative-time></span>
     </header>
     <div class="text">{m.text}</div>
-    {#if m.attachment_id}<img src={api.attachmentURL(m.attachment_id)} alt={m.text} />{/if}
+    {#each m.attachments ?? [] as a (a.id)}
+      {#if pictures.includes(a.mime)}
+        <img src={api.attachmentURL(a.id)} alt={m.text || a.name} />
+      {:else}
+        <a class="file small" href={api.attachmentURL(a.id)} download={a.name}><wa-icon name="paperclip"></wa-icon> {a.name} <wa-format-bytes class="quiet" value={a.size}></wa-format-bytes></a>
+      {/if}
+    {/each}
     {#if question && m.author.kind !== 'human'}
       {#if question.answered_at}
         <div class="answer quiet small"><wa-icon name="circle-check" class="ok"></wa-icon> answered by {question.answered_by}</div>
@@ -88,6 +96,11 @@
     border-radius: var(--uf-radius-control);
     /* Diagrams are drawn for a light ground. */
     background: white;
+  }
+  .file {
+    display: block;
+    margin-top: var(--wa-space-s);
+    overflow-wrap: anywhere;
   }
   .answer {
     margin-top: var(--wa-space-s);
