@@ -7,7 +7,6 @@
   import { value } from '#lib/dom.ts'
   import { q } from '#lib/queries.ts'
   import Dialog from '#lib/ui/Dialog.svelte'
-  import Full from '#lib/ui/Full.svelte'
   import ErrorNote from '#lib/ui/ErrorNote.svelte'
   import type { Item, KnowledgeKind } from '#lib/types.ts'
 
@@ -51,10 +50,8 @@
       <wa-input label="Name" required placeholder="conventions.md" value={name} oninput={(e: Event) => (name = value(e))}></wa-input>
     {/if}
     {#if kind === 'skill'}
-      <Full label="SKILL.md">
-        <wa-textarea class="code" label="SKILL.md" required rows="20" value={text} oninput={(e: Event) => (text = value(e))}
-          hint="Its name and description are in the front matter; the agent decides by the description when to use it."></wa-textarea>
-      </Full>
+      <wa-textarea class="code" label="SKILL.md" required rows="20" value={text} oninput={(e: Event) => (text = value(e))}
+        hint="Its name and description are in the front matter; the agent decides by the description when to use it."></wa-textarea>
     {:else}
       <TextEditor bind:text project={item.data?.project_id ?? project} fills={false} label="Text" hint="Markdown; @ names another document or a skill." />
     {/if}

@@ -134,7 +134,7 @@
 </script>
 
 <div class="top">
-  <wa-input class="search" placeholder="Search blocks" aria-label="Search blocks" with-clear value={search} oninput={(e: Event) => (search = value(e))}>
+  <wa-input data-live class="search" placeholder="Search blocks" aria-label="Search blocks" with-clear value={search} oninput={(e: Event) => (search = value(e))}>
     <wa-icon slot="start" name="magnifying-glass"></wa-icon>
   </wa-input>
   <KindChips bind:kind />

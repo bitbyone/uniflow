@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { button, dialog, field, persona } from './helpers.ts'
+import { begin, button, dialog, field, persona } from './helpers.ts'
 
 test("a new persona's id follows its name until it is written", async ({ page }) => {
   await page.goto('/company/personas')
   await button(page, 'New persona').click()
   const form = dialog(page, 'New persona')
-  await field(form, 'Name').fill('Šéf bezpečnosti 2')
+  await begin(page, form, 'Name', 'Šéf bezpečnosti 2')
   await expect(field(form, 'ID')).toHaveValue('sef-bezpecnosti-2')
   await field(form, 'ID').fill('security')
   await field(form, 'Name').fill('Someone else')

@@ -64,10 +64,12 @@
 </script>
 
 <div class={['area', { alone: readonly }]}>
-  <Full {label} {hint} headed off={readonly}>
-    {#snippet tools(full)}
+  <Full {label} {hint} off={readonly} onsettled={() => view?.hasFocus && keepCaret(view)}>
+    {#snippet tools()}
       {#if fills}<wa-switch size="s" checked={prefs.values} title="Shift and a click, or two, switch one badge" onchange={(e: Event) => setValues(checked(e))}>Show values</wa-switch>{/if}
-      {#if full && fills}<wa-button size="s" title="Put in a placeholder" onclick={() => view && offer(view)}>{'{{ }}'}</wa-button>{/if}
+    {/snippet}
+    {#snippet foot()}
+      {#if fills}<wa-button size="s" title="Put in a placeholder" onclick={() => view && offer(view)}>{'{{ }}'}</wa-button>{/if}
     {/snippet}
     <div class="editor" bind:clientWidth={width} bind:clientHeight={height} style:--width="{width}px" {@attach start}></div>
   </Full>
@@ -204,8 +206,15 @@
       height: 15rem;
     }
   }
+  /* The frame around it is its own then. */
   :global([data-full]) .editor {
+    flex: 1;
     height: auto;
+    min-height: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    outline: none;
   }
   /* iOS zooms into smaller letters. */
   @supports (-webkit-touch-callout: none) {

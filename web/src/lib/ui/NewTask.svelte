@@ -9,7 +9,6 @@
   import { q } from '#lib/queries.ts'
   import Avatar from './Avatar.svelte'
   import Dialog from './Dialog.svelte'
-  import Full from './Full.svelte'
 
   // A project's own page starts it there; elsewhere the person picks.
   let { project: here = 0 }: { project?: number } = $props()
@@ -30,7 +29,6 @@
 
   const project = $derived(projects.data?.find((p) => p.id === (here || picked)) ?? (here ? undefined : list[0]))
   const flows = $derived(project?.flows ?? [])
-  const asks = $derived(project?.room ? 'What do you want to know or have done?' : 'What should the team do?')
   const team = $derived(project ? members(project, personas.data ?? []) : [])
 
   const open = createMutation(() => ({
@@ -53,10 +51,8 @@
   {#if !here && !list.length}
     <p class="quiet">No project yet. <a href="/projects">Create one</a> to start tasks.</p>
   {:else}
-      <Full label={asks}>
-        <wa-textarea rows="4" resize="auto" label={asks} hint="A message that starts with a persona's name goes to it."
-          value={text} oninput={(e: Event) => (text = value(e))}></wa-textarea>
-      </Full>
+      <wa-textarea rows="4" resize="auto" label={project?.room ? 'What do you want to know or have done?' : 'What should the team do?'} hint="A message that starts with a persona's name goes to it."
+        value={text} oninput={(e: Event) => (text = value(e))}></wa-textarea>
       <div class="fields">
         {#if !here}
           <wa-select label="Project" value={String(project?.id ?? '')} onchange={(e: Event) => {

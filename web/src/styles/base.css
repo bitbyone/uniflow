@@ -504,6 +504,33 @@ wa-switch {
   border-color: var(--uf-control-line);
 }
 
+/* What a phone's text is written in: the text, and what one does with it
+   at the bottom. */
+.frame {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--uf-control-line);
+  border-radius: var(--uf-radius-card);
+  background: var(--uf-card);
+}
+
+.frame:focus-within {
+  border-color: var(--uf-active-dot);
+}
+
+.frame > .foot {
+  display: flex;
+  align-items: center;
+  gap: var(--uf-space-sm);
+  padding: var(--wa-space-2xs);
+}
+
+.frame > .foot > .done {
+  margin-inline-start: auto;
+}
+
 /* It would take the fields' border colour, which is none. */
 wa-switch:not(:state(checked))::part(thumb) {
   background: var(--wa-color-text-quiet);
@@ -567,7 +594,7 @@ wa-dialog::part(title) {
 
 /* Over a phone's keyboard (keyboard.ts) a dialog is as tall as what is
    seen. */
-:root[data-keyboard] {
+:root[data-keyboard='up'] {
   wa-dialog::part(dialog) {
     top: var(--uf-seen-top);
     bottom: auto;

@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 // Web Awesome's fields and buttons, by what the person reads on them.
 export const button = (at: Page | Locator, name: string | RegExp) => at.getByRole('button', { name }).filter({ visible: true }).first()
@@ -37,4 +37,17 @@ export const rows = (page: Page) => page.locator('[data-own] > .block > .row > .
 export async function choose(page: Page, thing: string, what: string) {
   await button(page, `What to do with ${thing}`).click()
   await page.getByRole('menuitem', { name: what }).filter({ visible: true }).click()
+}
+
+// What a field's text is written in on a phone.
+export const composer = (page: Page) => page.locator('dialog:has(> .sheet)')
+export async function written(page: Page) {
+  await composer(page).getByRole('button', { name: 'Done' }).click()
+  await expect(composer(page)).toHaveCount(0)
+}
+// The first field of a dialog for something new, which one starts in.
+export async function begin(page: Page, form: Locator, label: string, text: string) {
+  if (test.info().project.name !== 'phone') return field(form, label).fill(text)
+  await composer(page).getByRole('textbox', { name: label }).fill(text)
+  await written(page)
 }

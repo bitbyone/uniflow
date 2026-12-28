@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { button, choose, dialog, persona, prompt, rows, tell } from './helpers.ts'
+import { begin, button, choose, dialog, persona, prompt, rows, tell } from './helpers.ts'
 
 test('blocks are moved, by the menu and by the keyboard', async ({ page }) => {
   const id = await persona(page, 'Mover')
@@ -35,7 +35,7 @@ test('picked blocks become a group', async ({ page }) => {
   await page.locator('wa-checkbox[aria-label="Select Two"]').click()
   await button(page, 'Make a group of 2').click()
   const form = dialog(page, 'Group 2 blocks')
-  await form.getByRole('textbox', { name: 'Name' }).fill('Both')
+  await begin(page, form, 'Name', 'Both')
   await button(form, 'Make the group').click()
   await expect(rows(page)).toHaveText(['Both', 'Three'])
   await choose(page, 'Both', 'Take the group apart')
@@ -64,7 +64,7 @@ test('a group is made and changed on the Blocks page', async ({ page }) => {
   await page.goto('/company/blocks')
   await button(page, 'New block').click()
   await page.getByRole('menuitem', { name: 'Group', exact: true }).click()
-  await dialog(page, 'New group').getByRole('textbox', { name: 'Name' }).fill(`Group ${mark}`)
+  await begin(page, dialog(page, 'New group'), 'Name', `Group ${mark}`)
   await button(dialog(page, 'New group'), 'Make the group').click()
 
   const group = page.locator('.block').filter({ hasText: `Group ${mark}` })
@@ -73,7 +73,7 @@ test('a group is made and changed on the Blocks page', async ({ page }) => {
     await button(page, `Add to Group ${mark}`).click()
     await button(dialog(page, `Add to Group ${mark}`), 'Write instructions').click()
     const form = dialog(page, 'New instructions')
-    await form.getByRole('textbox', { name: 'Name' }).fill(`${name} ${mark}`)
+    await begin(page, form, 'Name', `${name} ${mark}`)
     await form.getByRole('textbox', { name: 'What the agent is told' }).fill('Words.')
     await button(form, 'Save').click()
     await expect(group.locator('.kids .name b').filter({ hasText: `${name} ${mark}` })).toBeVisible()
