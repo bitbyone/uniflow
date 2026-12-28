@@ -543,6 +543,12 @@ wa-option > [slot='start'] {
   margin-inline-end: var(--uf-space-sm);
 }
 
+/* Open, it is no item of the row or stack it is written in, which would
+   move the others by a gap. */
+wa-dialog {
+  position: absolute;
+}
+
 wa-dialog::part(dialog) {
   border: none;
   border-radius: var(--uf-radius-panel);

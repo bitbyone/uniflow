@@ -48,3 +48,12 @@ test('a persona with no blocks has a page', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Bare' }).first()).toBeVisible()
   await expect(page.getByText('Nothing here yet.')).toBeVisible()
 })
+
+test('the search moves nothing as it opens', async ({ page }) => {
+  await page.goto('/company/personas')
+  const search = page.locator('button.open').filter({ visible: true }).first()
+  const before = await search.boundingBox()
+  await search.click()
+  await expect(page.getByPlaceholder('A task, a project or a page').filter({ visible: true }).first()).toBeVisible()
+  expect(await search.boundingBox()).toEqual(before)
+})
