@@ -123,6 +123,13 @@
   --uf-idle-fill: var(--wa-color-neutral-fill-quiet);
   --uf-idle-dot: var(--wa-color-neutral-60);
   --uf-idle-text: var(--wa-color-text-quiet);
+
+  /* What is offered while writing: a code editor's, dark in both themes. */
+  --uf-code: oklch(17% 0.018 285);
+  --uf-code-line: oklch(100% 0 0 / 0.12);
+  --uf-code-on: oklch(33% 0.09 285);
+  --uf-code-key: oklch(82% 0.11 300);
+  --uf-code-value: oklch(80% 0.1 165);
 }
 
 :root,

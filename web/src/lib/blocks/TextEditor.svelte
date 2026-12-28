@@ -36,6 +36,7 @@
   const named = $derived(mentionable(registry.data, project))
   const all = $derived(values(placeholders ?? [], personas.data ?? [], registry.data, project))
   let view = $state.raw<EditorView>()
+  let width = $state(0)
 
   function start(parent: HTMLElement) {
     return untrack(() => {
@@ -61,7 +62,7 @@
       <span class="label grow">{label}</span>
       {#if fills}<wa-switch size="s" checked={prefs.values} title="Shift and a click, or two, switch one badge" onchange={(e: Event) => setValues(checked(e))}>Show values</wa-switch>{/if}
     </div>
-    <div class="editor" {@attach start}></div>
+    <div class="editor" bind:clientWidth={width} style:--width="{width}px" {@attach start}></div>
     {#if hint}<span class="quiet hint">{hint}</span>{/if}
   </div>
   {#if !readonly}
@@ -99,7 +100,6 @@
     border: var(--wa-form-control-border-width) var(--wa-form-control-border-style) var(--wa-form-control-border-color);
     border-radius: var(--uf-radius-control);
     box-shadow: var(--uf-shadow-control);
-    overflow: hidden;
   }
   .editor:focus-within {
     outline: var(--wa-focus-ring);
@@ -107,12 +107,14 @@
   }
   .editor :global {
     .cm-editor {
+      border-radius: inherit;
       height: 100%;
       min-width: 0;
       outline: none;
       color: inherit;
     }
     .cm-scroller {
+      border-radius: inherit;
       font: var(--wa-font-size-xs) / 1.75 var(--wa-font-family-code);
     }
     .cm-content {
@@ -161,25 +163,31 @@
     }
     .cm-tooltip.cm-tooltip-autocomplete {
       padding: var(--wa-space-2xs);
-      border: 0;
+      border: 1px solid var(--uf-code-line);
       border-radius: var(--uf-radius-control);
-      background: var(--uf-card);
-      color: inherit;
+      background: var(--uf-code);
+      color: var(--uf-code-key);
+      color-scheme: dark;
       box-shadow: var(--uf-shadow-pop);
     }
     .cm-tooltip-autocomplete > ul {
-      max-width: min(26rem, 85vw);
+      /* The frame around it is its padding and border. */
+      max-width: min(26rem, calc(var(--width) - 2 * var(--wa-space-2xs) - 2px));
+      margin: 0;
+      padding: 0;
       font-family: var(--wa-font-family-code);
+      scrollbar-width: thin;
     }
     .cm-tooltip-autocomplete > ul > li {
       display: flex;
-      gap: var(--uf-space-sm);
+      margin: 0;
+      gap: var(--wa-space-s);
       padding: var(--wa-space-xs) var(--uf-space-sm);
       border-radius: var(--uf-radius-chip);
       font-size: var(--wa-font-size-xs);
     }
     .cm-tooltip-autocomplete > ul > li[aria-selected] {
-      background: var(--uf-hover);
+      background: var(--uf-code-on);
       color: inherit;
     }
     .cm-completionDetail {
@@ -187,9 +195,9 @@
       min-width: 0;
       margin: 0;
       overflow: hidden;
-      color: var(--wa-color-text-quiet);
-      font-family: var(--wa-font-family-body);
+      color: var(--uf-code-value);
       font-style: normal;
+      text-align: end;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
