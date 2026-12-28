@@ -36,7 +36,7 @@ over a tool that names a file in the sandbox.
 
 ## Consequences
 
-- uniflow's Slack app needs `files:read`; one installed before asks for a
+- uniflow's Slack app needs `files:read`; one installed before needs a
   reinstall. Until then the text comes through and the person is told.
 - What a file says is read by the agent as the rest of the thread is.
   Whoever may write in the channel could tell it the same in words.
