@@ -621,7 +621,7 @@ wa-callout {
 }
 
 wa-callout > [slot='icon'] {
-  margin-inline: 0;
+  margin-inline: 0 var(--wa-space-xs);
 }
 
 wa-callout[variant='success'] {

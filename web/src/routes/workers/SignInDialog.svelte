@@ -33,6 +33,9 @@
   onMount(() => start.mutate())
 
   const s = $derived(signIn.data)
+  // The agent takes a while to say its first word, the sandbox may have to
+  // start: what is to come has its place meanwhile.
+  const said = $derived(!!s?.output.trim())
   const links = $derived([...new Set(s?.output.match(/https?:\/\/[^\s"'<>]+/g) ?? [])])
   let pre = $state<HTMLElement>()
   $effect(() => {
@@ -56,17 +59,22 @@
     In env <b>{target.env}</b>'s sandbox. Open the address it gives, sign in, and paste the code the page shows below.
   </p>
   <ErrorNote error={start.error ?? signIn.error} />
-  {#if !s && !start.error}<div class="row tight quiet"><wa-spinner></wa-spinner> Starting the sign-in…</div>{/if}
-  {#if s}
+  {#if !start.error}
     {#each links as href (href)}
       <div>
         <wa-button variant="brand" {href} target="_blank" rel="noreferrer">
           <wa-icon slot="end" name="arrow-up-right-from-square"></wa-icon> Open {new URL(href).host}
         </wa-button>
       </div>
+    {:else}
+      {#if !s?.done}<div><wa-button variant="brand" loading disabled>Open the address</wa-button></div>{/if}
     {/each}
-    <pre class="wrap" bind:this={pre}>{s.output || '…'}</pre>
-    {#if s.done}
+    {#if said || !s?.done}
+      <pre class="wrap" bind:this={pre} aria-busy={!said}>{#if said}{s?.output.trimStart()}{:else}<span class="coming"
+            ><span class="quiet">Starting {target.agent} in the sandbox…</span><wa-skeleton effect="sheen"></wa-skeleton><wa-skeleton effect="sheen"></wa-skeleton><wa-skeleton effect="sheen"></wa-skeleton></span
+          >{/if}</pre>
+    {/if}
+    {#if s?.done}
       {#if s.signed_in}
         <wa-callout variant="success" size="s"><wa-icon slot="icon" name="circle-check"></wa-icon> {target.agent} is signed in.</wa-callout>
       {:else}
@@ -74,7 +82,7 @@
       {/if}
     {:else}
       <form class="row tight" onsubmit={submit}>
-        <wa-input class="grow" aria-label="Code" placeholder="Paste the code, then send" autocomplete="off" value={code}
+        <wa-input class="grow" aria-label="Code" placeholder="Paste the code, then send" autocomplete="off" value={code} disabled={!said}
           oninput={(e: Event) => (code = value(e))}></wa-input>
         <wa-button type="submit" variant="brand" loading={send.isPending} disabled={!code.trim()}>
           <wa-icon slot="start" name="paper-plane"></wa-icon> Send
@@ -91,7 +99,18 @@
 
 <style>
   pre {
+    min-height: 9rem;
     max-height: 16rem;
     overflow: auto;
+  }
+  .coming {
+    display: grid;
+    gap: var(--wa-space-s);
+  }
+  .coming wa-skeleton:nth-of-type(2) {
+    width: 85%;
+  }
+  .coming wa-skeleton:last-child {
+    width: 55%;
   }
 </style>
