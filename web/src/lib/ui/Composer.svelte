@@ -23,6 +23,8 @@
     dialog = el
     // The caret is where it was tapped.
     const at = f.shadowRoot?.querySelector<HTMLInputElement>('input, textarea')?.selectionStart ?? before.length
+    // Or it would have the focus back when this closes.
+    f.blur()
     el.showModal()
     area.focus()
     area.setSelectionRange(at, at)
@@ -50,6 +52,11 @@
     const { top, height } = dialog.getBoundingClientRect()
     Object.assign(dialog.style, { top: `${top}px`, height: `${height}px` })
     area.blur()
+    // The field is there again before this is gone.
+    f.style.opacity = ''
+    const { duration } = timing(true)
+    f.animate({ opacity: [0, 0, 1, 1], offset: [0, 0.5, 0.8, 1] }, duration as number)
+    frame.animate({ opacity: [1, 1, 0], offset: [0, 0.7, 1] }, { duration, fill: 'forwards' })
     await zoom(true)
     dialog.close()
   }
@@ -77,8 +84,6 @@
     void leave()
   }
   function closed() {
-    // The field has the focus back, and would keep the keyboard up.
-    ;(document.activeElement as HTMLElement | null)?.blur()
     if (text !== before) f.dispatchEvent(new Event('change', { bubbles: true }))
     writing.in = null
   }
