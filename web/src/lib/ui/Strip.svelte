@@ -31,10 +31,11 @@
   // The gaps are as wide as it takes for the edge to cut one in half.
   $effect(() => {
     const item = (row?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0
-    if (!room || !item) return
-    const whole = Math.floor((room - item / 2) / (item + least))
-    const over = onPhone() && whole > 0 && count * (item + apart) - apart > room
-    gap = over ? (room - (whole + 0.5) * item) / whole : apart
+    if (!row || !room || !item) return
+    const sight = room - parseFloat(getComputedStyle(row).paddingLeft)
+    const whole = Math.floor((sight - item / 2) / (item + least))
+    const over = onPhone() && whole > 0 && count * (item + apart) - apart > sight
+    gap = over ? (sight - (whole + 0.5) * item) / whole : apart
     void tick().then(look)
   })
   // The chosen one is in sight at first.
@@ -65,8 +66,8 @@
     .things {
       flex-wrap: nowrap;
       /* What is drawn around the chosen one is not cut off. */
-      margin-block: calc(-1 * var(--wa-space-3xs));
-      padding-block: var(--wa-space-3xs);
+      margin: calc(-1 * var(--wa-space-3xs));
+      padding: var(--wa-space-3xs);
       overflow-x: auto;
       overscroll-behavior-x: contain;
       scrollbar-width: none;
@@ -93,11 +94,11 @@
       pointer-events: none;
     }
     .strip::before {
-      left: 0;
+      left: calc(-1 * var(--wa-space-3xs));
       mask-image: linear-gradient(to left, transparent, black);
     }
     .strip::after {
-      right: 0;
+      right: calc(-1 * var(--wa-space-3xs));
       mask-image: linear-gradient(to right, transparent, black);
     }
     .strip.before::before,
