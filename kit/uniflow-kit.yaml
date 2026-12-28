@@ -8,7 +8,7 @@ description: >-
   Codex, and the network policy that lets agents reach uniflow's tools,
   which the uniworker on the host serves at host.docker.internal:7071. An
   env with this kit is one uniflow runs tasks in.
-version: "0.3.0"
+version: "0.3.1"
 
 # By this a copy of the kit in a directory is known as uniflow's.
 provides: ["uniflow"]

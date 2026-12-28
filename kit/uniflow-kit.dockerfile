@@ -5,7 +5,7 @@
 
 FROM --platform=$BUILDPLATFORM alpine:3.21 AS claude-agent-acp
 ARG TARGETARCH
-ARG CLAUDE_AGENT_ACP=0.118.1
+ARG CLAUDE_AGENT_ACP=0.120.1
 RUN apk add --no-cache curl tar && mkdir /out && \
     arch=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64) && \
     curl -fsSL "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v$CLAUDE_AGENT_ACP/claude-agent-acp-linux-$arch.tar.gz" | \
