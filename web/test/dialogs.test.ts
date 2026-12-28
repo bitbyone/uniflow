@@ -144,6 +144,34 @@ test('on a phone a field is written in a frame over the keyboard', async ({ page
   await expect(field(form, 'Slack emoji')).toBeVisible()
 })
 
+test('on a phone what is written in has its place before the keyboard is up', async ({ page, isMobile }) => {
+  test.skip(!isMobile)
+  // Where the frame ends as it opens.
+  const opens = async () => {
+    await page.evaluate(() => {
+      const w = window as unknown as { ends?: number }
+      delete w.ends
+      document.addEventListener('focusin', (e) => {
+        const at = (e.target as Element).closest('dialog')
+        if (at) w.ends ??= Math.round(at.getBoundingClientRect().bottom)
+      })
+    })
+    await button(page, 'Edit persona').click()
+    await field(dialog(page, 'Persona Placed'), 'Name').click()
+    await expect(composer(page)).toBeVisible()
+    return page.evaluate(() => (window as unknown as { ends?: number }).ends)
+  }
+  const id = await persona(page, 'Placed')
+  await page.goto(`/company/personas/${id}`)
+  const half = await page.evaluate(() => Math.round(innerHeight / 2))
+  // The first ever is guessed, the next is known, in a new page too.
+  expect(Math.abs((await opens())! - half)).toBeLessThanOrEqual(1)
+  await seen(page, 290)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem(`uniflow-keyboard-${innerWidth}`))).not.toBeNull()
+  await page.reload()
+  expect(await opens()).toBe(290)
+})
+
 test('on a phone a longer field takes all there is over the keyboard', async ({ page, isMobile }) => {
   test.skip(!isMobile)
   const id = await persona(page, 'Described')

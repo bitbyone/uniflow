@@ -2,7 +2,7 @@
 // project they are in.
 export type Theme = 'system' | 'light' | 'dark'
 
-function read(key: string, fallback: string): string {
+export function read(key: string, fallback: string): string {
   try {
     return localStorage.getItem(key) ?? fallback
   } catch {
@@ -10,7 +10,7 @@ function read(key: string, fallback: string): string {
   }
 }
 
-function write(key: string, value: string) {
+export function write(key: string, value: string) {
   try {
     localStorage.setItem(key, value)
   } catch {
