@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { button, dialog, field, persona, rows, tell } from './helpers.ts'
+import { button, dialog, field, persona, prompt, rows, tell } from './helpers.ts'
 
 // Whether the person would write now: a phone shows its keyboard then.
 const writing = (page: Page) => page.evaluate(() => {
@@ -56,4 +56,65 @@ test('the search moves nothing as it opens', async ({ page }) => {
   await search.click()
   await expect(page.getByPlaceholder('A task, a project or a page').filter({ visible: true }).first()).toBeVisible()
   expect(await search.boundingBox()).toEqual(before)
+})
+
+// The browsers of a test have no keyboard, only what it does.
+const seen = (page: Page, height?: number) => page.evaluate((h) => {
+  if (h) Object.defineProperty(visualViewport, 'height', { value: h, configurable: true })
+  else delete (visualViewport as { height?: number }).height
+  visualViewport!.dispatchEvent(new Event('resize'))
+}, height)
+
+test('on a phone a text is written on the whole screen, over the keyboard', async ({ page, isMobile }) => {
+  test.skip(!isMobile)
+  const id = await persona(page, 'Written')
+  await tell(page, id, { Role: 'You write at length.\n'.repeat(40) })
+  await page.goto(`/company/personas/${id}`)
+  await rows(page).filter({ hasText: 'Role' }).click()
+  const role = dialog(page, 'Role')
+  const text = role.getByRole('textbox', { name: 'What the agent is told' })
+  await text.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await seen(page, 330)
+  const all = role.locator('[data-full]')
+  await expect(async () => {
+    expect(await all.boundingBox()).toEqual({ x: 0, y: 0, width: page.viewportSize()!.width, height: 330 })
+    expect((await page.locator('.editor').boundingBox())!.height).toBeGreaterThan(260)
+    const caret = (await page.locator('.cm-cursor-primary').boundingBox())!
+    expect(caret.y).toBeGreaterThan(40)
+    expect(caret.y + caret.height).toBeLessThanOrEqual(330)
+  }).toPass({ timeout: 5000 })
+  await button(role, '{{ }}').click()
+  await page.getByRole('option', { name: /me\.name/ }).click()
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
+
+  // Going back leaves the whole screen only, with what was written.
+  await page.keyboard.press('Escape')
+  await expect(all).toHaveCount(0)
+  await seen(page)
+  await expect(button(role, 'Save')).toBeInViewport()
+  await expect(role.locator('.uf-placeholder')).toHaveCount(1)
+  await text.click()
+  await button(role, 'Done').click()
+  await expect(all).toHaveCount(0)
+  await button(role, 'Save').click()
+  await expect(role).toHaveCount(0)
+  expect(await prompt(page, id)).toContain('Written')
+})
+
+test('over a keyboard a dialog fits in what is seen', async ({ page, isMobile }) => {
+  test.skip(!isMobile)
+  const id = await persona(page, 'Fitted')
+  await page.goto(`/company/personas/${id}`)
+  await button(page, 'Edit persona').click()
+  const form = dialog(page, 'Persona Fitted')
+  await field(form, 'Description').click()
+  await seen(page, 330)
+  await expect(async () => {
+    const [box, save] = [(await field(form, 'Description').boundingBox())!, (await button(form, 'Save').boundingBox())!]
+    expect(box.y).toBeGreaterThan(40)
+    expect(box.y + box.height).toBeLessThan(save.y)
+    expect(save.y + save.height).toBeLessThanOrEqual(330)
+  }).toPass({ timeout: 5000 })
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}2.png` })
 })

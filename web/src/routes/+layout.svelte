@@ -5,6 +5,7 @@
   import { beforeNavigate } from '$app/navigation'
   import { page, updated } from '$app/state'
   import { QueryClientProvider } from '@tanstack/svelte-query'
+  import { aboveKeyboard } from '#lib/keyboard.ts'
   import { connectLive } from '#lib/live.ts'
   import { applyTheme, prefs, setProject } from '#lib/prefs.svelte.ts'
   import { queryClient } from '#lib/queries.ts'
@@ -14,6 +15,7 @@
 
   let { children } = $props()
 
+  onMount(aboveKeyboard)
   onMount(() => {
     applyTheme()
     return connectLive()

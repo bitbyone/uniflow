@@ -1,15 +1,16 @@
 <script lang="ts">
   // The words an agent is told. A placeholder in them is a badge, filled in
   // at a run; an @ names a skill, a document or a folder. Both are dragged
-  // in from beside it, put in by a click, or written.
+  // in from beside it, put in by a click, or written. On a phone, writing
+  // takes the whole screen.
   import { createQuery } from '@tanstack/svelte-query'
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import type { EditorView } from '@codemirror/view'
   import { checked } from '#lib/dom.ts'
   import { prefs, setValues } from '#lib/prefs.svelte.ts'
   import { q } from '#lib/queries.ts'
   import type { Level } from '#lib/types.ts'
-  import { editor, insert, know } from './codemirror.ts'
+  import { editor, insert, keepCaret, know, offer } from './codemirror.ts'
   import { mentionable, mentionsAt } from './mentions.ts'
   import Values from './Values.svelte'
   import { values } from './values.ts'
@@ -37,6 +38,9 @@
   const all = $derived(values(placeholders ?? [], personas.data ?? [], registry.data, project))
   let view = $state.raw<EditorView>()
   let width = $state(0)
+  let height = $state(0)
+  let field = $state<HTMLElement>()
+  let full = $state(false)
 
   function start(parent: HTMLElement) {
     return untrack(() => {
@@ -50,6 +54,35 @@
     const r = registry.data
     view?.dispatch({ effects: know.of({ fills, values: prefs.values, placeholders, mentionable: named, mentions: (t) => mentionsAt(t, r, project) }) })
   })
+  // A keyboard that comes up leaves it less room.
+  $effect(() => {
+    if (height && view?.hasFocus) keepCaret(view)
+  })
+  // Going back leaves the whole screen, not the dialog.
+  $effect(() => {
+    if (!full) return
+    const around = field?.closest('wa-dialog')
+    const back = (e: Event) => {
+      if (e.target !== around) return
+      e.preventDefault()
+      done()
+    }
+    around?.addEventListener('wa-hide', back)
+    return () => around?.removeEventListener('wa-hide', back)
+  })
+
+  // Once the finger is up, wherever the page has scrolled to by then. A
+  // badge has taps of its own.
+  function write(e: MouseEvent) {
+    if (readonly || (e.target as Element).closest('.uf-placeholder') || !matchMedia('(max-width: 700px)').matches) return
+    addEventListener('mouseup', () => (full = true), { once: true })
+  }
+  async function done() {
+    view?.contentDOM.blur()
+    full = false
+    await tick()
+    field?.scrollIntoView({ block: 'nearest' })
+  }
   // Changed from outside.
   $effect(() => {
     if (view && text !== view.state.doc.toString()) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } })
@@ -57,12 +90,17 @@
 </script>
 
 <div class={['area', { alone: readonly }]}>
-  <div class="field">
+  <div class={['field', { full }]} data-field data-full={full || undefined} bind:this={field}>
     <div class="row tight">
-      <span class="label grow">{label}</span>
+      <span class="label grow cut">{label}</span>
       {#if fills}<wa-switch size="s" checked={prefs.values} title="Shift and a click, or two, switch one badge" onchange={(e: Event) => setValues(checked(e))}>Show values</wa-switch>{/if}
+      {#if full}
+        {#if fills}<wa-button size="s" title="Put in a placeholder" onclick={() => view && offer(view)}>{'{{ }}'}</wa-button>{/if}
+        <wa-button size="s" variant="brand" onclick={done}>Done</wa-button>
+      {/if}
     </div>
-    <div class="editor" bind:clientWidth={width} style:--width="{width}px" {@attach start}></div>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="editor" onmousedown={write} bind:clientWidth={width} bind:clientHeight={height} style:--width="{width}px" {@attach start}></div>
     {#if hint}<span class="quiet hint">{hint}</span>{/if}
   </div>
   {#if !readonly}
@@ -94,6 +132,7 @@
   }
   .editor {
     display: grid;
+    grid-template-rows: minmax(0, 1fr);
     min-width: 0;
     height: 21rem;
     background: var(--wa-form-control-background-color);
@@ -208,6 +247,33 @@
     }
     .editor {
       height: 15rem;
+    }
+  }
+  .field.full {
+    position: fixed;
+    inset: var(--uf-seen-top, 0) 0 auto;
+    z-index: 1;
+    height: var(--uf-seen, 100dvh);
+    grid-template-rows: auto minmax(0, 1fr);
+    padding: calc(var(--wa-space-xs) + env(safe-area-inset-top)) 0 0;
+    background: var(--uf-card);
+    /* Under the keyboard too, as it comes and goes. */
+    box-shadow: 0 100vh 0 var(--uf-card);
+
+    > .row {
+      flex-wrap: nowrap;
+      padding-inline: var(--wa-space-s);
+    }
+    .editor {
+      height: auto;
+      border: 0;
+      border-block-start: 1px solid var(--uf-line);
+      border-radius: 0;
+      box-shadow: none;
+      outline: none;
+    }
+    .hint {
+      display: none;
     }
   }
   /* iOS zooms into smaller letters. */

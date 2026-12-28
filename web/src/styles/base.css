@@ -560,6 +560,20 @@ wa-dialog::part(title) {
   font-weight: var(--wa-font-weight-heading);
 }
 
+/* Over a phone's keyboard (keyboard.ts) a dialog is as tall as what is
+   seen. */
+:root[data-keyboard] {
+  wa-dialog::part(dialog) {
+    top: var(--uf-seen-top);
+    bottom: auto;
+    max-height: calc(var(--uf-seen) - 2 * var(--wa-space-2xs));
+    margin-block: var(--wa-space-2xs);
+  }
+  wa-dialog :is(wa-input, wa-textarea, [data-field]) {
+    scroll-margin-block-start: var(--wa-space-2xs);
+  }
+}
+
 wa-dialog::part(header) {
   padding-block-end: var(--wa-space-2xs);
 }

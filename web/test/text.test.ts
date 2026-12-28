@@ -6,6 +6,11 @@ const badges = (page: Page) => page.locator('.uf-placeholder')
 // A row of what may be put in, beside the text.
 const value = (page: Page, name: string) => page.locator('.values .rows button').filter({ has: page.locator('b').getByText(name, { exact: true }) })
 
+// A phone gives writing the whole screen until it is done.
+async function done(page: Page) {
+  if (test.info().project.name === 'phone') await button(page, 'Done').click()
+}
+
 async function edit(page: Page, name: string, said: string): Promise<string> {
   const id = await persona(page, name)
   await tell(page, id, { Role: said })
@@ -19,6 +24,7 @@ test('a placeholder is put in by a click, and filled in for the agent', async ({
   const id = await edit(page, 'Writer', 'You are ')
   await text(page).click()
   await page.keyboard.press('End')
+  await done(page)
   await value(page, 'The agent itself').click()
   await value(page, 'Name').click()
   await page.keyboard.type(', and Chief is ')
@@ -62,6 +68,7 @@ test('one that stands for nothing is not saved', async ({ page }) => {
   await page.keyboard.press('End')
   await page.keyboard.insertText('{{me.nmae}}')
   await expect(badges(page)).toHaveClass(/bad/)
+  await done(page)
   await button(dialog(page, 'Role'), 'Save').click()
   await expect(dialog(page, 'Role')).toContainText('{{me.nmae}} stands for nothing there is')
 })
