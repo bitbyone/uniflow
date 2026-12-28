@@ -9,6 +9,7 @@
   import { q } from '#lib/queries.ts'
   import type { Persona } from '#lib/types.ts'
   import Dialog from '#lib/ui/Dialog.svelte'
+  import Full from '#lib/ui/Full.svelte'
   import AgentFields from './AgentFields.svelte'
   import FacePicker from './FacePicker.svelte'
   import OwnSlackApp from './OwnSlackApp.svelte'
@@ -25,7 +26,8 @@
   const problems = $derived(unoffered(p, offers).map((problem) => `${problem}: runs take the agent's default`))
 
   const save = createMutation(() => ({
-    mutationFn: () => api.savePersona(p),
+    // A line in the list of a team, however it was written.
+    mutationFn: () => api.savePersona({ ...p, description: p.description.replace(/\s+/g, ' ').trim() }),
     onSuccess: (saved) => {
       open = false
       onsaved?.(saved)
@@ -56,7 +58,10 @@
     <wa-input label="Slack emoji" hint="Its picture when it has no face." value={p.icon} oninput={set('icon')}></wa-input>
     <AgentFields bind:agent={p.agent} bind:model={p.model} bind:effort={p.effort} />
   </div>
-  <wa-input label="Description" hint="What it is for; the lead of a team picks by it." value={p.description} oninput={set('description')}></wa-input>
+  <Full label="Description">
+    <wa-textarea label="Description" hint="What it is for: its team knows it by this, and the lead picks by it. How it works, you say in its blocks." rows="2" resize="auto"
+      value={p.description} oninput={set('description')}></wa-textarea>
+  </Full>
   {#if persona}<OwnSlackApp {persona} />{/if}
   {#if !persona}<p class="quiet small">{company ? 'It works in rooms, never in a project, and stays so. ' : ''}What it is told, you give it next, as its blocks.</p>{/if}
   {#each problems as problem (problem)}
