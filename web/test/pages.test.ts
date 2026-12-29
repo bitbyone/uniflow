@@ -27,3 +27,39 @@ test('what else one can do is in the menu beside the main button', async ({ page
   const form = test.info().project.name === 'phone' ? composer(page) : dialog(page, 'New company agent')
   await expect(field(form, 'Name')).toBeFocused()
 })
+
+test.describe('on Android', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' })
+
+  test("a project's channel is opened in Slack's app, by a tap on the link itself", async ({ page }) => {
+    const projects = await (await page.request.get('/api/projects')).json()
+    projects[0].slack_channel = 'C0ABCDEF1'
+    await page.route('**/api/projects', (r) => r.fulfill({ json: projects }))
+    await page.route('**/api/slack/channels', (r) => r.fulfill({ json: [{ id: 'C0ABCDEF1', name: 'shop', about: '', private: false, people: 2, member: true, team: 'T1', url: 'https://x.slack.com/archives/C0ABCDEF1' }] }))
+    await page.goto(`/projects/${projects[0].id}`)
+    await page.evaluate(() => {
+      const w = window as unknown as { taps: string[] }
+      w.taps = []
+      addEventListener('click', (e) => {
+        const a = e.composedPath().find((x) => x instanceof HTMLAnchorElement)
+        if (!a?.href.startsWith('intent:')) return
+        e.preventDefault()
+        w.taps.push(`${e.isTrusted} ${a.target} ${a.href}`)
+      }, true)
+    })
+    const taps = () => page.evaluate(() => (window as unknown as { taps: string[] }).taps)
+    const to = 'intent://channel?team=T1&id=C0ABCDEF1#Intent;scheme=slack;package=com.Slack;S.browser_fallback_url=https%3A%2F%2Fx.slack.com%2Farchives%2FC0ABCDEF1;end'
+    await button(page, 'More actions').click()
+    // Beside its words, too.
+    const item = page.getByRole('menuitem', { name: 'Open in Slack' })
+    await item.click({ position: { x: 6, y: 6 } })
+    await expect(item).toBeHidden()
+    expect(await taps()).toEqual([`true  ${to}`])
+    // And by the keyboard.
+    await button(page, 'More actions').click()
+    await expect(item).toBeVisible()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect.poll(taps).toHaveLength(2)
+  })
+})
