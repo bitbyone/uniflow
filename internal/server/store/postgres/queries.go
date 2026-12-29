@@ -184,6 +184,13 @@ func (s *Store) ListQuestions(ctx context.Context, threadID int64) ([]threads.Qu
 	return all(rows, err, scanQuestion)
 }
 
+func (s *Store) OpenQuestions(ctx context.Context) ([]threads.Question, error) {
+	rows, err := s.q(ctx).Query(ctx, `
+		SELECT `+questionCols+` FROM questions
+		WHERE answered_at IS NULL AND thread_id IN (SELECT id FROM threads WHERE state IN ('QUEUED', 'RUNNING', 'WAITING_HUMAN')) ORDER BY id`)
+	return all(rows, err, scanQuestion)
+}
+
 func (s *Store) CreateAttachment(ctx context.Context, messageID int64, a *threads.Attachment) error {
 	return s.q(ctx).QueryRow(ctx, `INSERT INTO attachments (thread_id, message_id, name, mime, data) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
 		a.ThreadID, messageID, a.Name, a.MIME, a.Data).Scan(&a.ID)
@@ -201,11 +208,11 @@ func (s *Store) GetAttachment(ctx context.Context, id int64) (threads.Attachment
 // runs.Store
 
 const runCols = `id, thread_id, persona, state, coalesce(worker_id, ''), agent, model, effort, env, token, read_cursor, summary, error,
-	attach_command, usage, given_tokens, created_at, assigned_at, started_at, finished_at`
+	attach_command, usage, given_tokens, steps, created_at, assigned_at, started_at, finished_at`
 
 func scanRun(r pgx.CollectableRow) (x runs.Run, err error) {
 	err = r.Scan(&x.ID, &x.ThreadID, &x.Persona, &x.State, &x.WorkerID, &x.Agent, &x.Model, &x.Effort, &x.Env, &x.Token,
-		&x.ReadCursor, &x.Summary, &x.Error, &x.AttachCommand, &x.Usage, &x.GivenTokens, &x.CreatedAt, &x.AssignedAt, &x.StartedAt, &x.FinishedAt)
+		&x.ReadCursor, &x.Summary, &x.Error, &x.AttachCommand, &x.Usage, &x.GivenTokens, &x.Steps, &x.CreatedAt, &x.AssignedAt, &x.StartedAt, &x.FinishedAt)
 	return x, err
 }
 
@@ -238,6 +245,21 @@ func (s *Store) UpdateRun(ctx context.Context, r runs.Run) error {
 func (s *Store) SetRunUsage(ctx context.Context, runID int64, u protocol.Usage) error {
 	tag, err := s.q(ctx).Exec(ctx, `UPDATE runs SET usage = $2 WHERE id = $1`, runID, u)
 	return affected(tag, err, "run", runID)
+}
+
+func (s *Store) SetRunSteps(ctx context.Context, runID int64, steps []runs.Step) error {
+	tag, err := s.q(ctx).Exec(ctx, `UPDATE runs SET steps = $2 WHERE id = $1`, runID, steps)
+	return affected(tag, err, "run", runID)
+}
+
+func (s *Store) StartedRuns(ctx context.Context, env string, limit int) ([]runs.Run, error) {
+	rows, err := s.q(ctx).Query(ctx, `SELECT `+runCols+` FROM runs WHERE env = $1 AND steps <> '[]' ORDER BY id DESC LIMIT $2`, env, limit)
+	return all(rows, err, scanRun)
+}
+
+func (s *Store) EndedRuns(ctx context.Context, limit int) ([]runs.Run, error) {
+	rows, err := s.q(ctx).Query(ctx, `SELECT `+runCols+` FROM runs WHERE finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT $1`, limit)
+	return all(rows, err, scanRun)
 }
 
 func (s *Store) ListRuns(ctx context.Context, threadID int64) ([]runs.Run, error) {

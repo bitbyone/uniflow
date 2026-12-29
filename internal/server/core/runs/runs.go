@@ -46,11 +46,13 @@ type Run struct {
 	Usage protocol.Usage `json:"usage"`
 	// GivenTokens is about how much uniflow gave it at its start: its
 	// prompt and the tools of its MCP servers.
-	GivenTokens int64      `json:"given_tokens"`
-	CreatedAt   time.Time  `json:"created_at"`
-	AssignedAt  *time.Time `json:"assigned_at"`
-	StartedAt   *time.Time `json:"started_at"`
-	FinishedAt  *time.Time `json:"finished_at"`
+	GivenTokens int64 `json:"given_tokens"`
+	// Steps are what its start came to, and when.
+	Steps      []Step     `json:"steps"`
+	CreatedAt  time.Time  `json:"created_at"`
+	AssignedAt *time.Time `json:"assigned_at"`
+	StartedAt  *time.Time `json:"started_at"`
+	FinishedAt *time.Time `json:"finished_at"`
 }
 
 type LogLine struct {
@@ -76,6 +78,12 @@ type Store interface {
 	LastMeasured(ctx context.Context, agent, model string) (Run, error)
 	AppendLogs(ctx context.Context, runID int64, lines []string) error
 	SetRunUsage(ctx context.Context, runID int64, u protocol.Usage) error
+	SetRunSteps(ctx context.Context, runID int64, steps []Step) error
+	// StartedRuns are the latest runs in an env whose start told its steps,
+	// the latest first.
+	StartedRuns(ctx context.Context, env string, limit int) ([]Run, error)
+	// EndedRuns are the runs that ended last, the latest first.
+	EndedRuns(ctx context.Context, limit int) ([]Run, error)
 	ListLogs(ctx context.Context, runID, afterID int64, limit int) ([]LogLine, error)
 }
 

@@ -52,11 +52,15 @@ func TestAThreadLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	}
 	rs, _ := d.Runs.List(ctx, thread.ID)
 	run := rs[0].ID
-	must(t, d.Runs.RunStarted(ctx, "w1", protocol.RunStarted{RunID: run, AttachCommand: "unibox resume uf-1-1"}))
+	must(t, d.Runs.RunStarted(ctx, "w1", protocol.RunStarted{RunID: run, AttachCommand: "unibox resume uf-1-1", Step: protocol.StepSandbox}))
+	must(t, d.Runs.RunStep(ctx, "w1", protocol.RunStep{RunID: run, Step: protocol.StepWork}))
 	used := protocol.Usage{Turns: 1, ContextStart: 20000, ContextUsed: 25000, ContextSize: 1000000, InputTokens: 4, OutputTokens: 138, Cost: 0.21, Currency: "USD"}
 	must(t, d.Runs.RunUsage(ctx, "w1", protocol.RunUsage{RunID: run, Usage: used}))
 	call(t, d, run, protocol.ToolAskHuman, `{"question":"Sure?","options":["Yes"]}`)
 	qs, _ := d.Threads.Questions(ctx, thread.ID)
+	if n, err := d.Runs.Now(ctx); err != nil || len(n.Asks) != 1 || n.Asks[0].Question.ID != qs[0].ID || len(n.Agents) != 0 {
+		t.Fatalf("now %+v, %v", n, err)
+	}
 	must(t, d.Threads.Answer(ctx, qs[0].ID, "Yes", "jan"))
 	_, err = d.Threads.Post(ctx, thread.ID, "and add tests", "jan", "1.2", threads.Attachment{Name: "a.log", MIME: "text/plain", Data: []byte("one")}, threads.Attachment{Name: "b.log", MIME: "text/plain", Data: []byte("two!")})
 	must(t, err)
@@ -76,6 +80,15 @@ func TestAThreadLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	r, _ := d.Runs.Get(ctx, run)
 	if r.State != runs.StateFinished || r.AttachCommand != "unibox resume uf-1-1" || r.Usage != used || r.FinishedAt == nil {
 		t.Fatalf("run %+v", r)
+	}
+	if len(r.Steps) != 2 || r.Steps[1].Name != protocol.StepWork || r.Steps[1].At.IsZero() {
+		t.Fatalf("steps %+v", r.Steps)
+	}
+	if rs, err := st.StartedRuns(ctx, "dev", 5); err != nil || len(rs) != 1 {
+		t.Fatalf("started %+v, %v", rs, err)
+	}
+	if n, err := d.Runs.Now(ctx); err != nil || len(n.Asks) != 0 || len(n.Ended) != 1 || n.Ended[0].Text != "done" {
+		t.Fatalf("now %+v, %v", n, err)
 	}
 	if m, err := st.LastMeasured(ctx, r.Agent, r.Model); err != nil || m.ID != run || m.GivenTokens == 0 {
 		t.Fatalf("measured %+v, %v", m, err)

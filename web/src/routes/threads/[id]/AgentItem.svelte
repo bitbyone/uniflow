@@ -2,15 +2,18 @@
   // An agent of a thread: how it stands and what it cost. It starts anew
   // each time it is needed again; opened, it says what came of each start.
   import { money, pct } from '#lib/format.ts'
-  import type { Persona, Run } from '#lib/types.ts'
+  import type { AtWork as Work, Persona, Run } from '#lib/types.ts'
+  import AtWork from '#lib/ui/AtWork.svelte'
   import Avatar from '#lib/ui/Avatar.svelte'
   import IconButton from '#lib/ui/IconButton.svelte'
   import State from '#lib/ui/State.svelte'
 
-  let { runs, persona, lead = false, asks = false, picked = 0, onlog }: {
+  let { runs, persona, now, lead = false, asks = false, picked = 0, onlog }: {
     // Its starts, the latest first.
     runs: Run[]
     persona?: Persona
+    // What it does now, while it is at work.
+    now?: Work
     lead?: boolean
     // It waits for the person's answer.
     asks?: boolean
@@ -22,6 +25,8 @@
   let open = $state(false)
   const last = $derived(runs[0])
   const working = $derived(last.state === 'running')
+  // At work it says itself what it does; until then this does.
+  const starts = $derived(!asks && now && (now.lost || now.state !== 'running' || (now.step && now.step !== 'work')) ? now : undefined)
   const cost = $derived(runs.reduce((n, r) => n + (r.usage?.cost ?? 0), 0))
   const currency = $derived(runs.find((r) => r.usage?.currency)?.usage.currency)
   // Worth a word only once it is about to run out.
@@ -37,9 +42,12 @@
         {last.model || last.agent}{#if cost}{' '}· {money(cost, currency)}{/if} · {#if last.worker_id}<wa-relative-time date={last.started_at ?? last.created_at} sync></wa-relative-time>{:else}waiting for a worker{/if}
       </span>
     </span>
-    <State state={asks ? 'WAITING_HUMAN' : last.state} />
+    {#if starts?.lost}<State tone="waiting" label="Out of reach" />
+    {:else if starts && starts.state !== 'queued'}<State tone="active" label="Starting" />
+    {:else}<State state={asks ? 'WAITING_HUMAN' : last.state} />{/if}
     <wa-icon name={open ? 'chevron-up' : 'chevron-down'} class="quiet"></wa-icon>
   </button>
+  {#if starts}<div class="now"><AtWork work={starts} /></div>{/if}
   {#if last.error}<p class="bad small anywhere">{last.error}</p>{/if}
   {#if full >= 70}<p class="quiet small">Its memory is {full}% full.</p>{/if}
 
@@ -67,6 +75,9 @@
 <style>
   .agent {
     border-top: 1px solid var(--uf-line);
+  }
+  .now {
+    padding: 0 var(--uf-card-pad) var(--wa-space-s);
   }
   .agent > p {
     margin: 0;

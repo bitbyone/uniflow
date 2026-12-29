@@ -5,6 +5,7 @@
   import { api } from '#lib/api.ts'
   import { q } from '#lib/queries.ts'
   import type { Message, Question } from '#lib/types.ts'
+  import Answers from '#lib/ui/Answers.svelte'
   import Avatar from '#lib/ui/Avatar.svelte'
 
   let { message: m, question, onanswer }: { message: Message; question?: Question; onanswer: (question: Question, option: string) => void } = $props()
@@ -14,7 +15,6 @@
   const kinds: Record<string, string> = { handoff: 'Hands over', result: 'Hands back', note: 'Between agents' }
   // What every browser shows; anything else is there to save.
   const pictures = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
-  const options = $derived(question?.options ?? [])
 </script>
 
 <article class={m.kind}>
@@ -37,23 +37,8 @@
     {#if question && m.author.kind !== 'human'}
       {#if question.answered_at}
         <div class="answer quiet small"><wa-icon name="circle-check" class="ok"></wa-icon> answered by {question.answered_by}</div>
-      {:else if options.some((o) => o.detail)}
-        <div class="answer stack tight">
-          {#each options as o (o.label)}
-            <div class="choice">
-              <div class="grow"><b>{o.label}</b>{#if o.detail}<div class="text quiet small">{o.detail}</div>{/if}</div>
-              <wa-button size="s" onclick={() => onanswer(question, o.label)}>Choose</wa-button>
-            </div>
-          {/each}
-          <span class="quiet small">or reply below</span>
-        </div>
       {:else}
-        <div class="answer row tight">
-          {#each options as o, i (o.label)}
-            <wa-button size="s" variant={i === 0 ? 'brand' : undefined} onclick={() => onanswer(question, o.label)}>{o.label}</wa-button>
-          {/each}
-          <span class="quiet small">{options.length ? 'or reply below' : 'reply below'}</span>
-        </div>
+        <div class="answer"><Answers {question} {onanswer}><span class="quiet small">{question.options?.length ? 'or reply below' : 'reply below'}</span></Answers></div>
       {/if}
     {/if}
   </div>
@@ -104,13 +89,5 @@
   }
   .answer {
     margin-top: var(--wa-space-s);
-  }
-  .choice {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--wa-space-s);
-    padding: var(--wa-space-s);
-    border-radius: var(--uf-radius-control);
-    box-shadow: var(--uf-shadow-control);
   }
 </style>

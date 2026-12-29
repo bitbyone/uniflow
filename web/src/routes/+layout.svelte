@@ -6,6 +6,8 @@
   import { page, updated } from '$app/state'
   import { QueryClientProvider } from '@tanstack/svelte-query'
   import { aboveKeyboard } from '#lib/keyboard.ts'
+  import { connection } from '#lib/connection.svelte.ts'
+  import { clock, since } from '#lib/clock.svelte.ts'
   import { connectLive } from '#lib/live.ts'
   import { applyTheme, prefs, setProject } from '#lib/prefs.svelte.ts'
   import { queryClient } from '#lib/queries.ts'
@@ -55,7 +57,10 @@
 <QueryClientProvider client={queryClient}>
   <div class="app">
     <Sidebar />
-    <main>{@render children()}</main>
+    <main>
+      {#if connection.lost}<p class="lost small" role="status">Lost the connection to uniflow. What you see is {clock(since(connection.lost))} old; trying again.</p>{/if}
+      {@render children()}
+    </main>
   </div>
   {#if writing.in}{#key writing.in}<Composer field={writing.in} />{/key}{/if}
   {#if asking.now}{#key asking.now}<Confirm question={asking.now} answer={asking.now.answer} />{/key}{/if}
@@ -77,7 +82,21 @@
     background: var(--uf-panel-wash);
     box-shadow: var(--uf-shadow-panel);
   }
+  .lost {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    margin: 0;
+    padding: var(--wa-space-s) var(--uf-page-pad);
+    border-radius: var(--uf-radius-panel) var(--uf-radius-panel) 0 0;
+    background: var(--uf-failed-fill);
+    color: var(--uf-failed-text);
+  }
   @media (max-width: 700px) {
+    .lost {
+      top: env(safe-area-inset-top);
+      border-radius: 0;
+    }
     .app {
       grid-template-columns: minmax(0, 1fr);
     }

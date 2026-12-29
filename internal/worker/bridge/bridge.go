@@ -379,7 +379,11 @@ func (b *Bridge) start(ctx context.Context, spec protocol.RunSpec) {
 	r.session = session
 	b.mu.Unlock()
 	log.Info("run started", "attach", session.AttachCommand())
-	b.sendLater(protocol.TypeRunStarted, protocol.RunStarted{RunID: spec.RunID, AttachCommand: session.AttachCommand()})
+	started := protocol.RunStarted{RunID: spec.RunID, AttachCommand: session.AttachCommand()}
+	if session.Steps() != nil {
+		started.Step = protocol.StepSandbox
+	}
+	b.sendLater(protocol.TypeRunStarted, started)
 	go b.forwardLogs(spec.RunID, session)
 	<-session.Done()
 	err = session.Err()
@@ -424,7 +428,7 @@ func (b *Bridge) stop(runID int64, reason string) {
 	}
 }
 
-// forwardLogs passes a run's log and usage on to the control plane.
+// forwardLogs passes a run's log, steps and usage on to the control plane.
 func (b *Bridge) forwardLogs(runID int64, s runner.Session) {
 	var batch []string
 	flush := func() {
@@ -442,6 +446,8 @@ func (b *Bridge) forwardLogs(runID int64, s runner.Session) {
 			if len(batch) >= 100 {
 				flush()
 			}
+		case step := <-s.Steps():
+			b.sendLater(protocol.TypeRunStep, protocol.RunStep{RunID: runID, Step: step})
 		case u := <-s.Usage():
 			b.sendLater(protocol.TypeRunUsage, protocol.RunUsage{RunID: runID, Usage: u})
 		case <-t.C:

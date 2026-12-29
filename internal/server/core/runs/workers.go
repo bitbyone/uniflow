@@ -71,6 +71,9 @@ func (s *Service) RunStarted(ctx context.Context, workerID string, rs protocol.R
 		if err := s.update(ctx, r); err != nil {
 			return err
 		}
+		if err := s.step(ctx, r, rs.Step); err != nil {
+			return err
+		}
 		if err := s.Threads.Record(ctx, threads.Event{ThreadID: r.ThreadID, RunID: r.ID, Kind: threads.EventRunStarted, Actor: r.Persona, ActorKind: threads.AuthorAgent,
 			Summary: r.Persona + " started", Data: threads.EventData(map[string]any{"worker": workerID, "attach": rs.AttachCommand})}); err != nil {
 			return err

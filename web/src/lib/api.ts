@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { AgentText, AgentTool, Approver, Approvers, BlockAgent, BlockChange, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, Layout, LiveEvent, LogLine, Look, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Placeholder, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, SlackApp, SlackChannel, Source, Thread, ThreadDetail, ThreadEvent, Token, Worker, WorkerSettings } from './types'
+import type { AgentText, AgentTool, Approver, Approvers, BlockAgent, BlockChange, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, Layout, LiveEvent, LogLine, Look, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Now, Overview, Persona, PersonaPreview, Placeholder, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, SlackApp, SlackChannel, Source, Thread, ThreadDetail, ThreadEvent, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const file = body instanceof Blob
@@ -16,6 +16,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const api = {
+  now: () => call<Now>('GET', '/api/overview'),
   threads: (project?: number) => call<Thread[] | null>('GET', `/api/threads${project ? `?project=${project}` : ''}`),
   thread: (id: number) => call<ThreadDetail>('GET', `/api/threads/${id}`),
   threadEvents: (id: number) => call<ThreadEvent[] | null>('GET', `/api/threads/${id}/events`),
@@ -118,30 +119,62 @@ export const api = {
 
 // onEvents calls back with every live event until the returned function is
 // called. missed is called when it is connected again: a phone asleep, or
-// the server restarted, and what happened since is not told.
-export function onEvents(f: (e: LiveEvent) => void, missed: () => void): () => void {
+// the server restarted, and what happened since is not told. lost is called
+// with when the connection was lost, once that is not for a moment only,
+// and with 0 when it is back.
+export function onEvents(f: (e: LiveEvent) => void, missed: () => void, lost: (at: number) => void): () => void {
   let src: EventSource
   let before = false
   let hidden = 0
+  let down = 0
+  let telling = 0
+  let trying = 0
+  // One in the background is told only once it is looked at.
+  function tell() {
+    clearTimeout(telling)
+    telling = window.setTimeout(() => !document.hidden && lost(down), 3000)
+  }
   function connect() {
+    clearTimeout(trying)
     src?.close()
     src = new EventSource('/api/events')
     src.onmessage = (m) => f(JSON.parse(m.data))
     src.onopen = () => {
+      clearTimeout(telling)
+      down = 0
+      lost(0)
       if (before) missed()
       before = true
+    }
+    src.onerror = () => {
+      if (!down) {
+        down = Date.now()
+        tell()
+      }
+      if (src.readyState === EventSource.CLOSED) trying = window.setTimeout(connect, 5000)
     }
   }
   // The browser connects again on its own, unless it gave up; and one that
   // slept may hold a dead connection for an open one.
   function shown() {
-    if (document.hidden) hidden = Date.now()
-    else if (src.readyState === EventSource.CLOSED || Date.now() - hidden > 30_000) connect()
+    if (document.hidden) {
+      hidden = Date.now()
+      return
+    }
+    if (down) tell()
+    if (down || Date.now() - hidden > 30_000) connect()
   }
   connect()
   document.addEventListener('visibilitychange', shown)
+  // Another network: the connection over the last one may only look open.
+  window.addEventListener('online', connect)
+  window.addEventListener('offline', connect)
   return () => {
     document.removeEventListener('visibilitychange', shown)
+    window.removeEventListener('online', connect)
+    window.removeEventListener('offline', connect)
+    clearTimeout(telling)
+    clearTimeout(trying)
     src.close()
   }
 }

@@ -154,6 +154,7 @@ func (u *Unibox) Start(ctx context.Context, spec protocol.RunSpec, files string)
 	}
 	s := &acpSession{u: u, spec: spec, cmd: cmd, specFile: specFile,
 		done: make(chan struct{}), logs: make(chan string, 256), usage: make(chan protocol.Usage, 1),
+		steps: make(chan string, len(protocol.Steps)),
 		turns: make(chan string, 64), stopped: make(chan struct{})}
 	s.conn = acp.Connect(stdout, stdin, s)
 	s.turns <- spec.Prompt
@@ -175,6 +176,7 @@ type acpSession struct {
 	err      error
 	logs     chan string
 	usage    chan protocol.Usage
+	steps    chan string
 	turns    chan string
 	stopped  chan struct{}
 	stopOnce sync.Once
@@ -194,6 +196,7 @@ func (s *acpSession) Done() <-chan struct{}        { return s.done }
 func (s *acpSession) Err() error                   { return s.err }
 func (s *acpSession) Logs() <-chan string          { return s.logs }
 func (s *acpSession) Usage() <-chan protocol.Usage { return s.usage }
+func (s *acpSession) Steps() <-chan string         { return s.steps }
 
 // Notify gives the agent text as its next turn, once the turn it is on
 // ends.
@@ -270,7 +273,12 @@ func (s *acpSession) wait() {
 // prepared, and what went wrong.
 func (s *acpSession) lines(r io.Reader) {
 	sc := bufio.NewScanner(r)
+	prepares := "preparing task " + TaskName(s.spec)
 	for sc.Scan() {
+		if sc.Text() == prepares {
+			// Said once the sandbox runs.
+			s.step(protocol.StepCode)
+		}
 		s.log("[unibox] " + sc.Text())
 	}
 }
@@ -295,6 +303,7 @@ func (s *acpSession) drive(ctx context.Context) {
 		}
 		return
 	}
+	s.step(protocol.StepWork)
 	for {
 		select {
 		case <-ctx.Done():
@@ -339,6 +348,7 @@ func (s *acpSession) open(ctx context.Context) (string, error) {
 		ClientInfo: &acp.Implementation{Name: "uniworker", Version: s.u.Version}}, &init); err != nil {
 		return "", err
 	}
+	s.step(protocol.StepAgent)
 	var ns acp.NewSessionResponse
 	if err := s.conn.Call(ctx, "session/new", acp.NewSessionRequest{Cwd: TaskDir(s.spec), MCPServers: MCPServers(s.u.MCPURL, s.spec)}, &ns); err != nil {
 		return "", err
@@ -478,6 +488,13 @@ func (s *acpSession) flush() {
 	s.mu.Unlock()
 	if strings.TrimSpace(rest) != "" {
 		s.log(rest)
+	}
+}
+
+func (s *acpSession) step(name string) {
+	select {
+	case s.steps <- name:
+	default:
 	}
 }
 

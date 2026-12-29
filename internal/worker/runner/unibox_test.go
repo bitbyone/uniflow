@@ -183,6 +183,11 @@ func TestARunIsAnACPSessionWhoseTurnsAreItsPromptAndEachNotification(t *testing.
 	}
 	await("on it: [uniflow] You have new messages from the person.")
 	await("[turn] end_turn")
+	for _, want := range []string{protocol.StepCode, protocol.StepAgent, protocol.StepWork} {
+		if got := <-s.Steps(); got != want {
+			t.Fatalf("the start came to %q, want %q", got, want)
+		}
+	}
 	for timeout := time.After(5 * time.Second); usage.Turns < 2; {
 		select {
 		case l := <-s.Logs():

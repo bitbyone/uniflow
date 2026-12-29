@@ -22,6 +22,7 @@
   let view = $state('conversation')
 
   const detail = createQuery(() => q.thread(data.id))
+  const now = createQuery(() => q.now())
   const channels = createQuery(() => q.channels())
   const personas = createQuery(() => q.personas())
   const personaOf = (name?: string) => personas.data?.find((p) => p.name === name)
@@ -128,7 +129,7 @@
           <Card title="Agents" flush>
             <ul class="plain">
               {#each agents as [name, rs] (name)}
-                <AgentItem runs={rs} persona={personaOf(name)} lead={agents.length > 1 && name === (thread.lead || project.persona)} asks={asking.has(rs[0].id)}
+                <AgentItem runs={rs} now={now.data?.agents.find((a) => a.run_id === rs[0].id)} persona={personaOf(name)} lead={agents.length > 1 && name === (thread.lead || project.persona)} asks={asking.has(rs[0].id)}
                   picked={view === 'log' ? logRun : 0} onlog={(run) => {
                     picked = run
                     view = 'log'

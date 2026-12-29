@@ -97,9 +97,66 @@ export interface Run {
   error: string
   attach_command: string
   usage: Usage
+  // What its start came to, and when.
+  steps?: { name: RunStep; at: string }[] | null
   created_at: string
   started_at: string | null
   finished_at: string | null
+}
+
+// The steps of a start: its sandbox runs, its directory is prepared, its
+// agent opens a session, and is at work.
+export type RunStep = 'sandbox' | 'code' | 'agent' | 'work'
+
+// What goes on in every project and room.
+export interface Now {
+  asks: Ask[]
+  agents: AtWork[]
+  // What ended last, the latest first.
+  ended: Ended[]
+  // How many of each worker's slots are taken.
+  slots: Record<string, number>
+}
+
+interface InThread {
+  thread_id: number
+  title: string
+  project_id: number
+}
+
+export interface Ask extends InThread {
+  persona: string
+  question: Question & { created_at: string }
+}
+
+// An agent at work or about to be; one that waits for an answer is an Ask.
+export interface AtWork extends InThread {
+  run_id: number
+  persona: string
+  state: 'queued' | 'assigned' | 'running'
+  agent: string
+  env: string
+  worker_id: string
+  // '' while it is not known.
+  step: RunStep | ''
+  // What the agent says it does.
+  text: string
+  since: string
+  // Until when what it does now takes in all but rare starts.
+  usually: string | null
+  // Its worker is out of reach.
+  lost: boolean
+  // Why it does not start yet: every worker is full, those that could take
+  // it are offline, or there is none. askers hold a slot until answered.
+  waits: { for: 'slot' | 'worker' | 'setup'; workers: string[]; askers: string[] } | null
+}
+
+export interface Ended extends InThread {
+  run_id: number
+  persona: string
+  state: 'finished' | 'failed' | 'stopped'
+  text: string
+  at: string
 }
 
 export interface LogLine {
