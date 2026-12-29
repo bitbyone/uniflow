@@ -24,7 +24,7 @@
   {#if icon}<span class="tile"><wa-icon name={icon}></wa-icon></span>{:else}<Avatar icon={who?.icon} face={who?.face} person={!who} />{/if}
   <div class="body">
     <div class="head">
-      <span class="title"><b>{name || who?.display_name || persona}</b>{' '}{#if href}<a class="quiet" {href}>{where}</a>{:else}<span class="quiet">{where}</span>{/if}</span>
+      <span class="title cut" title={where}><b>{name || who?.display_name || persona}</b>{' '}{#if href}<a class="quiet" {href}>{where}</a>{:else}<span class="quiet">{where}</span>{/if}</span>
       {#if at}<span class="quiet tiny when"><wa-relative-time date={at} sync></wa-relative-time></span>{/if}
     </div>
     {@render children()}
@@ -55,7 +55,6 @@
   .title {
     flex: 1;
     min-width: 0;
-    overflow-wrap: anywhere;
   }
   .title b {
     margin-inline-end: var(--wa-space-2xs);
