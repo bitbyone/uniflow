@@ -94,9 +94,9 @@ flowchart LR
 | `core/plans` | uniflow's configuration as plans: checked, proposed, applied (ADR 0020) |
 | `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine; the tokens handed to the workers, the agents' sign-ins, what each machine lacks |
 | `core/threads` | threads: their messages and attachments, open questions, closing |
-| `core/runs` | agent runs: queue, dispatch, prompt, the preview of what a persona is given and the tokens it takes (ADR 0025), tool calls, message delivery, the MCP servers each run got and its calls to them |
+| `core/runs` | agent runs: queue, dispatch, prompt, the preview of what a persona is given and the tokens it takes (ADR 0025), tool calls, message delivery, what goes on everywhere now (ADR 0037), the MCP servers each run got and its calls to them |
 | `internal/server/store` | `postgres` (configuration and state), `memstore` (both, in memory, for tests); `sealed` seals the secrets kept with `token.key`; `files` imports the YAML files of an earlier uniflow once; `localdb` starts a PostgreSQL container when no database is configured |
-| `internal/server/hub` | worker WebSocket connections |
+| `internal/server/hub` | worker WebSocket connections, dropping one that no longer answers |
 | `internal/server/bus` | in-process live events (SSE, Slack) |
 | `internal/server/api` | REST, SSE, the embedded SPA |
 | `internal/server/slack` | Slack adapter: thread ↔ Slack thread, persona posts, buttons, status message; makes the personas' own Slack apps (ADR 0033) |
@@ -134,7 +134,9 @@ not these. A *task* of unibox is the sandboxed directory of one run
    uniflow's kit. The worker runs `unibox run --spec … --acp`: a fresh
    unibox task, with the project's repositories cloned, in the project's
    env, whose agent the worker drives over ACP, the run's prompt its first
-   turn. The prompt is the persona's blocks in order, the company's, its
+   turn. How far the start is, the worker tells step by step
+   ([ADR 0037](adr/0037-the-web-ui-says-what-goes-on-and-what-is-waited-for.md)).
+   The prompt is the persona's blocks in order, the company's, its
    own, the project's and its own in the project
    ([ADR 0028](adr/0028-what-agents-get-is-composed-of-blocks.md)). The
    skills and documents they give are put beside the repositories first,

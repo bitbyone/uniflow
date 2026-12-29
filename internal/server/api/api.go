@@ -221,6 +221,7 @@ func (a *API) configRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/flows/example", handle(func(*http.Request) (any, error) {
 		return map[string]string{"source": projects.ExampleFlow}, nil
 	}))
+	mux.HandleFunc("GET /api/overview", handle(func(r *http.Request) (any, error) { return a.Runs.Now(r.Context()) }))
 	mux.HandleFunc("GET /api/projects/{id}/overview", handle(func(r *http.Request) (any, error) {
 		id, err := pathID(r, "id")
 		if err != nil {

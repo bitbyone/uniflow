@@ -406,6 +406,12 @@ func (s *Store) ListQuestions(ctx context.Context, threadID int64) ([]threads.Qu
 	})
 }
 
+func (s *Store) OpenQuestions(ctx context.Context) ([]threads.Question, error) {
+	return with(s, ctx, func(d *data) ([]threads.Question, error) {
+		return sorted(d.questions, func(q threads.Question) bool { return q.Open() && d.threads[q.ThreadID].State.Active() }), nil
+	})
+}
+
 func (s *Store) CreateAttachment(ctx context.Context, messageID int64, a *threads.Attachment) error {
 	return do(s, ctx, func(d *data) error {
 		m, err := get(d.messages, messageID, "message")
@@ -537,6 +543,34 @@ func (s *Store) SetRunUsage(ctx context.Context, runID int64, u protocol.Usage) 
 
 func (s *Store) UpdateRun(ctx context.Context, r runs.Run) error {
 	return do(s, ctx, func(d *data) error { return put(d.runs, r.ID, r, "run") })
+}
+
+func (s *Store) SetRunSteps(ctx context.Context, runID int64, steps []runs.Step) error {
+	return do(s, ctx, func(d *data) error {
+		r, err := get(d.runs, runID, "run")
+		if err != nil {
+			return err
+		}
+		r.Steps = slices.Clone(steps)
+		d.runs[runID] = r
+		return nil
+	})
+}
+
+func (s *Store) StartedRuns(ctx context.Context, env string, limit int) ([]runs.Run, error) {
+	return with(s, ctx, func(d *data) ([]runs.Run, error) {
+		out := sorted(d.runs, func(r runs.Run) bool { return r.Env == env && len(r.Steps) > 0 })
+		slices.Reverse(out)
+		return out[:min(limit, len(out))], nil
+	})
+}
+
+func (s *Store) EndedRuns(ctx context.Context, limit int) ([]runs.Run, error) {
+	return with(s, ctx, func(d *data) ([]runs.Run, error) {
+		out := sorted(d.runs, func(r runs.Run) bool { return r.FinishedAt != nil })
+		slices.SortStableFunc(out, func(a, b runs.Run) int { return b.FinishedAt.Compare(*a.FinishedAt) })
+		return out[:min(limit, len(out))], nil
+	})
 }
 
 func (s *Store) ListRuns(ctx context.Context, threadID int64) ([]runs.Run, error) {

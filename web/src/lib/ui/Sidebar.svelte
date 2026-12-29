@@ -8,6 +8,7 @@
   import { envStatus, onlyProjects } from '#lib/project.ts'
   import { prefs, setProject, setTheme, toggleDevtools, type Theme } from '#lib/prefs.svelte.ts'
   import { q } from '#lib/queries.ts'
+  import { waiting as waitsForYou } from '#lib/waiting.ts'
   import Lens from '#lib/ui/Lens.svelte'
   import Logo from '#lib/ui/Logo.svelte'
 
@@ -22,6 +23,8 @@
   const workers = createQuery(() => q.workers())
   const threads = createQuery(() => q.threads())
   const plans = createQuery(() => q.plans())
+  const personas = createQuery(() => q.personas())
+  const now = createQuery(() => q.now())
 
   const list = $derived(onlyProjects(projects.data))
   // A room is a page of the company's.
@@ -43,7 +46,11 @@
     has?: (path: string) => boolean
   }
 
-  const work = $derived<Item[]>(
+  const overview = $derived<Item>({
+    href: '/', label: 'Overview', icon: 'gauge', has: (p) => p === '/',
+    count: waitsForYou(now.data, plans.data, workers.data, personas.data, projects.data).count,
+  })
+  const work = $derived<Item[]>([overview, ...<Item[]>(
     project
       ? [
           { href: `/projects/${project.id}`, label: 'Project', icon: 'folder', has: (p) => under(p, `/projects/${project.id}`) && !under(p, `/projects/${project.id}/threads`) },
@@ -53,8 +60,8 @@
       : [
           { href: '/threads', label: 'Threads', icon: 'message', count: waiting },
           { href: '/plans', label: 'Plans', icon: 'clipboard-list', count: proposed },
-        ],
-  )
+        ]
+  )])
   const shared = $derived<Item[]>([
     { href: '/projects', label: 'Projects', icon: 'cubes', has: (p) => p === '/projects' },
     { href: '/company', label: 'Company', icon: 'building', has: (p) => under(p, '/company') || room },

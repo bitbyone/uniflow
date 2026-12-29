@@ -9,6 +9,7 @@ export const queryClient = new QueryClient({
 })
 
 export const keys = {
+  now: ['now'] as const,
   threads: ['threads'] as const,
   thread: (id: number) => ['threads', id] as const,
   threadEvents: (id: number) => ['threads', id, 'events'] as const,
@@ -47,6 +48,7 @@ export const keys = {
 }
 
 export const q = {
+  now: () => queryOptions({ queryKey: keys.now, queryFn: () => api.now() }),
   threads: () => queryOptions({ queryKey: keys.threads, queryFn: async () => (await api.threads()) ?? [] }),
   thread: (id: number) => queryOptions({ queryKey: keys.thread(id), queryFn: () => api.thread(id) }),
   threadEvents: (id: number) => queryOptions({ queryKey: keys.threadEvents(id), queryFn: async () => (await api.threadEvents(id)) ?? [] }),

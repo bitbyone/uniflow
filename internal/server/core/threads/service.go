@@ -60,6 +60,12 @@ func (s *Service) Questions(ctx context.Context, threadID int64) ([]Question, er
 	return s.store.ListQuestions(ctx, threadID)
 }
 
+// OpenQuestions are what the agents of every thread ask and no one answered
+// yet, the oldest first.
+func (s *Service) OpenQuestions(ctx context.Context) ([]Question, error) {
+	return s.store.OpenQuestions(ctx)
+}
+
 func (s *Service) Question(ctx context.Context, id int64) (Question, error) {
 	var q Question
 	err := s.tx.InTx(ctx, func(ctx context.Context) error {

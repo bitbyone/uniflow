@@ -1,6 +1,7 @@
 // Live events from the control plane invalidate what they name; TanStack
 // Query refetches what is on screen.
 import { onEvents } from './api'
+import { connection } from './connection.svelte.ts'
 import { keys, queryClient } from './queries'
 import type { LiveEvent } from './types'
 
@@ -17,6 +18,7 @@ function invalidate(e: LiveEvent) {
     case 'message.updated':
     case 'question.updated':
     case 'run.updated':
+      void exact(keys.now)
       void exact(keys.threads)
       if (e.thread_id) void exact(keys.thread(e.thread_id))
       // Each project's threads and overview: an event names a thread, not its
@@ -41,6 +43,7 @@ function invalidate(e: LiveEvent) {
       if (e.id) void exact(keys.logs(e.id))
       break
     case 'worker.updated':
+      void exact(keys.now)
       void exact(keys.workers)
       void exact(keys.tokens)
       break
@@ -61,5 +64,5 @@ function invalidate(e: LiveEvent) {
 // connectLive listens until the returned function is called; the browser
 // reconnects on its own.
 export function connectLive(): () => void {
-  return onEvents(invalidate, () => void queryClient.invalidateQueries())
+  return onEvents(invalidate, () => void queryClient.invalidateQueries(), (at) => (connection.lost = at))
 }

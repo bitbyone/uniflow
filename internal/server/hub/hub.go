@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/coder/websocket"
 
@@ -28,6 +29,7 @@ type Handler interface {
 	WorkerGone(ctx context.Context, workerID string) error
 	WorkerHeartbeat(ctx context.Context, workerID string, hb protocol.Heartbeat) error
 	RunStarted(ctx context.Context, workerID string, s protocol.RunStarted) error
+	RunStep(ctx context.Context, workerID string, s protocol.RunStep) error
 	RunLog(ctx context.Context, workerID string, l protocol.RunLog) error
 	RunUsage(ctx context.Context, workerID string, u protocol.RunUsage) error
 	RunFinished(ctx context.Context, workerID string, f protocol.RunFinished) error
@@ -103,6 +105,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.gone(id, c)
 	h.log.Info("worker connected", "worker", id)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go h.watch(ctx, id, ws)
 	for {
 		_, b, err := ws.Read(ctx)
 		if err != nil {
@@ -116,6 +121,31 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := h.handle(ctx, id, c, env); err != nil {
 			h.log.Warn("worker message", "worker", id, "type", env.Type, "err", err)
+		}
+	}
+}
+
+const (
+	pingEvery = 20 * time.Second
+	pingWait  = 20 * time.Second
+)
+
+// watch drops a connection whose worker no longer answers: a machine that
+// lost its network or its power never says it is gone.
+func (h *Hub) watch(ctx context.Context, id string, ws *websocket.Conn) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pingEvery):
+		}
+		wait, cancel := context.WithTimeout(ctx, pingWait)
+		err := ws.Ping(wait)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			h.log.Warn("worker does not answer", "worker", id, "err", err)
+			_ = ws.CloseNow()
+			return
 		}
 	}
 }
@@ -171,6 +201,8 @@ func (h *Hub) handle(ctx context.Context, id string, c *conn, env protocol.Envel
 		return decodeThen(env, func(v protocol.Heartbeat) error { return h.handler.WorkerHeartbeat(ctx, id, v) })
 	case protocol.TypeRunStarted:
 		return decodeThen(env, func(v protocol.RunStarted) error { return h.handler.RunStarted(ctx, id, v) })
+	case protocol.TypeRunStep:
+		return decodeThen(env, func(v protocol.RunStep) error { return h.handler.RunStep(ctx, id, v) })
 	case protocol.TypeRunLog:
 		return decodeThen(env, func(v protocol.RunLog) error { return h.handler.RunLog(ctx, id, v) })
 	case protocol.TypeRunUsage:

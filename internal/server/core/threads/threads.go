@@ -195,6 +195,9 @@ type Store interface {
 	LockQuestion(ctx context.Context, id int64) (Question, error)
 	UpdateQuestion(ctx context.Context, q Question) error
 	ListQuestions(ctx context.Context, threadID int64) ([]Question, error)
+	// OpenQuestions are those of every active thread that wait for an
+	// answer, the oldest first.
+	OpenQuestions(ctx context.Context) ([]Question, error)
 
 	CreateAttachment(ctx context.Context, messageID int64, a *Attachment) error
 	GetAttachment(ctx context.Context, id int64) (Attachment, error)

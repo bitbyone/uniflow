@@ -37,7 +37,7 @@ The stack is described in [ADR 0007](adr/0007-web-ui-stack.md).
   own logic. Look in `#lib/ui` first: `Page` (title, crumbs, actions),
   `Tabs`, `Card`, `Side`, `Stats` and `Stat`, `State`, `Avatar`, `Meter`,
   `ThreadTable`, `Actions`, `Dialog`, `FormActions`, `IconButton`, `Empty`,
-  `ErrorNote`, `Logo`. Then Web Awesome (`<wa-button>`, `<wa-input>`,
+  `ErrorNote`, `Logo`, `Doing`, `AtWork`, `Answers`. Then Web Awesome (`<wa-button>`, `<wa-input>`,
   `<wa-select>`…), imported in `#lib/webawesome.ts`. Write a component
   only for what neither has, and put it in `#lib/ui` once a second page
   needs it.
@@ -46,6 +46,10 @@ The stack is described in [ADR 0007](adr/0007-web-ui-stack.md).
   side by side. Where tabs are pages with subtitles and actions of their
   own, the page is `tabbed`: those are under the tabs, so that the tabs do
   not move.
+- **Waiting:** whatever goes on or is waited for is one line, `Doing`: what
+  it is, for how long, and that it stands, takes longer than usual or
+  failed. Never a spinner alone, and never a state that is not known to be
+  true.
 - **Forms:** read Web Awesome's values with `#lib/dom.ts` (`value(e)`,
   `checked(e)`) in `oninput` / `onchange` handlers. A form over the page is
   a `Dialog`; it closes by `open`, and `onclose` runs once it is gone.

@@ -39,6 +39,9 @@ type Session interface {
 	Err() error
 	// Logs delivers the session's output, line by line.
 	Logs() <-chan string
+	// Steps delivers each protocol.Step the start comes to after the
+	// first; nil when the agent is at work at once.
+	Steps() <-chan string
 	// Usage delivers what the session used so far, each time it changes.
 	Usage() <-chan protocol.Usage
 }

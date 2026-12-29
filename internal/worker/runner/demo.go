@@ -62,6 +62,7 @@ type demoSession struct {
 
 func (s *demoSession) AttachCommand() string        { return "" }
 func (s *demoSession) Usage() <-chan protocol.Usage { return nil }
+func (s *demoSession) Steps() <-chan string         { return nil }
 func (s *demoSession) Done() <-chan struct{}        { return s.done }
 func (s *demoSession) Err() error                   { return s.err }
 func (s *demoSession) Logs() <-chan string          { return s.logs }

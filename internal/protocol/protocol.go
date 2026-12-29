@@ -24,6 +24,7 @@ const (
 	TypeHello       = "hello"
 	TypeHeartbeat   = "heartbeat"
 	TypeRunStarted  = "run_started"
+	TypeRunStep     = "run_step"
 	TypeRunLog      = "run_log"
 	TypeRunUsage    = "run_usage"
 	TypeToolCall    = "tool_call"
@@ -357,7 +358,26 @@ type DeliverMessage struct {
 type RunStarted struct {
 	RunID         int64  `json:"run_id"`
 	AttachCommand string `json:"attach_command"`
+	// Step is how far its start is, "" from a worker that does not tell.
+	Step string `json:"step,omitempty"`
 }
+
+// RunStep says a run's start came to another step.
+type RunStep struct {
+	RunID int64  `json:"run_id"`
+	Step  string `json:"step"`
+}
+
+// Steps of a run's start, in order; StepWork is its end.
+const (
+	StepSandbox = "sandbox" // its env's sandbox is made or started
+	StepCode    = "code"    // its directory is prepared, the repositories cloned
+	StepAgent   = "agent"   // its agent runs and opens a session
+	StepWork    = "work"    // the agent has its prompt
+)
+
+// Steps are the steps of a run's start in their order.
+var Steps = []string{StepSandbox, StepCode, StepAgent, StepWork}
 
 type RunLog struct {
 	RunID int64    `json:"run_id"`
