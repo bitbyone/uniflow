@@ -72,7 +72,8 @@ test.describe('on Android', () => {
     } }))
     await page.route('**/api/slack/channels', (r) => r.fulfill({ json: [{ id: 'C0ABCDEF1', name: 'shop', about: '', private: false, people: 2, member: true, team: 'T1', url: 'https://x.slack.com/archives/C0ABCDEF1' }] }))
     await page.goto('/threads/28')
-    await expect(page.locator('a[href^="intent:"]').first()).toHaveAttribute('href',
-      /^intent:\/\/x\.slack\.com\/archives\/C0ABCDEF1\/p1700000000000100\?thread_ts=1700000000\.000100&cid=C0ABCDEF1#Intent;scheme=https;package=com\.Slack;/)
+    const link = page.locator('a[href*="slack.com"]').first()
+    await expect(link).toHaveAttribute('href', 'https://x.slack.com/archives/C0ABCDEF1/p1700000000000100?thread_ts=1700000000.000100&cid=C0ABCDEF1')
+    await expect(link).not.toHaveAttribute('target', '_blank')
   })
 })
