@@ -11,51 +11,51 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
-// A project's flow runs a task step by step: each step a persona's run,
+// A project's flow runs a thread step by step: each step a persona's run,
 // the person's answer, or a persona leading freely; where it goes next
 // is the step's outcome's (ADR 0019).
 
-// Free is the flow of a task its lead decides.
+// Free is the flow of a thread its lead decides.
 const Free = "free"
 
 // flowNamed is a first message that names the flow to run: "flow:review …".
 var flowNamed = regexp.MustCompile(`^\s*flow:([\w-]+)\s*`)
 
-// flowState is a task's flow at work: where it is and what it is.
+// flowState is a thread's flow at work: where it is and what it is.
 type flowState struct {
-	run  tasks.FlowRun
+	run  threads.FlowRun
 	def  *projects.FlowDef
 	step *projects.Step
 }
 
-// flowOf is the flow the task runs, if one is at work.
-func (s *Service) flowOf(ctx context.Context, taskID int64) (*flowState, error) {
-	fr, ok, err := s.Tasks.FlowRun(ctx, taskID)
+// flowOf is the flow the thread runs, if one is at work.
+func (s *Service) flowOf(ctx context.Context, threadID int64) (*flowState, error) {
+	fr, ok, err := s.Threads.FlowRun(ctx, threadID)
 	if err != nil || !ok || !fr.Active() {
 		return nil, err
 	}
 	def, err := projects.ReadFlow(fr.Source)
 	if err != nil {
-		return nil, fmt.Errorf("flow %s of task %d: %w", fr.Name, taskID, err)
+		return nil, fmt.Errorf("flow %s of thread %d: %w", fr.Name, threadID, err)
 	}
 	st := def.Steps[fr.Step]
 	if st == nil {
-		return nil, fmt.Errorf("flow %s of task %d has no step %s", fr.Name, taskID, fr.Step)
+		return nil, fmt.Errorf("flow %s of thread %d has no step %s", fr.Name, threadID, fr.Step)
 	}
 	return &flowState{run: fr, def: def, step: st}, nil
 }
 
-// pickFlow names the flow a task runs: the one chosen, the one its first
+// pickFlow names the flow a thread runs: the one chosen, the one its first
 // message names, none when the message names a persona to lead it, else
 // the project's default.
-func (s *Service) pickFlow(ctx context.Context, t tasks.Task, p projects.Project) (string, error) {
+func (s *Service) pickFlow(ctx context.Context, t threads.Thread, p projects.Project) (string, error) {
 	if t.Flow != "" {
 		return t.Flow, nil
 	}
-	ms, err := s.Tasks.Messages(ctx, t.ID, 0)
+	ms, err := s.Threads.Messages(ctx, t.ID, 0)
 	if err != nil {
 		return "", err
 	}
@@ -67,21 +67,21 @@ func (s *Service) pickFlow(ctx context.Context, t tasks.Task, p projects.Project
 			flow = Free
 		}
 	}
-	return flow, s.Tasks.SetFlow(ctx, t.ID, flow)
+	return flow, s.Threads.SetFlow(ctx, t.ID, flow)
 }
 
-// startFlow runs a project's flow on a task from its start; a task
+// startFlow runs a project's flow on a thread from its start; a thread
 // reopened starts it again, with what its steps handed on before.
-func (s *Service) startFlow(ctx context.Context, t tasks.Task, p projects.Project) error {
+func (s *Service) startFlow(ctx context.Context, t threads.Thread, p projects.Project) error {
 	f, ok := p.Flow(t.Flow)
 	if !ok {
-		return s.Tasks.Fail(ctx, t.ID, fmt.Sprintf("Project %s has no flow %s.", p.Name, t.Flow))
+		return s.Threads.Fail(ctx, t.ID, fmt.Sprintf("Project %s has no flow %s.", p.Name, t.Flow))
 	}
 	def, errs := projects.ParseFlow(f.Source, p)
 	if len(errs) > 0 {
-		return s.Tasks.Fail(ctx, t.ID, fmt.Sprintf("Flow %s cannot run: %s.", f.Name, strings.Join(errs, "; ")))
+		return s.Threads.Fail(ctx, t.ID, fmt.Sprintf("Flow %s cannot run: %s.", f.Name, strings.Join(errs, "; ")))
 	}
-	fr, _, err := s.Tasks.FlowRun(ctx, t.ID)
+	fr, _, err := s.Threads.FlowRun(ctx, t.ID)
 	if err != nil {
 		return err
 	}
@@ -90,11 +90,11 @@ func (s *Service) startFlow(ctx context.Context, t tasks.Task, p projects.Projec
 	}
 	outputs := fr.Outputs
 	if outputs == nil {
-		outputs = map[string]tasks.StepOutput{}
+		outputs = map[string]threads.StepOutput{}
 	}
-	fr = tasks.FlowRun{TaskID: t.ID, Name: f.Name, Source: f.Source, Visits: map[string]int{}, Outputs: outputs, Extra: map[string]int{}}
+	fr = threads.FlowRun{ThreadID: t.ID, Name: f.Name, Source: f.Source, Visits: map[string]int{}, Outputs: outputs, Extra: map[string]int{}}
 	if t.Lead == "" {
-		if err := s.Tasks.SetLead(ctx, t.ID, p.Persona); err != nil {
+		if err := s.Threads.SetLead(ctx, t.ID, p.Persona); err != nil {
 			return err
 		}
 	}
@@ -104,33 +104,33 @@ func (s *Service) startFlow(ctx context.Context, t tasks.Task, p projects.Projec
 // enter takes the flow to a step: a persona's run, or the person's
 // question; done or fail end it. A step that ran its max_visits goes
 // where on_max says.
-func (s *Service) enter(ctx context.Context, taskID int64, env string, fr tasks.FlowRun, def *projects.FlowDef, step string) error {
+func (s *Service) enter(ctx context.Context, threadID int64, env string, fr threads.FlowRun, def *projects.FlowDef, step string) error {
 	for hops := 0; hops <= len(def.Steps); hops++ {
 		if step == projects.FlowDone || step == projects.FlowFail {
-			return s.endFlow(ctx, taskID, fr, step)
+			return s.endFlow(ctx, threadID, fr, step)
 		}
 		st := def.Steps[step]
 		if st == nil {
-			return s.endFlow(ctx, taskID, fr, projects.FlowFail)
+			return s.endFlow(ctx, threadID, fr, projects.FlowFail)
 		}
 		round := fr.Visits[step] + 1
 		if st.MaxVisits > 0 && round > st.MaxVisits+fr.Extra[step] {
 			switch st.OnMax {
 			case projects.FlowAsk:
-				return s.askPastMax(ctx, taskID, fr, step, round-1)
+				return s.askPastMax(ctx, threadID, fr, step, round-1)
 			case "":
-				return s.endFlow(ctx, taskID, fr, projects.FlowFail)
+				return s.endFlow(ctx, threadID, fr, projects.FlowFail)
 			}
 			step = st.OnMax
 			continue
 		}
 		fr.Visits[step], fr.Step = round, step
-		if err := s.Tasks.SaveFlowRun(ctx, fr); err != nil {
+		if err := s.Threads.SaveFlowRun(ctx, fr); err != nil {
 			return err
 		}
-		if err := s.Tasks.Record(ctx, tasks.Event{TaskID: taskID, Kind: tasks.EventFlowStep, Actor: "uniflow", ActorKind: tasks.AuthorSystem,
+		if err := s.Threads.Record(ctx, threads.Event{ThreadID: threadID, Kind: threads.EventFlowStep, Actor: "uniflow", ActorKind: threads.AuthorSystem,
 			Target: st.Persona, Summary: fmt.Sprintf("%s · %s, round %d", fr.Name, step, round),
-			Data: tasks.EventData(map[string]any{"flow": fr.Name, "step": step, "kind": st.Kind(), "round": round, "persona": st.Persona})}); err != nil {
+			Data: threads.EventData(map[string]any{"flow": fr.Name, "step": step, "kind": st.Kind(), "round": round, "persona": st.Persona})}); err != nil {
 			return err
 		}
 		if st.Kind() == "ask" {
@@ -138,44 +138,44 @@ func (s *Service) enter(ctx context.Context, taskID int64, env string, fr tasks.
 			if err != nil {
 				return err
 			}
-			opts := make([]tasks.Option, 0, len(st.Options))
+			opts := make([]threads.Option, 0, len(st.Options))
 			for _, o := range st.Options {
-				opts = append(opts, tasks.Option{Label: o})
+				opts = append(opts, threads.Option{Label: o})
 			}
-			_, err = s.Tasks.Ask(ctx, taskID, 0, "flow:"+step, tasks.System(), text, opts)
+			_, err = s.Threads.Ask(ctx, threadID, 0, "flow:"+step, threads.System(), text, opts)
 			return err
 		}
-		_, err := s.queue(ctx, taskID, env, st.Persona, st.Model, st.Effort)
+		_, err := s.queue(ctx, threadID, env, st.Persona, st.Model, st.Effort)
 		return err
 	}
-	return s.endFlow(ctx, taskID, fr, projects.FlowFail)
+	return s.endFlow(ctx, threadID, fr, projects.FlowFail)
 }
 
 // Answers to a step that ran its max_visits.
 const (
 	onceMore  = "One more round"
-	finishNow = "Finish the task"
-	failNow   = "Fail the task"
+	finishNow = "Finish the thread"
+	failNow   = "Fail the thread"
 )
 
 // askPastMax asks the person how to go on once a step ran its rounds.
-func (s *Service) askPastMax(ctx context.Context, taskID int64, fr tasks.FlowRun, step string, rounds int) error {
-	if err := s.Tasks.SaveFlowRun(ctx, fr); err != nil {
+func (s *Service) askPastMax(ctx context.Context, threadID int64, fr threads.FlowRun, step string, rounds int) error {
+	if err := s.Threads.SaveFlowRun(ctx, fr); err != nil {
 		return err
 	}
 	text := fmt.Sprintf("Step %s of flow %s ran %d times, its most. How shall it go on?", step, fr.Name, rounds)
-	_, err := s.Tasks.Ask(ctx, taskID, 0, "flowmax:"+step, tasks.System(), text,
-		[]tasks.Option{{Label: onceMore}, {Label: finishNow}, {Label: failNow}})
+	_, err := s.Threads.Ask(ctx, threadID, 0, "flowmax:"+step, threads.System(), text,
+		[]threads.Option{{Label: onceMore}, {Label: finishNow}, {Label: failNow}})
 	return err
 }
 
 // flowAnswered goes on with a flow the person answered a question of.
-func (s *Service) flowAnswered(ctx context.Context, q tasks.Question) error {
-	tm, err := s.team(ctx, q.TaskID)
+func (s *Service) flowAnswered(ctx context.Context, q threads.Question) error {
+	tm, err := s.team(ctx, q.ThreadID)
 	if err != nil {
 		return err
 	}
-	fr, ok, err := s.Tasks.FlowRun(ctx, q.TaskID)
+	fr, ok, err := s.Threads.FlowRun(ctx, q.ThreadID)
 	if err != nil || !ok {
 		return err
 	}
@@ -186,48 +186,48 @@ func (s *Service) flowAnswered(ctx context.Context, q tasks.Question) error {
 	if step, ok := strings.CutPrefix(q.CallID, "flowmax:"); ok {
 		switch q.Answer {
 		case finishNow:
-			return s.endFlow(ctx, q.TaskID, fr, projects.FlowDone)
+			return s.endFlow(ctx, q.ThreadID, fr, projects.FlowDone)
 		case failNow:
-			return s.endFlow(ctx, q.TaskID, fr, projects.FlowFail)
+			return s.endFlow(ctx, q.ThreadID, fr, projects.FlowFail)
 		}
 		fr.Extra[step]++
-		return s.enter(ctx, q.TaskID, tm.project.Env, fr, def, step)
+		return s.enter(ctx, q.ThreadID, tm.project.Env, fr, def, step)
 	}
 	step := strings.TrimPrefix(q.CallID, "flow:")
 	return s.advance(ctx, tm, fr, def, step, q.Answer, q.Answer, q.AnsweredBy)
 }
 
 // advance keeps what a step handed on and goes where its outcome leads.
-func (s *Service) advance(ctx context.Context, tm team, fr tasks.FlowRun, def *projects.FlowDef, step, outcome, summary, by string) error {
+func (s *Service) advance(ctx context.Context, tm team, fr threads.FlowRun, def *projects.FlowDef, step, outcome, summary, by string) error {
 	st := def.Steps[step]
 	if st == nil {
 		return fmt.Errorf("flow %s has no step %s", fr.Name, step)
 	}
-	fr.Outputs[step] = tasks.StepOutput{Summary: summary, Outcome: outcome, Round: fr.Visits[step], By: by}
-	return s.enter(ctx, tm.task.ID, tm.project.Env, fr, def, st.Then(outcome))
+	fr.Outputs[step] = threads.StepOutput{Summary: summary, Outcome: outcome, Round: fr.Visits[step], By: by}
+	return s.enter(ctx, tm.thread.ID, tm.project.Env, fr, def, st.Then(outcome))
 }
 
-// endFlow ends a task's flow: done finishes the task with what its last
+// endFlow ends a thread's flow: done finishes the thread with what its last
 // step handed on, fail fails it.
-func (s *Service) endFlow(ctx context.Context, taskID int64, fr tasks.FlowRun, how string) error {
+func (s *Service) endFlow(ctx context.Context, threadID int64, fr threads.FlowRun, how string) error {
 	at := fr.Step
 	fr.Step, fr.Ended = "", how
-	if err := s.Tasks.SaveFlowRun(ctx, fr); err != nil {
+	if err := s.Threads.SaveFlowRun(ctx, fr); err != nil {
 		return err
 	}
-	if err := s.Tasks.Record(ctx, tasks.Event{TaskID: taskID, Kind: tasks.EventFlowEnded, Actor: "uniflow", ActorKind: tasks.AuthorSystem,
-		Summary: fmt.Sprintf("%s %s", fr.Name, how), Data: tasks.EventData(map[string]any{"flow": fr.Name, "how": how, "step": at})}); err != nil {
+	if err := s.Threads.Record(ctx, threads.Event{ThreadID: threadID, Kind: threads.EventFlowEnded, Actor: "uniflow", ActorKind: threads.AuthorSystem,
+		Summary: fmt.Sprintf("%s %s", fr.Name, how), Data: threads.EventData(map[string]any{"flow": fr.Name, "how": how, "step": at})}); err != nil {
 		return err
 	}
 	if how == projects.FlowFail {
-		return s.Tasks.Fail(ctx, taskID, fmt.Sprintf("Flow %s failed at step %s.", fr.Name, at))
+		return s.Threads.Fail(ctx, threadID, fmt.Sprintf("Flow %s failed at step %s.", fr.Name, at))
 	}
 	last := fr.Outputs[at].Summary
-	return s.Tasks.Finish(ctx, taskID, tasks.System(), cmp.Or(last, fmt.Sprintf("Flow %s is done.", fr.Name)))
+	return s.Threads.Finish(ctx, threadID, threads.System(), cmp.Or(last, fmt.Sprintf("Flow %s is done.", fr.Name)))
 }
 
 // finishStep is the persona of a flow's step saying it is done.
-func (s *Service) finishStep(ctx context.Context, r Run, tm team, from tasks.Author, a protocol.FinishArgs) (string, error) {
+func (s *Service) finishStep(ctx context.Context, r Run, tm team, from threads.Author, a protocol.FinishArgs) (string, error) {
 	st := tm.flow.step
 	outcome := strings.TrimSpace(a.Outcome)
 	if len(st.Outcomes) > 0 && !slices.Contains(st.Outcomes, outcome) {
@@ -251,7 +251,7 @@ func (s *Service) finishStep(ctx context.Context, r Run, tm team, from tasks.Aut
 		if outcome != "" {
 			head += " → " + outcome
 		}
-		if _, err := s.Tasks.Say(ctx, r.TaskID, from, fmt.Sprintf("*%s*\n%s", head, a.Summary), nil); err != nil {
+		if _, err := s.Threads.Say(ctx, r.ThreadID, from, fmt.Sprintf("*%s*\n%s", head, a.Summary), nil); err != nil {
 			return err
 		}
 		if err := s.end(ctx, r, StateFinished, a.Summary, "finished"); err != nil {
@@ -264,12 +264,12 @@ func (s *Service) finishStep(ctx context.Context, r Run, tm team, from tasks.Aut
 
 // stepInput is what a step's text can use.
 type stepInput struct {
-	Task  tasks.Task
-	Steps map[string]tasks.StepOutput
-	Round int
+	Thread threads.Thread
+	Steps  map[string]threads.StepOutput
+	Round  int
 }
 
-func stepText(text string, fr tasks.FlowRun, round int) (string, error) {
+func stepText(text string, fr threads.FlowRun, round int) (string, error) {
 	return renderStep(text, stepInput{Steps: fr.Outputs, Round: round})
 }
 
@@ -289,7 +289,7 @@ func renderStep(text string, d stepInput) (string, error) {
 func stepData(tm team) (map[string]any, error) {
 	f := tm.flow
 	round := f.run.Visits[f.run.Step]
-	do, err := renderStep(f.step.Do, stepInput{Task: tm.task, Steps: f.run.Outputs, Round: round})
+	do, err := renderStep(f.step.Do, stepInput{Thread: tm.thread, Steps: f.run.Outputs, Round: round})
 	if err != nil {
 		return nil, err
 	}

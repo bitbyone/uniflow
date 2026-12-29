@@ -49,7 +49,7 @@
 
   <p class="quiet small">
     Beside this an agent gets its persona's instructions, a project's, what a flow's step is to do, and what it is given in Knowledge. The agent's own system prompt and the
-    repository's <code>CLAUDE.md</code> or <code>AGENTS.md</code> are not uniflow's. Each run's prompt is kept with its task, in Collaboration.
+    repository's <code>CLAUDE.md</code> or <code>AGENTS.md</code> are not uniflow's. Each run's prompt is kept with its thread, in Collaboration.
   </p>
 </Page>
 

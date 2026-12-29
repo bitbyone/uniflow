@@ -65,7 +65,7 @@
     </Card>
 
     {#if !form.room}<Card title="Repositories">
-      <wa-textarea aria-label="Repositories" hint="One per line: the URL and, optionally, its base branch. Each task clones them, each persona on a branch of its own."
+      <wa-textarea aria-label="Repositories" hint="One per line: the URL and, optionally, its base branch. Each thread clones them, each persona on a branch of its own."
         rows="4" class="code" placeholder="https://github.com/org/repo.git main" value={repos} oninput={(e: Event) => (repos = value(e))}></wa-textarea>
     </Card>{/if}
 

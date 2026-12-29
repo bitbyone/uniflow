@@ -164,7 +164,7 @@ type Access struct {
 type Result struct {
 	// Raw is the whole of it, an MCP CallToolResult.
 	Raw json.RawMessage
-	// Text is its text, for the task's log.
+	// Text is its text, for the thread's log.
 	Text   string
 	Failed bool
 }

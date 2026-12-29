@@ -22,14 +22,14 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 	"github.com/bitbyone/uniflow/internal/server/store/postgres"
 	"github.com/bitbyone/uniflow/internal/server/store/sealed"
 )
 
 // The domain on real PostgreSQL: what memstore does in the fast tests,
 // this store does too.
-func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
+func TestAThreadLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	ctx := context.Background()
 	st := open(t, ctx)
 	d := app.NewDomain(st, nop{}, nopGateway{}, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -43,22 +43,22 @@ func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	must(t, d.Runs.WorkerHello(ctx, protocol.Hello{WorkerID: "w1", Machine: protocol.Machine{Unibox: "0.30.0",
 		Envs: []protocol.Env{{Name: "dev", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0"}}}}))
 
-	task, err := d.Tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: "Do it", By: "jan", SlackChannel: "C1", SlackThreadTS: "1.1"})
+	thread, err := d.Threads.Open(ctx, threads.NewThread{ProjectID: p.ID, Text: "Do it", By: "jan", SlackChannel: "C1", SlackThreadTS: "1.1"})
 	must(t, err)
 	ok, err := d.Runs.DispatchOne(ctx)
 	must(t, err)
 	if !ok {
 		t.Fatal("nothing dispatched")
 	}
-	rs, _ := d.Runs.List(ctx, task.ID)
+	rs, _ := d.Runs.List(ctx, thread.ID)
 	run := rs[0].ID
 	must(t, d.Runs.RunStarted(ctx, "w1", protocol.RunStarted{RunID: run, AttachCommand: "unibox resume uf-1-1"}))
 	used := protocol.Usage{Turns: 1, ContextStart: 20000, ContextUsed: 25000, ContextSize: 1000000, InputTokens: 4, OutputTokens: 138, Cost: 0.21, Currency: "USD"}
 	must(t, d.Runs.RunUsage(ctx, "w1", protocol.RunUsage{RunID: run, Usage: used}))
 	call(t, d, run, protocol.ToolAskHuman, `{"question":"Sure?","options":["Yes"]}`)
-	qs, _ := d.Tasks.Questions(ctx, task.ID)
-	must(t, d.Tasks.Answer(ctx, qs[0].ID, "Yes", "jan"))
-	_, err = d.Tasks.Post(ctx, task.ID, "and add tests", "jan", "1.2", tasks.Attachment{Name: "a.log", MIME: "text/plain", Data: []byte("one")}, tasks.Attachment{Name: "b.log", MIME: "text/plain", Data: []byte("two!")})
+	qs, _ := d.Threads.Questions(ctx, thread.ID)
+	must(t, d.Threads.Answer(ctx, qs[0].ID, "Yes", "jan"))
+	_, err = d.Threads.Post(ctx, thread.ID, "and add tests", "jan", "1.2", threads.Attachment{Name: "a.log", MIME: "text/plain", Data: []byte("one")}, threads.Attachment{Name: "b.log", MIME: "text/plain", Data: []byte("two!")})
 	must(t, err)
 	if got := call(t, d, run, protocol.ToolReadMessages, `{}`); got != "jan (human): and add tests [attachment 1: a.log, text/plain, 1 KB] [attachment 2: b.log, text/plain, 1 KB]" {
 		t.Fatalf("read_messages %q", got)
@@ -68,10 +68,10 @@ func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	}
 	call(t, d, run, protocol.ToolFinish, `{"summary":"done"}`)
 
-	got, err := d.Tasks.BySlackThread(ctx, "C1", "1.1")
+	got, err := d.Threads.BySlack(ctx, "C1", "1.1")
 	must(t, err)
-	if got.State != tasks.StateDone {
-		t.Fatalf("task %+v", got)
+	if got.State != threads.StateDone {
+		t.Fatalf("thread %+v", got)
 	}
 	r, _ := d.Runs.Get(ctx, run)
 	if r.State != runs.StateFinished || r.AttachCommand != "unibox resume uf-1-1" || r.Usage != used || r.FinishedAt == nil {
@@ -86,21 +86,21 @@ func TestATaskLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	if got.Lead != "engineer" {
 		t.Fatalf("lead %q", got.Lead)
 	}
-	note, err := d.Tasks.Note(ctx, task.ID, tasks.System(), "reviewer", tasks.KindHandoff, "look")
+	note, err := d.Threads.Note(ctx, thread.ID, threads.System(), "reviewer", threads.KindHandoff, "look")
 	must(t, err)
-	if m, _ := d.Tasks.Message(ctx, note.ID); m.To != "reviewer" || m.Kind != tasks.KindHandoff {
+	if m, _ := d.Threads.Message(ctx, note.ID); m.To != "reviewer" || m.Kind != threads.KindHandoff {
 		t.Fatalf("note %+v", m)
 	}
-	es, err := d.Tasks.Events(ctx, task.ID, 0)
+	es, err := d.Threads.Events(ctx, thread.ID, 0)
 	must(t, err)
-	kinds := map[tasks.EventKind]int{}
+	kinds := map[threads.EventKind]int{}
 	for _, e := range es {
 		kinds[e.Kind]++
 	}
-	if kinds[tasks.EventTool] != 3 || kinds[tasks.EventRunEnded] != 1 || kinds[tasks.EventMessage] != 6 || es[len(es)-1].Target != "reviewer" || !strings.Contains(string(es[len(es)-1].Data), `"kind": "handoff"`) {
+	if kinds[threads.EventTool] != 3 || kinds[threads.EventRunEnded] != 1 || kinds[threads.EventMessage] != 6 || es[len(es)-1].Target != "reviewer" || !strings.Contains(string(es[len(es)-1].Data), `"kind": "handoff"`) {
 		t.Fatalf("events %v, last %s", kinds, es[len(es)-1].Data)
 	}
-	if ms, _ := d.Tasks.Messages(ctx, task.ID, 0); len(ms) != 6 {
+	if ms, _ := d.Threads.Messages(ctx, thread.ID, 0); len(ms) != 6 {
 		t.Fatalf("%d messages, want 6: %+v", len(ms), ms)
 	}
 }
@@ -113,14 +113,14 @@ func TestATransactionThatFailsLeavesNothingBehind(t *testing.T) {
 	err := st.InTx(ctx, func(ctx context.Context) error {
 		p := projects.Project{Name: "x", Env: "dev", Persona: "engineer"}
 		must(t, st.CreateProject(ctx, &p))
-		must(t, st.CreateTask(ctx, &tasks.Task{ProjectID: p.ID, Title: "x", State: tasks.StateQueued}))
+		must(t, st.CreateThread(ctx, &threads.Thread{ProjectID: p.ID, Title: "x", State: threads.StateQueued}))
 		return core.ErrConflict
 	})
 
-	ts, _ := st.ListTasks(ctx, tasks.Filter{})
+	ts, _ := st.ListThreads(ctx, threads.Filter{})
 	ps, _ := st.ListProjects(ctx)
 	if err == nil || len(ts) != 0 || len(ps) != 0 {
-		t.Fatalf("err=%v tasks=%v projects=%v", err, ts, ps)
+		t.Fatalf("err=%v threads=%v projects=%v", err, ts, ps)
 	}
 }
 

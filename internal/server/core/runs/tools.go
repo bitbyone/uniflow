@@ -13,7 +13,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // ToolCall serves an agent's tool call. A nil result with no error means
@@ -28,7 +28,7 @@ func (s *Service) ToolCall(ctx context.Context, workerID string, c protocol.Tool
 	}
 	told := protocol.ToolCall{CallID: c.CallID, RunID: c.RunID, Tool: c.Tool, Args: withoutData(c)}
 	_ = s.Store.AppendLogs(ctx, r.ID, []string{"[tool] " + c.Tool + " " + brief(told.Args)})
-	s.Pub.Publish(core.LiveEvent{Kind: core.LiveRunLog, TaskID: r.TaskID, ID: r.ID})
+	s.Pub.Publish(core.LiveEvent{Kind: core.LiveRunLog, ThreadID: r.ThreadID, ID: r.ID})
 	began := s.now()
 	text, deferred, err := s.tool(ctx, r, c)
 	if err == nil && !deferred && c.Tool != protocol.ToolReadMessages && c.Tool != protocol.ToolFinish {
@@ -46,20 +46,20 @@ func (s *Service) ToolCall(ctx context.Context, workerID string, c protocol.Tool
 
 // options are the answers an agent suggests, its plain options and its
 // choices with their detail, without blank ones.
-func options(a protocol.AskHumanArgs) []tasks.Option {
-	var os []tasks.Option
+func options(a protocol.AskHumanArgs) []threads.Option {
+	var os []threads.Option
 	for _, l := range a.Options {
-		os = append(os, tasks.Option{Label: l})
+		os = append(os, threads.Option{Label: l})
 	}
 	for _, c := range a.Choices {
-		os = append(os, tasks.Option{Label: c.Label, Detail: strings.TrimSpace(c.Detail)})
+		os = append(os, threads.Option{Label: c.Label, Detail: strings.TrimSpace(c.Detail)})
 	}
-	return slices.DeleteFunc(os, func(o tasks.Option) bool {
+	return slices.DeleteFunc(os, func(o threads.Option) bool {
 		return strings.TrimSpace(o.Label) == ""
 	})
 }
 
-// recordTool keeps a tool call as an event of the task: its arguments, but
+// recordTool keeps a tool call as an event of the thread: its arguments, but
 // the job token, what came back, and how long it took.
 func (s *Service) recordTool(ctx context.Context, r Run, c protocol.ToolCall, began time.Time, text string, deferred bool, err error) {
 	args := map[string]any{}
@@ -75,9 +75,9 @@ func (s *Service) recordTool(ctx context.Context, r Run, c protocol.ToolCall, be
 	default:
 		data["result"] = text
 	}
-	e := tasks.Event{TaskID: r.TaskID, RunID: r.ID, At: began, Kind: tasks.EventTool, Actor: r.Persona, ActorKind: tasks.AuthorAgent,
-		Target: strings.ToLower(target), Summary: c.Tool + " " + brief(c.Args), Data: tasks.EventData(data)}
-	if rerr := s.Tasks.Record(ctx, e); rerr != nil {
+	e := threads.Event{ThreadID: r.ThreadID, RunID: r.ID, At: began, Kind: threads.EventTool, Actor: r.Persona, ActorKind: threads.AuthorAgent,
+		Target: strings.ToLower(target), Summary: c.Tool + " " + brief(c.Args), Data: threads.EventData(data)}
+	if rerr := s.Threads.Record(ctx, e); rerr != nil {
 		s.Log.Warn("record tool call", "run", r.ID, "tool", c.Tool, "err", rerr)
 	}
 }
@@ -110,12 +110,12 @@ func (s *Service) tool(ctx context.Context, r Run, c protocol.ToolCall) (text st
 			return "", false, err
 		}
 		text := strings.TrimSpace(a.Text)
-		if tm, err := s.team(ctx, r.TaskID); err != nil {
+		if tm, err := s.team(ctx, r.ThreadID); err != nil {
 			return "", false, err
 		} else if r.Persona != tm.lead && text != "" {
 			text = from.DisplayName + ": " + text
 		}
-		return "Status updated.", false, s.Tasks.SetStatus(ctx, r.TaskID, text)
+		return "Status updated.", false, s.Threads.SetStatus(ctx, r.ThreadID, text)
 
 	case protocol.ToolAskHuman:
 		var a protocol.AskHumanArgs
@@ -125,7 +125,7 @@ func (s *Service) tool(ctx context.Context, r Run, c protocol.ToolCall) (text st
 		if strings.TrimSpace(a.Question) == "" {
 			return "", false, fmt.Errorf("ask_human needs a question")
 		}
-		_, err := s.Tasks.Ask(ctx, r.TaskID, r.ID, c.CallID, from, a.Question, options(a))
+		_, err := s.Threads.Ask(ctx, r.ThreadID, r.ID, c.CallID, from, a.Question, options(a))
 		return "", err == nil, err
 
 	case protocol.ToolReadMessages:
@@ -171,7 +171,7 @@ func (s *Service) tool(ctx context.Context, r Run, c protocol.ToolCall) (text st
 		return text, false, err
 
 	case protocol.ToolUniflowState, protocol.ToolCheckPlan, protocol.ToolProposePlan,
-		protocol.ToolListTasks, protocol.ToolReadTask, protocol.ToolReadKnowledge, protocol.ToolStartTask:
+		protocol.ToolListThreads, protocol.ToolReadThread, protocol.ToolReadKnowledge, protocol.ToolStartThread:
 		return s.companyTool(ctx, r, from, c)
 
 	case protocol.ToolFinish:
@@ -184,10 +184,10 @@ func (s *Service) tool(ctx context.Context, r Run, c protocol.ToolCall) (text st
 	return "", false, fmt.Errorf("unknown tool %q", c.Tool)
 }
 
-// finish ends a persona's part: the lead's ends the task once no one else
+// finish ends a persona's part: the lead's ends the thread once no one else
 // is at work, another's hands its summary to the lead.
-func (s *Service) finish(ctx context.Context, r Run, from tasks.Author, a protocol.FinishArgs) (string, bool, error) {
-	tm, err := s.team(ctx, r.TaskID)
+func (s *Service) finish(ctx context.Context, r Run, from threads.Author, a protocol.FinishArgs) (string, bool, error) {
+	tm, err := s.team(ctx, r.ThreadID)
 	if err != nil {
 		return "", false, err
 	}
@@ -207,7 +207,7 @@ func (s *Service) finish(ctx context.Context, r Run, from tasks.Author, a protoc
 			return fmt.Errorf("%d message(s) for you are unread: call read_messages, and finish only if the work is still done", len(unread))
 		}
 		if !lead {
-			if err := s.handBack(ctx, tm, r, from, tasks.KindResult, a.Summary); err != nil {
+			if err := s.handBack(ctx, tm, r, from, threads.KindResult, a.Summary); err != nil {
 				return err
 			}
 			return s.end(ctx, r, StateFinished, a.Summary, "finished")
@@ -217,7 +217,7 @@ func (s *Service) finish(ctx context.Context, r Run, from tasks.Author, a protoc
 		} else if len(others) > 0 {
 			return fmt.Errorf("%s still at work: wait for what they hand back, or send_message them to stop and finish", strings.Join(others, ", "))
 		}
-		if err := s.Tasks.Finish(ctx, r.TaskID, from, a.Summary); err != nil {
+		if err := s.Threads.Finish(ctx, r.ThreadID, from, a.Summary); err != nil {
 			return err
 		}
 		return s.end(ctx, r, StateFinished, a.Summary, "finished")
@@ -235,7 +235,7 @@ func (s *Service) readMessages(ctx context.Context, r Run) (string, bool, error)
 		if err != nil {
 			return err
 		}
-		all, err := s.Tasks.Messages(ctx, r.TaskID, r.ReadCursor)
+		all, err := s.Threads.Messages(ctx, r.ThreadID, r.ReadCursor)
 		if err != nil || len(all) == 0 {
 			text = "No new messages."
 			return err
@@ -255,29 +255,29 @@ func (s *Service) readMessages(ctx context.Context, r Run) (string, bool, error)
 	return text, false, err
 }
 
-func (s *Service) diagram(ctx context.Context, r Run, from tasks.Author, a protocol.RenderDiagramArgs) (string, bool, error) {
+func (s *Service) diagram(ctx context.Context, r Run, from threads.Author, a protocol.RenderDiagramArgs) (string, bool, error) {
 	png, rerr := s.Renderer.RenderMermaid(ctx, a.Mermaid)
 	if rerr != nil {
 		text := fmt.Sprintf("*%s*\n```\n%s\n```", a.Title, a.Mermaid)
-		if _, err := s.Tasks.Say(ctx, r.TaskID, from, text, nil); err != nil {
+		if _, err := s.Threads.Say(ctx, r.ThreadID, from, text, nil); err != nil {
 			return "", false, err
 		}
 		return "The diagram could not be rendered (" + rerr.Error() + "); its source was posted instead.", false, nil
 	}
-	att := &tasks.Attachment{Name: a.Title + ".png", MIME: "image/png", Data: png}
-	_, err := s.Tasks.Say(ctx, r.TaskID, from, a.Title, att)
+	att := &threads.Attachment{Name: a.Title + ".png", MIME: "image/png", Data: png}
+	_, err := s.Threads.Say(ctx, r.ThreadID, from, a.Title, att)
 	return "Diagram posted.", false, err
 }
 
-func (s *Service) image(ctx context.Context, r Run, from tasks.Author, a protocol.PostedImage) (string, error) {
-	att, ok := tasks.PictureOf(path.Base(a.Path), a.Data)
+func (s *Service) image(ctx context.Context, r Run, from threads.Author, a protocol.PostedImage) (string, error) {
+	att, ok := threads.PictureOf(path.Base(a.Path), a.Data)
 	if !ok {
 		return "", fmt.Errorf("%s is no PNG, JPEG, GIF or WebP", a.Path)
 	}
 	if len(a.Data) > protocol.MaxImage {
 		return "", fmt.Errorf("%s is larger than %d MB", a.Path, protocol.MaxImage>>20)
 	}
-	_, err := s.Tasks.Say(ctx, r.TaskID, from, cmp.Or(strings.TrimSpace(a.Caption), att.Name), &att)
+	_, err := s.Threads.Say(ctx, r.ThreadID, from, cmp.Or(strings.TrimSpace(a.Caption), att.Name), &att)
 	return "Picture posted.", err
 }
 
@@ -292,12 +292,12 @@ func withoutData(c protocol.ToolCall) json.RawMessage {
 	return kept
 }
 
-func (s *Service) author(ctx context.Context, r Run) (tasks.Author, error) {
+func (s *Service) author(ctx context.Context, r Run) (threads.Author, error) {
 	p, err := s.Config.Persona(ctx, r.Persona)
 	if err != nil {
-		return tasks.Author{}, err
+		return threads.Author{}, err
 	}
-	return tasks.Author{Kind: tasks.AuthorAgent, Name: p.Name, DisplayName: p.DisplayName, Icon: p.Icon, Face: p.Face}, nil
+	return threads.Author{Kind: threads.AuthorAgent, Name: p.Name, DisplayName: p.DisplayName, Icon: p.Icon, Face: p.Face}, nil
 }
 
 func decode(raw json.RawMessage, v any) error {

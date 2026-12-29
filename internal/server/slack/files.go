@@ -10,7 +10,7 @@ import (
 
 	"github.com/slack-go/slack"
 
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // maxFile is how large a file of a person's may be, and maxFiles how many
@@ -25,13 +25,13 @@ var errTooLarge = fmt.Errorf("it is larger than %d MB", maxFile>>20)
 // take downloads the files of a person's message. One it cannot have does
 // not hold the message up: its writer is told, and the text says so to the
 // agent, which would look for it otherwise.
-func (a *Adapter) take(ctx context.Context, m Incoming, text string) (string, []tasks.Attachment) {
-	var got []tasks.Attachment
+func (a *Adapter) take(ctx context.Context, m Incoming, text string) (string, []threads.Attachment) {
+	var got []threads.Attachment
 	var lost []string
 	for i, f := range m.Files {
 		err := fmt.Errorf("only %d are taken at once", maxFiles)
 		if i < maxFiles {
-			var att tasks.Attachment
+			var att threads.Attachment
 			if att, err = a.download(ctx, f); err == nil {
 				got = append(got, att)
 				continue
@@ -50,12 +50,12 @@ func (a *Adapter) take(ctx context.Context, m Incoming, text string) (string, []
 	return strings.TrimSpace(text + "\n\n[" + said + "]"), got
 }
 
-func (a *Adapter) download(ctx context.Context, f slack.File) (tasks.Attachment, error) {
+func (a *Adapter) download(ctx context.Context, f slack.File) (threads.Attachment, error) {
 	if f.IsExternal {
-		return tasks.Attachment{}, errors.New("it is kept outside Slack")
+		return threads.Attachment{}, errors.New("it is kept outside Slack")
 	}
 	if f.Size > maxFile {
-		return tasks.Attachment{}, errTooLarge
+		return threads.Attachment{}, errTooLarge
 	}
 	url := cmpOr(f.URLPrivateDownload, f.URLPrivate)
 	if f.Mimetype == "image/heic" || f.Mimetype == "image/heif" {
@@ -70,13 +70,13 @@ func (a *Adapter) download(ctx context.Context, f slack.File) (tasks.Attachment,
 		if strings.Contains(err.Error(), "sign-in page") {
 			err = errors.New("the uniflow app may not read files: add the files:read scope to it and reinstall it")
 		}
-		return tasks.Attachment{}, err
+		return threads.Attachment{}, err
 	}
 	name := cmpOr(f.Name, f.Title, "file")
-	if att, ok := tasks.PictureOf(name, data.Bytes()); ok {
+	if att, ok := threads.PictureOf(name, data.Bytes()); ok {
 		return att, nil
 	}
-	return tasks.Attachment{Name: name, MIME: cmpOr(f.Mimetype, "application/octet-stream"), Data: data.Bytes()}, nil
+	return threads.Attachment{Name: name, MIME: cmpOr(f.Mimetype, "application/octet-stream"), Data: data.Bytes()}, nil
 }
 
 // limited takes no more than a file may have, whatever Slack said of it.

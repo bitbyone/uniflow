@@ -29,7 +29,7 @@ func (s *Server) syncSlack(ctx context.Context, want config.Slack) {
 	}
 	api, sm := slack.Connect(want.AppToken, want.BotToken)
 	a := slack.New(slack.Deps{
-		API: api, Tasks: s.Domain.Tasks, Projects: s.Domain.Projects, Personas: s.Domain.Config, Guard: s.Domain.Runs,
+		API: api, Threads: s.Domain.Threads, Projects: s.Domain.Projects, Personas: s.Domain.Config, Guard: s.Domain.Runs,
 		Manager: slack.Manage(want.UserToken), Dial: slack.Connect,
 		Public: func() string { return s.current().PublicURL }, Log: s.log,
 	})

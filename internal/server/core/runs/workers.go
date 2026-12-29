@@ -9,7 +9,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // What workers report, as the hub adapter passes it on.
@@ -71,11 +71,11 @@ func (s *Service) RunStarted(ctx context.Context, workerID string, rs protocol.R
 		if err := s.update(ctx, r); err != nil {
 			return err
 		}
-		if err := s.Tasks.Record(ctx, tasks.Event{TaskID: r.TaskID, RunID: r.ID, Kind: tasks.EventRunStarted, Actor: r.Persona, ActorKind: tasks.AuthorAgent,
-			Summary: r.Persona + " started", Data: tasks.EventData(map[string]any{"worker": workerID, "attach": rs.AttachCommand})}); err != nil {
+		if err := s.Threads.Record(ctx, threads.Event{ThreadID: r.ThreadID, RunID: r.ID, Kind: threads.EventRunStarted, Actor: r.Persona, ActorKind: threads.AuthorAgent,
+			Summary: r.Persona + " started", Data: threads.EventData(map[string]any{"worker": workerID, "attach": rs.AttachCommand})}); err != nil {
 			return err
 		}
-		return s.Tasks.Started(ctx, r.TaskID)
+		return s.Threads.Started(ctx, r.ThreadID)
 	})
 }
 
@@ -90,7 +90,7 @@ func (s *Service) RunLog(ctx context.Context, workerID string, l protocol.RunLog
 	if err := s.Store.AppendLogs(ctx, r.ID, l.Lines); err != nil {
 		return err
 	}
-	s.Pub.Publish(core.LiveEvent{Kind: core.LiveRunLog, TaskID: r.TaskID, ID: r.ID})
+	s.Pub.Publish(core.LiveEvent{Kind: core.LiveRunLog, ThreadID: r.ThreadID, ID: r.ID})
 	return nil
 }
 
@@ -109,20 +109,20 @@ func (s *Service) RunUsage(ctx context.Context, workerID string, u protocol.RunU
 	// A turn ended: what it used is what the run's totals grew by.
 	if was := r.Usage; u.Usage.Turns > was.Turns {
 		in, out, cost := u.Usage.InputTokens-was.InputTokens, u.Usage.OutputTokens-was.OutputTokens, u.Usage.Cost-was.Cost
-		if err := s.Tasks.Record(ctx, tasks.Event{TaskID: r.TaskID, RunID: r.ID, Kind: tasks.EventTurn, Actor: r.Persona, ActorKind: tasks.AuthorAgent,
-			Summary: fmt.Sprintf("turn %d", u.Usage.Turns), Data: tasks.EventData(map[string]any{"turn": u.Usage.Turns, "input_tokens": in,
+		if err := s.Threads.Record(ctx, threads.Event{ThreadID: r.ThreadID, RunID: r.ID, Kind: threads.EventTurn, Actor: r.Persona, ActorKind: threads.AuthorAgent,
+			Summary: fmt.Sprintf("turn %d", u.Usage.Turns), Data: threads.EventData(map[string]any{"turn": u.Usage.Turns, "input_tokens": in,
 				"output_tokens": out, "cached_tokens": u.Usage.CachedReadTokens - was.CachedReadTokens, "cost": cost, "currency": u.Usage.Currency,
 				"context_used": u.Usage.ContextUsed, "context_size": u.Usage.ContextSize})}); err != nil {
 			return err
 		}
 	}
-	s.Pub.Publish(core.LiveEvent{Kind: core.LiveRunUpdated, TaskID: r.TaskID, ID: r.ID})
+	s.Pub.Publish(core.LiveEvent{Kind: core.LiveRunUpdated, ThreadID: r.ThreadID, ID: r.ID})
 	return nil
 }
 
 // RunFinished is the worker saying the run's session ended. A run the
 // agent finished, or the person stopped, has ended already; any other
-// ending fails the task.
+// ending fails the thread.
 func (s *Service) RunFinished(ctx context.Context, workerID string, f protocol.RunFinished) error {
 	return s.commit(ctx, func(ctx context.Context) error {
 		r, err := s.Store.LockRun(ctx, f.RunID)
@@ -137,11 +137,11 @@ func (s *Service) RunFinished(ctx context.Context, workerID string, f protocol.R
 	})
 }
 
-// lose fails a run that ended unexpectedly. The lead's fails its task and
+// lose fails a run that ended unexpectedly. The lead's fails its thread and
 // stops the others; another persona's tells the lead.
 func (s *Service) lose(ctx context.Context, r Run, why string) error {
 	return s.commit(ctx, func(ctx context.Context) error {
-		tm, err := s.team(ctx, r.TaskID)
+		tm, err := s.team(ctx, r.ThreadID)
 		if err != nil {
 			return err
 		}
@@ -149,9 +149,9 @@ func (s *Service) lose(ctx context.Context, r Run, why string) error {
 			return err
 		}
 		if r.Persona != tm.lead {
-			return s.handBack(ctx, tm, r, tasks.System(), tasks.KindResult, fmt.Sprintf("%s's session ended before it finished: %s.", r.Persona, why))
+			return s.handBack(ctx, tm, r, threads.System(), threads.KindResult, fmt.Sprintf("%s's session ended before it finished: %s.", r.Persona, why))
 		}
-		active, err := s.activeRuns(ctx, r.TaskID)
+		active, err := s.activeRuns(ctx, r.ThreadID)
 		if err != nil {
 			return err
 		}
@@ -163,11 +163,11 @@ func (s *Service) lose(ctx context.Context, r Run, why string) error {
 		if tm.flow != nil {
 			fr := tm.flow.run
 			fr.Step, fr.Ended = "", projects.FlowFail
-			if err := s.Tasks.SaveFlowRun(ctx, fr); err != nil {
+			if err := s.Threads.SaveFlowRun(ctx, fr); err != nil {
 				return err
 			}
 		}
-		return s.Tasks.Fail(ctx, r.TaskID, why+".")
+		return s.Threads.Fail(ctx, r.ThreadID, why+".")
 	})
 }
 

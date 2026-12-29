@@ -22,7 +22,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 type data struct {
@@ -36,12 +36,12 @@ type data struct {
 	projects    map[int64]projects.Project
 	workers     map[string]fleet.Worker
 	tokens      map[string]fleet.Token
-	tasks       map[int64]tasks.Task
-	messages    map[int64]tasks.Message
-	questions   map[int64]tasks.Question
-	attachments map[int64]tasks.Attachment
-	events      map[int64]tasks.Event
-	flows       map[int64]tasks.FlowRun
+	threads     map[int64]threads.Thread
+	messages    map[int64]threads.Message
+	questions   map[int64]threads.Question
+	attachments map[int64]threads.Attachment
+	events      map[int64]threads.Event
+	flows       map[int64]threads.FlowRun
 	plans       map[int64]plans.Plan
 	runs        map[int64]runs.Run
 	logs        map[int64]runs.LogLine
@@ -70,7 +70,7 @@ func (d *data) clone() *data {
 	c.slackApps = maps.Clone(d.slackApps)
 	c.texts, c.faces = maps.Clone(d.texts), maps.Clone(d.faces)
 	c.personas, c.projects, c.workers, c.tokens = maps.Clone(d.personas), maps.Clone(d.projects), maps.Clone(d.workers), maps.Clone(d.tokens)
-	c.tasks, c.messages, c.questions = maps.Clone(d.tasks), maps.Clone(d.messages), maps.Clone(d.questions)
+	c.threads, c.messages, c.questions = maps.Clone(d.threads), maps.Clone(d.messages), maps.Clone(d.questions)
 	c.attachments, c.runs, c.logs = maps.Clone(d.attachments), maps.Clone(d.runs), maps.Clone(d.logs)
 	c.events, c.flows, c.plans = maps.Clone(d.events), maps.Clone(d.flows), maps.Clone(d.plans)
 	c.sources, c.items, c.versions = maps.Clone(d.sources), maps.Clone(d.items), maps.Clone(d.versions)
@@ -92,10 +92,10 @@ func New() *Store {
 		personas: map[string]config.Persona{}, projects: map[int64]projects.Project{},
 		slackApps: map[string]config.SlackApp{},
 		faces:     map[string][]byte{}, texts: map[config.TextKey]config.ChangedText{},
-		workers: map[string]fleet.Worker{}, tokens: map[string]fleet.Token{}, tasks: map[int64]tasks.Task{},
-		messages: map[int64]tasks.Message{}, questions: map[int64]tasks.Question{},
-		attachments: map[int64]tasks.Attachment{}, runs: map[int64]runs.Run{}, logs: map[int64]runs.LogLine{},
-		events: map[int64]tasks.Event{}, flows: map[int64]tasks.FlowRun{}, plans: map[int64]plans.Plan{},
+		workers: map[string]fleet.Worker{}, tokens: map[string]fleet.Token{}, threads: map[int64]threads.Thread{},
+		messages: map[int64]threads.Message{}, questions: map[int64]threads.Question{},
+		attachments: map[int64]threads.Attachment{}, runs: map[int64]runs.Run{}, logs: map[int64]runs.LogLine{},
+		events: map[int64]threads.Event{}, flows: map[int64]threads.FlowRun{}, plans: map[int64]plans.Plan{},
 		sources: map[int64]knowledge.Source{}, items: map[int64]knowledge.Item{}, versions: map[int64]version{},
 		given:      map[int64][]knowledge.Given{},
 		mcpServers: map[int64]mcps.Server{}, mcpSecrets: map[int64]string{},
@@ -316,31 +316,31 @@ func (s *Store) DeleteToken(ctx context.Context, t protocol.Token) error {
 	return do(s, ctx, func(d *data) error { delete(d.tokens, t.Key()); return nil })
 }
 
-// tasks.Store
+// threads.Store
 
-func (s *Store) CreateTask(ctx context.Context, t *tasks.Task) error {
+func (s *Store) CreateThread(ctx context.Context, t *threads.Thread) error {
 	return do(s, ctx, func(d *data) error {
 		t.ID, t.CreatedAt, t.UpdatedAt = d.next(), s.now(), s.now()
-		d.tasks[t.ID] = *t
+		d.threads[t.ID] = *t
 		return nil
 	})
 }
 
-func (s *Store) GetTask(ctx context.Context, id int64) (tasks.Task, error) {
-	return with(s, ctx, func(d *data) (tasks.Task, error) { return get(d.tasks, id, "task") })
+func (s *Store) GetThread(ctx context.Context, id int64) (threads.Thread, error) {
+	return with(s, ctx, func(d *data) (threads.Thread, error) { return get(d.threads, id, "thread") })
 }
 
-func (s *Store) LockTask(ctx context.Context, id int64) (tasks.Task, error) {
-	return s.GetTask(ctx, id)
+func (s *Store) LockThread(ctx context.Context, id int64) (threads.Thread, error) {
+	return s.GetThread(ctx, id)
 }
 
-func (s *Store) UpdateTask(ctx context.Context, t tasks.Task) error {
-	return do(s, ctx, func(d *data) error { return put(d.tasks, t.ID, t, "task") })
+func (s *Store) UpdateThread(ctx context.Context, t threads.Thread) error {
+	return do(s, ctx, func(d *data) error { return put(d.threads, t.ID, t, "thread") })
 }
 
-func (s *Store) ListTasks(ctx context.Context, f tasks.Filter) ([]tasks.Task, error) {
-	return with(s, ctx, func(d *data) ([]tasks.Task, error) {
-		out := sorted(d.tasks, func(t tasks.Task) bool { return f.ProjectID == 0 || t.ProjectID == f.ProjectID })
+func (s *Store) ListThreads(ctx context.Context, f threads.Filter) ([]threads.Thread, error) {
+	return with(s, ctx, func(d *data) ([]threads.Thread, error) {
+		out := sorted(d.threads, func(t threads.Thread) bool { return f.ProjectID == 0 || t.ProjectID == f.ProjectID })
 		slices.Reverse(out)
 		if f.Limit > 0 && len(out) > f.Limit {
 			out = out[:f.Limit]
@@ -349,18 +349,18 @@ func (s *Store) ListTasks(ctx context.Context, f tasks.Filter) ([]tasks.Task, er
 	})
 }
 
-func (s *Store) TaskBySlackThread(ctx context.Context, channel, threadTS string) (tasks.Task, error) {
-	return with(s, ctx, func(d *data) (tasks.Task, error) {
-		for _, t := range d.tasks {
+func (s *Store) ThreadBySlack(ctx context.Context, channel, threadTS string) (threads.Thread, error) {
+	return with(s, ctx, func(d *data) (threads.Thread, error) {
+		for _, t := range d.threads {
 			if t.SlackChannel == channel && t.SlackThreadTS == threadTS {
 				return t, nil
 			}
 		}
-		return tasks.Task{}, fmt.Errorf("task of thread %s/%s: %w", channel, threadTS, core.ErrNotFound)
+		return threads.Thread{}, fmt.Errorf("thread %s/%s of Slack: %w", channel, threadTS, core.ErrNotFound)
 	})
 }
 
-func (s *Store) CreateMessage(ctx context.Context, m *tasks.Message) error {
+func (s *Store) CreateMessage(ctx context.Context, m *threads.Message) error {
 	return do(s, ctx, func(d *data) error {
 		m.ID, m.CreatedAt = d.next(), s.now()
 		kept := *m
@@ -370,21 +370,21 @@ func (s *Store) CreateMessage(ctx context.Context, m *tasks.Message) error {
 	})
 }
 
-func (s *Store) GetMessage(ctx context.Context, id int64) (tasks.Message, error) {
-	return with(s, ctx, func(d *data) (tasks.Message, error) { return get(d.messages, id, "message") })
+func (s *Store) GetMessage(ctx context.Context, id int64) (threads.Message, error) {
+	return with(s, ctx, func(d *data) (threads.Message, error) { return get(d.messages, id, "message") })
 }
 
-func (s *Store) UpdateMessage(ctx context.Context, m tasks.Message) error {
+func (s *Store) UpdateMessage(ctx context.Context, m threads.Message) error {
 	return do(s, ctx, func(d *data) error { return put(d.messages, m.ID, m, "message") })
 }
 
-func (s *Store) ListMessages(ctx context.Context, taskID, afterID int64) ([]tasks.Message, error) {
-	return with(s, ctx, func(d *data) ([]tasks.Message, error) {
-		return sorted(d.messages, func(m tasks.Message) bool { return m.TaskID == taskID && m.ID > afterID }), nil
+func (s *Store) ListMessages(ctx context.Context, threadID, afterID int64) ([]threads.Message, error) {
+	return with(s, ctx, func(d *data) ([]threads.Message, error) {
+		return sorted(d.messages, func(m threads.Message) bool { return m.ThreadID == threadID && m.ID > afterID }), nil
 	})
 }
 
-func (s *Store) CreateQuestion(ctx context.Context, q *tasks.Question) error {
+func (s *Store) CreateQuestion(ctx context.Context, q *threads.Question) error {
 	return do(s, ctx, func(d *data) error {
 		q.ID, q.CreatedAt = d.next(), s.now()
 		d.questions[q.ID] = *q
@@ -392,21 +392,21 @@ func (s *Store) CreateQuestion(ctx context.Context, q *tasks.Question) error {
 	})
 }
 
-func (s *Store) LockQuestion(ctx context.Context, id int64) (tasks.Question, error) {
-	return with(s, ctx, func(d *data) (tasks.Question, error) { return get(d.questions, id, "question") })
+func (s *Store) LockQuestion(ctx context.Context, id int64) (threads.Question, error) {
+	return with(s, ctx, func(d *data) (threads.Question, error) { return get(d.questions, id, "question") })
 }
 
-func (s *Store) UpdateQuestion(ctx context.Context, q tasks.Question) error {
+func (s *Store) UpdateQuestion(ctx context.Context, q threads.Question) error {
 	return do(s, ctx, func(d *data) error { return put(d.questions, q.ID, q, "question") })
 }
 
-func (s *Store) ListQuestions(ctx context.Context, taskID int64) ([]tasks.Question, error) {
-	return with(s, ctx, func(d *data) ([]tasks.Question, error) {
-		return sorted(d.questions, func(q tasks.Question) bool { return q.TaskID == taskID }), nil
+func (s *Store) ListQuestions(ctx context.Context, threadID int64) ([]threads.Question, error) {
+	return with(s, ctx, func(d *data) ([]threads.Question, error) {
+		return sorted(d.questions, func(q threads.Question) bool { return q.ThreadID == threadID }), nil
 	})
 }
 
-func (s *Store) CreateAttachment(ctx context.Context, messageID int64, a *tasks.Attachment) error {
+func (s *Store) CreateAttachment(ctx context.Context, messageID int64, a *threads.Attachment) error {
 	return do(s, ctx, func(d *data) error {
 		m, err := get(d.messages, messageID, "message")
 		if err != nil {
@@ -420,36 +420,36 @@ func (s *Store) CreateAttachment(ctx context.Context, messageID int64, a *tasks.
 	})
 }
 
-func (s *Store) GetAttachment(ctx context.Context, id int64) (tasks.Attachment, error) {
-	return with(s, ctx, func(d *data) (tasks.Attachment, error) { return get(d.attachments, id, "attachment") })
+func (s *Store) GetAttachment(ctx context.Context, id int64) (threads.Attachment, error) {
+	return with(s, ctx, func(d *data) (threads.Attachment, error) { return get(d.attachments, id, "attachment") })
 }
 
-func (s *Store) GetFlowRun(ctx context.Context, taskID int64) (tasks.FlowRun, bool, error) {
+func (s *Store) GetFlowRun(ctx context.Context, threadID int64) (threads.FlowRun, bool, error) {
 	type got struct {
-		f  tasks.FlowRun
+		f  threads.FlowRun
 		ok bool
 	}
 	g, err := with(s, ctx, func(d *data) (got, error) {
-		f, ok := d.flows[taskID]
+		f, ok := d.flows[threadID]
 		return got{cloneFlow(f), ok}, nil
 	})
 	return g.f, g.ok, err
 }
 
-func (s *Store) PutFlowRun(ctx context.Context, f tasks.FlowRun) error {
+func (s *Store) PutFlowRun(ctx context.Context, f threads.FlowRun) error {
 	return do(s, ctx, func(d *data) error {
-		d.flows[f.TaskID] = cloneFlow(f)
+		d.flows[f.ThreadID] = cloneFlow(f)
 		return nil
 	})
 }
 
 // cloneFlow copies a flow run's maps, which a caller changes.
-func cloneFlow(f tasks.FlowRun) tasks.FlowRun {
+func cloneFlow(f threads.FlowRun) threads.FlowRun {
 	f.Visits, f.Outputs, f.Extra = maps.Clone(f.Visits), maps.Clone(f.Outputs), maps.Clone(f.Extra)
 	return f
 }
 
-func (s *Store) CreateEvent(ctx context.Context, e *tasks.Event) error {
+func (s *Store) CreateEvent(ctx context.Context, e *threads.Event) error {
 	return do(s, ctx, func(d *data) error {
 		e.ID = d.next()
 		d.events[e.ID] = *e
@@ -457,9 +457,9 @@ func (s *Store) CreateEvent(ctx context.Context, e *tasks.Event) error {
 	})
 }
 
-func (s *Store) ListEvents(ctx context.Context, taskID, afterID int64) ([]tasks.Event, error) {
-	return with(s, ctx, func(d *data) ([]tasks.Event, error) {
-		return sorted(d.events, func(e tasks.Event) bool { return e.TaskID == taskID && e.ID > afterID }), nil
+func (s *Store) ListEvents(ctx context.Context, threadID, afterID int64) ([]threads.Event, error) {
+	return with(s, ctx, func(d *data) ([]threads.Event, error) {
+		return sorted(d.events, func(e threads.Event) bool { return e.ThreadID == threadID && e.ID > afterID }), nil
 	})
 }
 
@@ -539,9 +539,9 @@ func (s *Store) UpdateRun(ctx context.Context, r runs.Run) error {
 	return do(s, ctx, func(d *data) error { return put(d.runs, r.ID, r, "run") })
 }
 
-func (s *Store) ListRuns(ctx context.Context, taskID int64) ([]runs.Run, error) {
+func (s *Store) ListRuns(ctx context.Context, threadID int64) ([]runs.Run, error) {
 	return with(s, ctx, func(d *data) ([]runs.Run, error) {
-		return sorted(d.runs, func(r runs.Run) bool { return r.TaskID == taskID }), nil
+		return sorted(d.runs, func(r runs.Run) bool { return r.ThreadID == threadID }), nil
 	})
 }
 

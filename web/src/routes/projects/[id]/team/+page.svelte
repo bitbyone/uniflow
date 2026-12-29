@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A project's team: which personas work on its tasks, and which leads.
+  // A project's team: which personas work in its threads, and which leads.
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
   import { checked } from '#lib/dom.ts'
@@ -54,7 +54,7 @@
     </p>
   {:else}
   <p class="quiet small">
-    The lead takes each task, unless its first message names another of the team (<code>reviewer: …</code>), and
+    The lead takes each thread, unless its first message names another of the team (<code>reviewer: …</code>), and
     hands parts of it to the team. Each works on a branch of its own. Personas themselves are edited under
     <a href="/company/personas">Company</a>.
   </p>

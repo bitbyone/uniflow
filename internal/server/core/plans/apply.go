@@ -10,7 +10,7 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // applying lets one plan be applied at a time: its steps reach Slack, and
@@ -19,7 +19,7 @@ var applying sync.Mutex
 
 // Propose keeps a plan for the person to take or leave, once it holds:
 // one with concerns is refused with them.
-func (s *Service) Propose(ctx context.Context, spec Spec, by string, taskID, runID int64) (Plan, Check, error) {
+func (s *Service) Propose(ctx context.Context, spec Spec, by string, threadID, runID int64) (Plan, Check, error) {
 	c, err := s.Check(ctx, spec)
 	if err != nil {
 		return Plan{}, c, err
@@ -27,7 +27,7 @@ func (s *Service) Propose(ctx context.Context, spec Spec, by string, taskID, run
 	if len(c.Concerns) > 0 {
 		return Plan{}, c, fmt.Errorf("the plan does not hold: %s: %w", strings.Join(c.Concerns, "; "), core.ErrInvalid)
 	}
-	p := Plan{Spec: spec, Summary: spec.Summary, State: StateProposed, By: by, TaskID: taskID, RunID: runID, Results: []Result{}, CreatedAt: s.now()}
+	p := Plan{Spec: spec, Summary: spec.Summary, State: StateProposed, By: by, ThreadID: threadID, RunID: runID, Results: []Result{}, CreatedAt: s.now()}
 	err = s.commit(ctx, func(ctx context.Context) error {
 		if err := s.store.CreatePlan(ctx, &p); err != nil {
 			return err
@@ -115,15 +115,15 @@ func (s *Service) decide(ctx context.Context, p Plan, by string) error {
 	})
 }
 
-// record keeps what became of a plan as an event of the task it came
+// record keeps what became of a plan as an event of the thread it came
 // from.
 func (s *Service) record(ctx context.Context, p Plan, what string) error {
-	if p.TaskID == 0 {
+	if p.ThreadID == 0 {
 		return nil
 	}
-	return s.tasks.Record(ctx, tasks.Event{TaskID: p.TaskID, RunID: p.RunID, Kind: tasks.EventPlan, Actor: p.By, ActorKind: tasks.AuthorAgent,
+	return s.threads.Record(ctx, threads.Event{ThreadID: p.ThreadID, RunID: p.RunID, Kind: threads.EventPlan, Actor: p.By, ActorKind: threads.AuthorAgent,
 		Summary: fmt.Sprintf("plan %d %s: %s", p.ID, what, p.Summary),
-		Data:    tasks.EventData(map[string]any{"plan_id": p.ID, "state": p.State, "results": p.Results, "decided_by": p.DecidedBy})})
+		Data:    threads.EventData(map[string]any{"plan_id": p.ID, "state": p.State, "results": p.Results, "decided_by": p.DecidedBy})})
 }
 
 // applier carries out a plan's steps, keeping the channels it made or
@@ -152,11 +152,11 @@ func (a *applier) step(ctx context.Context, n int, raw json.RawMessage) Result {
 		_ = json.Unmarshal(raw, &st)
 		r.Name = st.Name
 		r.Action, r.ID, err = a.project(ctx, st)
-	case KindTask:
-		var st TaskStep
+	case KindThread:
+		var st ThreadStep
 		_ = json.Unmarshal(raw, &st)
 		r.Name, r.Action = title(st.Text), ActionDo
-		r.ID, err = a.task(ctx, st)
+		r.ID, err = a.thread(ctx, st)
 	default:
 		err = fmt.Errorf("no step is of kind %q", head.Kind)
 	}
@@ -237,14 +237,14 @@ func (a *applier) project(ctx context.Context, st ProjectStep) (string, string, 
 	return action, strconv.FormatInt(saved.ID, 10), err
 }
 
-func (a *applier) task(ctx context.Context, st TaskStep) (string, error) {
+func (a *applier) thread(ctx context.Context, st ThreadStep) (string, error) {
 	ps, err := a.s.projects.List(ctx)
 	if err != nil {
 		return "", err
 	}
 	for _, p := range ps {
 		if p.Name == st.Project {
-			t, err := a.s.tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: st.Text, By: a.by, Lead: st.Lead, Flow: st.Flow})
+			t, err := a.s.threads.Open(ctx, threads.NewThread{ProjectID: p.ID, Text: st.Text, By: a.by, Lead: st.Lead, Flow: st.Flow})
 			return strconv.FormatInt(t.ID, 10), err
 		}
 	}

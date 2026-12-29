@@ -18,20 +18,20 @@ func TestAnOverviewSaysWhatGoesOnAndWhatWaitsForAPerson(t *testing.T) {
 
 	o, err := f.d.Runs.ProjectOverview(f.ctx, f.project.ID)
 	f.must(err)
-	if len(o.Now) != 2 || o.Now[0].TaskID != asks.ID || !o.Now[0].Question || o.Now[0].Text != "Which one?" || o.Now[0].Persona == "" {
+	if len(o.Now) != 2 || o.Now[0].ThreadID != asks.ID || !o.Now[0].Question || o.Now[0].Text != "Which one?" || o.Now[0].Persona == "" {
 		t.Fatalf("a question comes first: %+v", o.Now)
 	}
-	if o.Now[1].TaskID != works.ID || o.Now[1].Question || o.Now[1].Text != works.Title {
+	if o.Now[1].ThreadID != works.ID || o.Now[1].Question || o.Now[1].Text != works.Title {
 		t.Fatalf("then who works: %+v", o.Now[1])
 	}
-	if len(o.Days) != 14 || o.Days[13].Tasks != 2 || o.Days[12].Tasks != 0 {
-		t.Fatalf("the tasks by day: %+v", o.Days)
+	if len(o.Days) != 14 || o.Days[13].Threads != 2 || o.Days[12].Threads != 0 {
+		t.Fatalf("the threads by day: %+v", o.Days)
 	}
 	if o.Latest == nil {
-		t.Fatal("no latest task")
+		t.Fatal("no latest thread")
 	}
 
-	f.must(f.d.Tasks.Answer(f.ctx, f.openQuestion(asks.ID).ID, "Postgres", "jan"))
+	f.must(f.d.Threads.Answer(f.ctx, f.openQuestion(asks.ID).ID, "Postgres", "jan"))
 	o, err = f.d.Runs.ProjectOverview(f.ctx, f.project.ID)
 	f.must(err)
 	if len(o.Now) != 2 || o.Now[0].Question || o.Now[1].Question {

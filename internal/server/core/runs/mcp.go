@@ -10,7 +10,7 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/mcps"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // MCPTools are the tools a run on a worker may use of an MCP server it was
@@ -23,7 +23,7 @@ func (s *Service) MCPTools(ctx context.Context, workerID string, runID int64, se
 }
 
 // MCPCall calls a tool of an MCP server for a run on a worker, and keeps
-// the call as an event of the task.
+// the call as an event of the thread.
 func (s *Service) MCPCall(ctx context.Context, workerID string, runID int64, server, tool string, args json.RawMessage) (mcps.Result, error) {
 	r, err := s.active(ctx, workerID, runID)
 	if err != nil {
@@ -34,7 +34,7 @@ func (s *Service) MCPCall(ctx context.Context, workerID string, runID int64, ser
 		return mcps.Result{}, errors.New("your job token is for uniflow's tools only: call this one without it")
 	}
 	_ = s.Store.AppendLogs(ctx, r.ID, []string{"[tool] " + name + " " + brief(args)})
-	s.Pub.Publish(core.LiveEvent{Kind: core.LiveRunLog, TaskID: r.TaskID, ID: r.ID})
+	s.Pub.Publish(core.LiveEvent{Kind: core.LiveRunLog, ThreadID: r.ThreadID, ID: r.ID})
 	began := s.now()
 	res, err := s.MCPs.Call(ctx, runID, server, tool, args)
 	// The call was made: it is kept even if the agent no longer waits.
@@ -54,9 +54,9 @@ func (s *Service) recordMCP(ctx context.Context, r Run, name string, raw json.Ra
 	default:
 		data["result"] = res.Text
 	}
-	e := tasks.Event{TaskID: r.TaskID, RunID: r.ID, At: began, Kind: tasks.EventTool, Actor: r.Persona, ActorKind: tasks.AuthorAgent,
-		Summary: name + " " + brief(raw), Data: tasks.EventData(data)}
-	if rerr := s.Tasks.Record(ctx, e); rerr != nil {
+	e := threads.Event{ThreadID: r.ThreadID, RunID: r.ID, At: began, Kind: threads.EventTool, Actor: r.Persona, ActorKind: threads.AuthorAgent,
+		Summary: name + " " + brief(raw), Data: threads.EventData(data)}
+	if rerr := s.Threads.Record(ctx, e); rerr != nil {
 		s.Log.Warn("record tool call", "run", r.ID, "tool", name, "err", rerr)
 	}
 }

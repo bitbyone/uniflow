@@ -1,5 +1,5 @@
-// Package slack mirrors tasks to Slack: a project is a channel, a task is
-// a thread. Messages and button clicks come in as the same calls the web
+// Package slack mirrors threads to Slack: a project is a channel, a
+// thread is one there. Messages and button clicks come in as the same calls the web
 // UI makes; the thread, the status message and questions go out.
 package slack
 
@@ -20,7 +20,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // API is the part of Slack's Web API the adapter uses.
@@ -63,7 +63,7 @@ type Adapter struct {
 	manager  Manager
 	personas Personas
 	dial     Dial
-	tasks    *tasks.Service
+	threads  *threads.Service
 	projects *projects.Service
 	guard    Guard
 	public   func() string // where Slack reaches config.OwnFaces, if it does
@@ -71,7 +71,7 @@ type Adapter struct {
 
 	mu     sync.Mutex
 	names  map[string]string       // Slack user id → display name
-	status map[int64]string        // task → status text last shown
+	status map[int64]string        // thread → status text last shown
 	me     *slack.AuthTestResponse // uniflow itself, and its workspace
 	seen   map[string]seenChannel
 	apps   map[string]*dialed // the personas' own, by persona
@@ -84,7 +84,7 @@ type Adapter struct {
 // Deps is what the adapter works with.
 type Deps struct {
 	API      API
-	Tasks    *tasks.Service
+	Threads  *threads.Service
 	Projects *projects.Service
 	Personas Personas
 	Guard    Guard
@@ -96,7 +96,7 @@ type Deps struct {
 }
 
 func New(d Deps) *Adapter {
-	return &Adapter{api: d.API, manager: d.Manager, personas: d.Personas, dial: d.Dial, tasks: d.Tasks, projects: d.Projects, guard: d.Guard, public: d.Public, log: d.Log,
+	return &Adapter{api: d.API, manager: d.Manager, personas: d.Personas, dial: d.Dial, threads: d.Threads, projects: d.Projects, guard: d.Guard, public: d.Public, log: d.Log,
 		names: map[string]string{}, status: map[int64]string{}, seen: map[string]seenChannel{}, apps: map[string]*dialed{}}
 }
 
@@ -107,7 +107,7 @@ type Incoming struct {
 }
 
 // HandleMessage takes a person's message: a top-level one in a project's
-// channel opens a task, a reply in a task's thread goes to the task. In a
+// channel opens a thread, a reply in it goes to it. In a
 // room, where people talk among themselves, only what is said to uniflow
 // or to one of its agents opens one, also from within a thread.
 func (a *Adapter) HandleMessage(ctx context.Context, m Incoming) error {
@@ -125,10 +125,10 @@ func (a *Adapter) HandleMessage(ctx context.Context, m Incoming) error {
 			return nil // not said to uniflow
 		}
 		text, files := a.take(ctx, m, text)
-		_, err = a.tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: text, By: by, SlackChannel: m.Channel, SlackThreadTS: m.TS, Files: files})
+		_, err = a.threads.Open(ctx, threads.NewThread{ProjectID: p.ID, Text: text, By: by, SlackChannel: m.Channel, SlackThreadTS: m.TS, Files: files})
 		return err
 	}
-	t, err := a.tasks.BySlackThread(ctx, m.Channel, m.ThreadTS)
+	t, err := a.threads.BySlack(ctx, m.Channel, m.ThreadTS)
 	if errors.Is(err, core.ErrNotFound) {
 		return a.join(ctx, m, by)
 	}
@@ -144,11 +144,11 @@ func (a *Adapter) HandleMessage(ctx context.Context, m Incoming) error {
 		return err
 	}
 	text, files := a.take(ctx, m, a.withoutMe(ctx, m.Text))
-	_, err = a.tasks.Post(ctx, t.ID, text, by, m.TS, files...)
+	_, err = a.threads.Post(ctx, t.ID, text, by, m.TS, files...)
 	return err
 }
 
-// join opens a task on a thread people began themselves, when they call
+// join takes on a thread people began themselves, when they call
 // uniflow into it in a room; what was said there comes with it.
 func (a *Adapter) join(ctx context.Context, m Incoming, by string) error {
 	p, err := a.projects.BySlackChannel(ctx, m.Channel)
@@ -173,7 +173,7 @@ func (a *Adapter) join(ctx context.Context, m Incoming, by string) error {
 	slices.Reverse(before)
 	m.Files = append(m.Files, before...)
 	text, files := a.take(ctx, m, text)
-	_, err = a.tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: text, By: by, SlackChannel: m.Channel, SlackThreadTS: m.ThreadTS, SlackTS: m.TS, Files: files})
+	_, err = a.threads.Open(ctx, threads.NewThread{ProjectID: p.ID, Text: text, By: by, SlackChannel: m.Channel, SlackThreadTS: m.ThreadTS, SlackTS: m.TS, Files: files})
 	return err
 }
 
@@ -257,10 +257,10 @@ func (a *Adapter) whoami(ctx context.Context) (*slack.AuthTestResponse, error) {
 	return me, nil
 }
 
-// mayWrite reports whether a message may go to the task: one that would
+// mayWrite reports whether a message may go to the thread: one that would
 // answer a question its writer may not answer does not, and they are told.
-func (a *Adapter) mayWrite(ctx context.Context, t tasks.Task, m Incoming) (bool, error) {
-	qs, err := a.tasks.Questions(ctx, t.ID)
+func (a *Adapter) mayWrite(ctx context.Context, t threads.Thread, m Incoming) (bool, error) {
+	qs, err := a.threads.Questions(ctx, t.ID)
 	if err != nil {
 		return false, err
 	}
@@ -275,7 +275,7 @@ func (a *Adapter) mayWrite(ctx context.Context, t tasks.Task, m Incoming) (bool,
 	return true, nil
 }
 
-func (a *Adapter) mayAnswer(ctx context.Context, t tasks.Task, questionID int64, answer, user string) (bool, error) {
+func (a *Adapter) mayAnswer(ctx context.Context, t threads.Thread, questionID int64, answer, user string) (bool, error) {
 	ok, why, err := a.guard.MayAnswer(ctx, questionID, answer, user)
 	if err != nil || ok {
 		return ok, err
@@ -297,18 +297,18 @@ func (a *Adapter) HandleAction(ctx context.Context, actionID, value, user string
 		if err != nil {
 			return fmt.Errorf("answer button %q: %w", value, err)
 		}
-		q, err := a.tasks.Question(ctx, qid)
+		q, err := a.threads.Question(ctx, qid)
 		if err != nil {
 			return err
 		}
-		t, err := a.tasks.Get(ctx, q.TaskID)
+		t, err := a.threads.Get(ctx, q.ThreadID)
 		if err != nil {
 			return err
 		}
 		if ok, err := a.mayAnswer(ctx, t, qid, answer, user); err != nil || !ok {
 			return err
 		}
-		err = a.tasks.Answer(ctx, qid, answer, by)
+		err = a.threads.Answer(ctx, qid, answer, by)
 		if errors.Is(err, core.ErrConflict) {
 			return nil // answered already, in Slack or the web UI
 		}
@@ -318,7 +318,7 @@ func (a *Adapter) HandleAction(ctx context.Context, actionID, value, user string
 		if err != nil {
 			return fmt.Errorf("close button %q: %w", value, err)
 		}
-		return a.tasks.Close(ctx, id, by)
+		return a.threads.Close(ctx, id, by)
 	}
 	return nil
 }
@@ -328,38 +328,38 @@ func (a *Adapter) Sync(ctx context.Context, e core.LiveEvent) error {
 	switch e.Kind {
 	case core.LiveMessageCreated:
 		return a.postMessage(ctx, e.ID)
-	case core.LiveTaskUpdated:
-		return a.syncStatus(ctx, e.TaskID)
+	case core.LiveThreadUpdated:
+		return a.syncStatus(ctx, e.ThreadID)
 	case core.LiveConfigUpdated:
 		return a.followPersonas(ctx)
 	case core.LiveQuestionUpdated:
-		return a.syncQuestion(ctx, e.TaskID, e.ID)
+		return a.syncQuestion(ctx, e.ThreadID, e.ID)
 	}
 	return nil
 }
 
 func (a *Adapter) postMessage(ctx context.Context, id int64) error {
-	m, err := a.tasks.Message(ctx, id)
+	m, err := a.threads.Message(ctx, id)
 	if err != nil || m.SlackTS != "" {
 		return err // came from Slack, or posted already
 	}
-	if m.QuestionID != nil && m.Author.Kind == tasks.AuthorHuman {
+	if m.QuestionID != nil && m.Author.Kind == threads.AuthorHuman {
 		return nil // the answer shows on the question itself
 	}
-	if m.Kind == tasks.KindNote {
+	if m.Kind == threads.KindNote {
 		return nil // between agents: the web UI shows it
 	}
-	t, ok, err := a.thread(ctx, m.TaskID)
+	t, ok, err := a.thread(ctx, m.ThreadID)
 	if err != nil || !ok {
 		return err
 	}
 	opts := []slack.MsgOption{slack.MsgOptionTS(t.SlackThreadTS), slack.MsgOptionText(threadText(m, a.nameOf(ctx, m.To)), false)}
 	if m.QuestionID != nil {
-		q, err := a.question(ctx, m.TaskID, *m.QuestionID)
+		q, err := a.question(ctx, m.ThreadID, *m.QuestionID)
 		if err != nil {
 			return err
 		}
-		if q.Open() && m.Author.Kind != tasks.AuthorHuman {
+		if q.Open() && m.Author.Kind != threads.AuthorHuman {
 			opts = append(opts, slack.MsgOptionBlocks(questionBlocks(q)...))
 		}
 	}
@@ -367,7 +367,7 @@ func (a *Adapter) postMessage(ctx context.Context, id int64) error {
 	var post func(api API, more ...slack.MsgOption) error
 	if len(m.Attachments) > 0 {
 		// One posted here is an agent's, which has one.
-		att, err := a.tasks.Attachment(ctx, m.Attachments[0].ID)
+		att, err := a.threads.Attachment(ctx, m.Attachments[0].ID)
 		if err != nil {
 			return err
 		}
@@ -398,18 +398,18 @@ func (a *Adapter) postMessage(ctx context.Context, id int64) error {
 	}
 	// A persona with an app of its own is itself; any other, uniflow's app
 	// under its name.
-	itself := m.Author.Kind == tasks.AuthorAgent && a.asItself(ctx, m.Author.Name, t.SlackChannel, func(api API) error { return post(api) })
+	itself := m.Author.Kind == threads.AuthorAgent && a.asItself(ctx, m.Author.Name, t.SlackChannel, func(api API) error { return post(api) })
 	if !itself {
 		if err := post(a.api, a.author(m.Author)...); err != nil {
 			return err
 		}
 	}
-	return a.tasks.LinkSlackMessage(ctx, m.ID, ts)
+	return a.threads.LinkSlackMessage(ctx, m.ID, ts)
 }
 
-// syncStatus keeps one status message per task, edited in place.
-func (a *Adapter) syncStatus(ctx context.Context, taskID int64) error {
-	t, ok, err := a.thread(ctx, taskID)
+// syncStatus keeps one status message per thread, edited in place.
+func (a *Adapter) syncStatus(ctx context.Context, threadID int64) error {
+	t, ok, err := a.thread(ctx, threadID)
 	if err != nil || !ok {
 		return err
 	}
@@ -424,7 +424,7 @@ func (a *Adapter) syncStatus(ctx context.Context, taskID int64) error {
 	blocks := []slack.Block{slack.NewSectionBlock(slack.NewTextBlockObject(slack.MarkdownType, text, false, false), nil, nil)}
 	if t.State.Active() {
 		blocks = append(blocks, slack.NewActionBlock("", slack.NewButtonBlockElement(actionClose, strconv.FormatInt(t.ID, 10),
-			slack.NewTextBlockObject(slack.PlainTextType, "Close task", false, false))))
+			slack.NewTextBlockObject(slack.PlainTextType, "Close thread", false, false))))
 	}
 	opts := []slack.MsgOption{slack.MsgOptionText(text, false), slack.MsgOptionBlocks(blocks...)}
 	if t.SlackStatusTS != "" {
@@ -435,24 +435,24 @@ func (a *Adapter) syncStatus(ctx context.Context, taskID int64) error {
 	if err != nil {
 		return err
 	}
-	return a.tasks.LinkSlackStatus(ctx, t.ID, ts)
+	return a.threads.LinkSlackStatus(ctx, t.ID, ts)
 }
 
 // syncQuestion takes the buttons off a question once it is answered.
-func (a *Adapter) syncQuestion(ctx context.Context, taskID, questionID int64) error {
-	q, err := a.question(ctx, taskID, questionID)
+func (a *Adapter) syncQuestion(ctx context.Context, threadID, questionID int64) error {
+	q, err := a.question(ctx, threadID, questionID)
 	if err != nil || q.Open() {
 		return err
 	}
-	ms, err := a.tasks.Messages(ctx, taskID, 0)
+	ms, err := a.threads.Messages(ctx, threadID, 0)
 	if err != nil {
 		return err
 	}
 	for _, m := range ms {
-		if m.QuestionID == nil || *m.QuestionID != q.ID || m.Author.Kind == tasks.AuthorHuman || m.SlackTS == "" {
+		if m.QuestionID == nil || *m.QuestionID != q.ID || m.Author.Kind == threads.AuthorHuman || m.SlackTS == "" {
 			continue
 		}
-		t, err := a.tasks.Get(ctx, taskID)
+		t, err := a.threads.Get(ctx, threadID)
 		if err != nil {
 			return err
 		}
@@ -472,11 +472,11 @@ func (a *Adapter) syncQuestion(ctx context.Context, taskID, questionID int64) er
 	return nil
 }
 
-// thread returns the task with its Slack thread, starting one in its
-// project's channel for a task begun elsewhere. ok is false when the
+// thread returns the thread with its place in Slack, starting one in its
+// project's channel for a thread begun elsewhere. ok is false when the
 // project has no channel.
-func (a *Adapter) thread(ctx context.Context, taskID int64) (tasks.Task, bool, error) {
-	t, err := a.tasks.Get(ctx, taskID)
+func (a *Adapter) thread(ctx context.Context, threadID int64) (threads.Thread, bool, error) {
+	t, err := a.threads.Get(ctx, threadID)
 	if err != nil || t.SlackThreadTS != "" {
 		return t, err == nil, err
 	}
@@ -484,32 +484,32 @@ func (a *Adapter) thread(ctx context.Context, taskID int64) (tasks.Task, bool, e
 	if err != nil || p.SlackChannel == "" {
 		return t, false, err
 	}
-	text := fmt.Sprintf("*Task #%d:* %s\n_started by %s in the web UI_", t.ID, t.Title, t.CreatedBy)
-	if t.FromTask != 0 {
-		text = fmt.Sprintf("*Task #%d:* %s\n_started by %s_", t.ID, t.Title, t.CreatedBy)
+	text := fmt.Sprintf("*Thread #%d:* %s\n_started by %s in the web UI_", t.ID, t.Title, t.CreatedBy)
+	if t.FromThread != 0 {
+		text = fmt.Sprintf("*Thread #%d:* %s\n_started by %s_", t.ID, t.Title, t.CreatedBy)
 	}
 	_, ts, err := a.api.PostMessageContext(ctx, p.SlackChannel, slack.MsgOptionText(text, false))
 	if err != nil {
-		return t, false, fmt.Errorf("start thread of task %d: %w", t.ID, err)
+		return t, false, fmt.Errorf("start thread %d in Slack: %w", t.ID, err)
 	}
-	if err := a.tasks.LinkSlackThread(ctx, t.ID, p.SlackChannel, ts); err != nil {
+	if err := a.threads.LinkSlackThread(ctx, t.ID, p.SlackChannel, ts); err != nil {
 		return t, false, err
 	}
 	t.SlackChannel, t.SlackThreadTS = p.SlackChannel, ts
 	return t, true, nil
 }
 
-func (a *Adapter) question(ctx context.Context, taskID, id int64) (tasks.Question, error) {
-	qs, err := a.tasks.Questions(ctx, taskID)
+func (a *Adapter) question(ctx context.Context, threadID, id int64) (threads.Question, error) {
+	qs, err := a.threads.Questions(ctx, threadID)
 	if err != nil {
-		return tasks.Question{}, err
+		return threads.Question{}, err
 	}
 	for _, q := range qs {
 		if q.ID == id {
 			return q, nil
 		}
 	}
-	return tasks.Question{}, fmt.Errorf("question %d: %w", id, core.ErrNotFound)
+	return threads.Question{}, fmt.Errorf("question %d: %w", id, core.ErrNotFound)
 }
 
 // name is a Slack user's display name, looked up once.
@@ -532,11 +532,11 @@ func (a *Adapter) name(ctx context.Context, user string) string {
 
 // threadText is a message as the thread shows it: a handoff and a result
 // say whom they are for, to.
-func threadText(m tasks.Message, to string) string {
+func threadText(m threads.Message, to string) string {
 	switch m.Kind {
-	case tasks.KindHandoff:
+	case threads.KindHandoff:
 		return fmt.Sprintf(":arrow_right: *%s*, over to you:\n%s", to, mrkdwn(m.Text))
-	case tasks.KindResult:
+	case threads.KindResult:
 		return fmt.Sprintf(":leftwards_arrow_with_hook: *for %s*:\n%s", to, mrkdwn(m.Text))
 	}
 	return mrkdwn(m.Text)
@@ -560,8 +560,8 @@ func (a *Adapter) nameOf(ctx context.Context, persona string) string {
 // with a new face needs a later commit here.
 const faces = "https://raw.githubusercontent.com/bitbyone/uniflow/e51e180d2b77706131a3ecb475819eedc56b6255/docs/faces/uf-"
 
-func (a *Adapter) author(au tasks.Author) []slack.MsgOption {
-	if au.Kind == tasks.AuthorHuman {
+func (a *Adapter) author(au threads.Author) []slack.MsgOption {
+	if au.Kind == threads.AuthorHuman {
 		// Written in the web UI, posted on the person's behalf.
 		return []slack.MsgOption{slack.MsgOptionUsername(au.DisplayName), slack.MsgOptionIconEmoji(":bust_in_silhouette:")}
 	}
@@ -578,7 +578,7 @@ func (a *Adapter) author(au tasks.Author) []slack.MsgOption {
 	return opts
 }
 
-func questionBlocks(q tasks.Question) []slack.Block {
+func questionBlocks(q threads.Question) []slack.Block {
 	text := mrkdwn(q.Text)
 	if len(q.Options) > 0 {
 		text += "\n_Pick one, or reply in the thread._"
@@ -622,11 +622,11 @@ func cut(s string, n int) string {
 	return s
 }
 
-func statusText(t tasks.Task) string {
-	state := map[tasks.State]string{
-		tasks.StateQueued: ":hourglass: waiting for a worker", tasks.StateRunning: ":gear: working",
-		tasks.StateWaitingHuman: ":raising_hand: waiting for you", tasks.StateDone: ":white_check_mark: done",
-		tasks.StateFailed: ":x: failed",
+func statusText(t threads.Thread) string {
+	state := map[threads.State]string{
+		threads.StateQueued: ":hourglass: waiting for a worker", threads.StateRunning: ":gear: working",
+		threads.StateWaitingHuman: ":raising_hand: waiting for you", threads.StateDone: ":white_check_mark: done",
+		threads.StateFailed: ":x: failed",
 	}[t.State]
 	if t.StatusText != "" && t.State.Active() {
 		return state + " · " + t.StatusText

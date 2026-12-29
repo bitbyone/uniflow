@@ -4,7 +4,7 @@
 # connections:write from Basic Information. See docs/slack.md.
 display_information:
   name: uniflow
-  description: The agents of a software factory, one task per thread.
+  description: The agents of a software factory, one thread per thread.
   background_color: "#1d1c1d"
 features:
   bot_user:
@@ -15,7 +15,7 @@ oauth_config:
     bot:
       - channels:history     # messages in a project's public channel
       - groups:history       # and in a private one
-      - chat:write           # task threads, status messages, questions
+      - chat:write           # threads, status messages, questions
       - chat:write.customize # posts under a persona's name and icon
       - files:write          # diagrams and the agents' pictures
       - files:read           # the files people send

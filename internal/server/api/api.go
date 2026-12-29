@@ -25,7 +25,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // Subscriber gives a stream of live events. Implemented by bus.
@@ -37,7 +37,7 @@ type Deps struct {
 	Config    *config.Service
 	Projects  *projects.Service
 	Fleet     *fleet.Service
-	Tasks     *tasks.Service
+	Threads   *threads.Service
 	Plans     *plans.Service
 	Runs      *runs.Service
 	Knowledge *knowledge.Service
@@ -84,11 +84,11 @@ func Routes(mux *http.ServeMux, d Deps) {
 	}))
 	a.setupRoutes(mux)
 
-	mux.HandleFunc("GET /api/tasks", handle(func(r *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/threads", handle(func(r *http.Request) (any, error) {
 		project, _ := strconv.ParseInt(r.URL.Query().Get("project"), 10, 64)
-		return a.Tasks.List(r.Context(), tasks.Filter{ProjectID: project, Limit: 200})
+		return a.Threads.List(r.Context(), threads.Filter{ProjectID: project, Limit: 200})
 	}))
-	mux.HandleFunc("POST /api/tasks", handle(func(r *http.Request) (any, error) {
+	mux.HandleFunc("POST /api/threads", handle(func(r *http.Request) (any, error) {
 		var in struct {
 			ProjectID int64  `json:"project_id"`
 			Text      string `json:"text"`
@@ -99,18 +99,18 @@ func Routes(mux *http.ServeMux, d Deps) {
 		if err := decode(r, &in); err != nil {
 			return nil, err
 		}
-		return a.Tasks.Open(r.Context(), tasks.NewTask{ProjectID: in.ProjectID, Text: in.Text, By: by(in.By), Lead: in.Lead, Flow: in.Flow})
+		return a.Threads.Open(r.Context(), threads.NewThread{ProjectID: in.ProjectID, Text: in.Text, By: by(in.By), Lead: in.Lead, Flow: in.Flow})
 	}))
-	mux.HandleFunc("GET /api/tasks/{id}", handle(a.task))
-	mux.HandleFunc("GET /api/tasks/{id}/events", handle(func(r *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/threads/{id}", handle(a.thread))
+	mux.HandleFunc("GET /api/threads/{id}/events", handle(func(r *http.Request) (any, error) {
 		id, err := pathID(r, "id")
 		if err != nil {
 			return nil, err
 		}
 		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
-		return a.Tasks.Events(r.Context(), id, after)
+		return a.Threads.Events(r.Context(), id, after)
 	}))
-	mux.HandleFunc("POST /api/tasks/{id}/messages", handle(func(r *http.Request) (any, error) {
+	mux.HandleFunc("POST /api/threads/{id}/messages", handle(func(r *http.Request) (any, error) {
 		var in struct{ Text, By string }
 		id, err := pathID(r, "id")
 		if err == nil {
@@ -119,9 +119,9 @@ func Routes(mux *http.ServeMux, d Deps) {
 		if err != nil {
 			return nil, err
 		}
-		return a.Tasks.Post(r.Context(), id, in.Text, by(in.By), "")
+		return a.Threads.Post(r.Context(), id, in.Text, by(in.By), "")
 	}))
-	mux.HandleFunc("POST /api/tasks/{id}/close", handle(func(r *http.Request) (any, error) {
+	mux.HandleFunc("POST /api/threads/{id}/close", handle(func(r *http.Request) (any, error) {
 		var in struct{ By string }
 		id, err := pathID(r, "id")
 		if err == nil {
@@ -130,7 +130,7 @@ func Routes(mux *http.ServeMux, d Deps) {
 		if err != nil {
 			return nil, err
 		}
-		return nil, a.Tasks.Close(r.Context(), id, by(in.By))
+		return nil, a.Threads.Close(r.Context(), id, by(in.By))
 	}))
 	mux.HandleFunc("POST /api/questions/{id}/answer", handle(func(r *http.Request) (any, error) {
 		var in struct{ Answer, By string }
@@ -141,7 +141,7 @@ func Routes(mux *http.ServeMux, d Deps) {
 		if err != nil {
 			return nil, err
 		}
-		return nil, a.Tasks.Answer(r.Context(), id, in.Answer, by(in.By))
+		return nil, a.Threads.Answer(r.Context(), id, in.Answer, by(in.By))
 	}))
 	mux.HandleFunc("GET /api/runs/{id}/logs", handle(func(r *http.Request) (any, error) {
 		id, err := pathID(r, "id")
@@ -358,37 +358,37 @@ func (a *API) setupRoutes(mux *http.ServeMux) {
 	}))
 }
 
-// TaskDetail is a task with all that belongs to it.
-type TaskDetail struct {
-	Task      tasks.Task       `json:"task"`
-	Project   projects.Project `json:"project"`
-	Messages  []tasks.Message  `json:"messages"`
-	Questions []tasks.Question `json:"questions"`
-	// Flow is where the task's flow is, if it runs one.
-	Flow *tasks.FlowRun `json:"flow"`
-	Runs []runs.Run     `json:"runs"`
+// ThreadDetail is a thread with all that belongs to it.
+type ThreadDetail struct {
+	Thread    threads.Thread     `json:"thread"`
+	Project   projects.Project   `json:"project"`
+	Messages  []threads.Message  `json:"messages"`
+	Questions []threads.Question `json:"questions"`
+	// Flow is where the thread's flow is, if it runs one.
+	Flow *threads.FlowRun `json:"flow"`
+	Runs []runs.Run       `json:"runs"`
 }
 
-func (a *API) task(r *http.Request) (any, error) {
+func (a *API) thread(r *http.Request) (any, error) {
 	ctx := r.Context()
 	id, err := pathID(r, "id")
 	if err != nil {
 		return nil, err
 	}
-	var d TaskDetail
-	if d.Task, err = a.Tasks.Get(ctx, id); err != nil {
+	var d ThreadDetail
+	if d.Thread, err = a.Threads.Get(ctx, id); err != nil {
 		return nil, err
 	}
-	if d.Project, err = a.Projects.Get(ctx, d.Task.ProjectID); err != nil {
+	if d.Project, err = a.Projects.Get(ctx, d.Thread.ProjectID); err != nil {
 		return nil, err
 	}
-	if d.Messages, err = a.Tasks.Messages(ctx, id, 0); err != nil {
+	if d.Messages, err = a.Threads.Messages(ctx, id, 0); err != nil {
 		return nil, err
 	}
-	if d.Questions, err = a.Tasks.Questions(ctx, id); err != nil {
+	if d.Questions, err = a.Threads.Questions(ctx, id); err != nil {
 		return nil, err
 	}
-	if fr, ok, err := a.Tasks.FlowRun(ctx, id); err != nil {
+	if fr, ok, err := a.Threads.FlowRun(ctx, id); err != nil {
 		return nil, err
 	} else if ok {
 		d.Flow = &fr
@@ -403,7 +403,7 @@ func (a *API) attachment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	att, err := a.Tasks.Attachment(r.Context(), id)
+	att, err := a.Threads.Attachment(r.Context(), id)
 	if err != nil {
 		fail(w, err)
 		return
@@ -418,7 +418,7 @@ func (a *API) attachment(w http.ResponseWriter, r *http.Request) {
 	send(w, att, how)
 }
 
-func send(w http.ResponseWriter, att tasks.Attachment, how string) {
+func send(w http.ResponseWriter, att threads.Attachment, how string) {
 	w.Header().Set("Content-Type", att.MIME)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType(how, map[string]string{"filename": att.Name}))

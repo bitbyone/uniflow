@@ -5,34 +5,34 @@ import (
 	"fmt"
 
 	"github.com/bitbyone/uniflow/internal/server/core"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // Attachment is a file of a thread that a run on a worker may open: of its
-// own task, or of the one that was started from. A company agent, who reads
-// every task, may open any.
-func (s *Service) Attachment(ctx context.Context, workerID string, runID, id int64) (tasks.Attachment, error) {
+// own thread, or of the one that was started from. A company agent, who reads
+// every thread, may open any.
+func (s *Service) Attachment(ctx context.Context, workerID string, runID, id int64) (threads.Attachment, error) {
 	r, err := s.active(ctx, workerID, runID)
 	if err != nil {
-		return tasks.Attachment{}, err
+		return threads.Attachment{}, err
 	}
-	a, err := s.Tasks.Attachment(ctx, id)
+	a, err := s.Threads.Attachment(ctx, id)
 	if err != nil {
-		return tasks.Attachment{}, err
+		return threads.Attachment{}, err
 	}
-	t, err := s.Tasks.Get(ctx, r.TaskID)
+	t, err := s.Threads.Get(ctx, r.ThreadID)
 	if err != nil {
-		return tasks.Attachment{}, err
+		return threads.Attachment{}, err
 	}
-	if a.TaskID == t.ID || (t.FromTask != 0 && a.TaskID == t.FromTask) {
+	if a.ThreadID == t.ID || (t.FromThread != 0 && a.ThreadID == t.FromThread) {
 		return a, nil
 	}
 	p, err := s.Projects.Get(ctx, t.ProjectID)
 	if err != nil {
-		return tasks.Attachment{}, err
+		return threads.Attachment{}, err
 	}
 	if !p.Room {
-		return tasks.Attachment{}, fmt.Errorf("attachment %d is not in your thread: %w", id, core.ErrNotFound)
+		return threads.Attachment{}, fmt.Errorf("attachment %d is not in your thread: %w", id, core.ErrNotFound)
 	}
 	return a, nil
 }

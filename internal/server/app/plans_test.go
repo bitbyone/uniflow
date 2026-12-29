@@ -10,7 +10,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // fakeChannels is Slack's channels.
@@ -58,7 +58,7 @@ const paymentsPlan = `{"kind": "uniflow.plan/v1", "summary": "Project payments w
   {"kind": "uniflow.slack-channel/v1", "name": "payments", "invite": ["jan"]},
   {"kind": "uniflow.project/v1", "name": "payments", "env": "dev", "slack_channel": "#payments",
    "repos": [{"url": "https://github.com/example/payments.git", "base_branch": "main"}], "lead": "engineer"},
-  {"kind": "uniflow.task/v1", "project": "payments", "text": "Set CI up"}]}`
+  {"kind": "uniflow.thread/v1", "project": "payments", "text": "Set CI up"}]}`
 
 func planArgs(t *testing.T, plan string) protocol.PlanArgs {
 	var m map[string]any
@@ -70,7 +70,7 @@ func planArgs(t *testing.T, plan string) protocol.PlanArgs {
 
 func TestACompanyAgentProposesAPlanThePersonAppliesFromTheThread(t *testing.T) {
 	f, ch := roomFixture(t)
-	task := f.open("Make me a project payments")
+	thread := f.open("Make me a project payments")
 	run := f.gw.lastStart(t)
 	f.started(run.RunID)
 	if !strings.Contains(run.Prompt, "# You work for the whole company") {
@@ -86,12 +86,12 @@ func TestACompanyAgentProposesAPlanThePersonAppliesFromTheThread(t *testing.T) {
 	if res := f.call(run.RunID, protocol.ToolProposePlan, planArgs(t, paymentsPlan)); res != nil {
 		t.Fatalf("propose_plan answered before the person did: %+v", res)
 	}
-	q := f.openQuestion(task.ID)
+	q := f.openQuestion(thread.ID)
 	if !strings.Contains(q.Text, "add project *payments*: env dev") || len(q.Options) != 2 {
 		t.Fatalf("question %+v", q)
 	}
 
-	f.must(f.d.Tasks.Answer(f.ctx, q.ID, "Apply", "jan"))
+	f.must(f.d.Threads.Answer(f.ctx, q.ID, "Apply", "jan"))
 
 	got := f.gw.lastResult(t)
 	if !strings.Contains(got.Text, "The person applied plan") || !strings.Contains(got.Text, "add uniflow.project/v1 payments") {
@@ -107,9 +107,9 @@ func TestACompanyAgentProposesAPlanThePersonAppliesFromTheThread(t *testing.T) {
 	if made.SlackChannel != "CPAYMENTS" || made.Persona != "engineer" || ch.invited["CPAYMENTS"][0] != "jan" {
 		t.Fatalf("project %+v, invited %v", made, ch.invited)
 	}
-	ts, _ := f.d.Tasks.List(f.ctx, tasks.Filter{ProjectID: made.ID})
+	ts, _ := f.d.Threads.List(f.ctx, threads.Filter{ProjectID: made.ID})
 	if len(ts) != 1 || ts[0].Title != "Set CI up" {
-		t.Fatalf("tasks of payments %+v", ts)
+		t.Fatalf("threads of payments %+v", ts)
 	}
 	all, _ := f.d.Plans.List(f.ctx)
 	if all[0].State != plans.StateApplied || all[0].DecidedBy != "jan" {
@@ -125,7 +125,7 @@ func TestAPlanThatDoesNotHoldIsRefusedWithWhy(t *testing.T) {
 
 	why := f.callErr(run.RunID, protocol.ToolProposePlan, planArgs(t, `{"kind": "uniflow.plan/v1", "summary": "x", "steps": [
 		{"kind": "uniflow.project/v1", "name": "x", "env": "nowhere", "lead": "nobody"},
-		{"kind": "uniflow.task/v1", "project": "y", "text": "go"},
+		{"kind": "uniflow.thread/v1", "project": "y", "text": "go"},
 		{"kind": "uniflow.repo/v1"}]}`))
 
 	for _, want := range []string{"env nowhere is on no worker", "there is no persona nobody", "there is no project y", `no step is of kind "uniflow.repo/v1"`} {
@@ -137,12 +137,12 @@ func TestAPlanThatDoesNotHoldIsRefusedWithWhy(t *testing.T) {
 
 func TestAPersonWhoWritesBackLeavesThePlanUndone(t *testing.T) {
 	f, _ := roomFixture(t)
-	task := f.open("Make me a project payments")
+	thread := f.open("Make me a project payments")
 	run := f.gw.lastStart(t)
 	f.started(run.RunID)
 	f.call(run.RunID, protocol.ToolProposePlan, planArgs(t, paymentsPlan))
 
-	_, err := f.d.Tasks.Post(f.ctx, task.ID, "Call it billing instead", "jan", "")
+	_, err := f.d.Threads.Post(f.ctx, thread.ID, "Call it billing instead", "jan", "")
 	f.must(err)
 
 	if got := f.gw.lastResult(t); !strings.Contains(got.Text, "did not apply the plan, and wrote: Call it billing instead") {

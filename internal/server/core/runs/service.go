@@ -19,7 +19,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/mcps"
 	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // startGrace is how long a worker may take to report a run it was given
@@ -32,7 +32,7 @@ type Deps struct {
 	Pub       core.Publisher
 	Gateway   Gateway
 	Renderer  Renderer
-	Tasks     *tasks.Service
+	Threads   *threads.Service
 	Projects  *projects.Service
 	Config    *config.Service
 	Fleet     *fleet.Service
@@ -62,8 +62,8 @@ func (s *Service) commit(ctx context.Context, fn func(ctx context.Context) error
 
 func (s *Service) Get(ctx context.Context, id int64) (Run, error) { return s.Store.GetRun(ctx, id) }
 
-func (s *Service) List(ctx context.Context, taskID int64) ([]Run, error) {
-	return s.Store.ListRuns(ctx, taskID)
+func (s *Service) List(ctx context.Context, threadID int64) ([]Run, error) {
+	return s.Store.ListRuns(ctx, threadID)
 }
 
 func (s *Service) Logs(ctx context.Context, runID, afterID int64, limit int) ([]LogLine, error) {
@@ -102,14 +102,14 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-// tasks.Hooks.
+// threads.Hooks.
 
-// TaskOpened puts the task's lead to work: the persona it names, or the
+// ThreadOpened puts the thread's lead to work: the persona it names, or the
 // project's lead, which it then names.
-func (s *Service) TaskOpened(ctx context.Context, t tasks.Task) error {
+func (s *Service) ThreadOpened(ctx context.Context, t threads.Thread) error {
 	p, err := s.Projects.Get(ctx, t.ProjectID)
 	if err != nil {
-		return fmt.Errorf("project of task %d: %w", t.ID, err)
+		return fmt.Errorf("project of thread %d: %w", t.ID, err)
 	}
 	if t.Flow, err = s.pickFlow(ctx, t, p); err != nil {
 		return err
@@ -119,7 +119,7 @@ func (s *Service) TaskOpened(ctx context.Context, t tasks.Task) error {
 	}
 	if t.Lead == "" {
 		t.Lead = p.Persona
-		if err := s.Tasks.SetLead(ctx, t.ID, t.Lead); err != nil {
+		if err := s.Threads.SetLead(ctx, t.ID, t.Lead); err != nil {
 			return err
 		}
 	}
@@ -135,7 +135,7 @@ func (s *Service) TaskOpened(ctx context.Context, t tasks.Task) error {
 
 // HumanMessage gets the person's message to the persona it names, else
 // to the lead.
-func (s *Service) HumanMessage(ctx context.Context, t tasks.Task, m tasks.Message) error {
+func (s *Service) HumanMessage(ctx context.Context, t threads.Thread, m threads.Message) error {
 	tm, err := s.team(ctx, t.ID)
 	if err != nil {
 		return err
@@ -149,15 +149,15 @@ func (s *Service) HumanMessage(ctx context.Context, t tasks.Task, m tasks.Messag
 	if _, ok, err := s.activeRunOf(ctx, t.ID, tm.lead); err != nil {
 		return err
 	} else if !ok {
-		// The lead is at work while anyone is: it ends the task.
-		if err := s.TaskOpened(ctx, tm.task); err != nil {
+		// The lead is at work while anyone is: it ends the thread.
+		if err := s.ThreadOpened(ctx, tm.thread); err != nil {
 			return err
 		}
 	}
 	return s.reach(ctx, tm, cmp.Or(m.To, tm.lead), m.Author.DisplayName)
 }
 
-func (s *Service) QuestionAnswered(ctx context.Context, q tasks.Question, m tasks.Message) error {
+func (s *Service) QuestionAnswered(ctx context.Context, q threads.Question, m threads.Message) error {
 	if q.RunID == 0 && strings.HasPrefix(q.CallID, "flow") {
 		return s.flowAnswered(ctx, q)
 	}
@@ -177,12 +177,12 @@ func (s *Service) QuestionAnswered(ctx context.Context, q tasks.Question, m task
 	return nil
 }
 
-func (s *Service) TaskClosed(ctx context.Context, t tasks.Task) error {
-	if fr, ok, err := s.Tasks.FlowRun(ctx, t.ID); err != nil {
+func (s *Service) ThreadClosed(ctx context.Context, t threads.Thread) error {
+	if fr, ok, err := s.Threads.FlowRun(ctx, t.ID); err != nil {
 		return err
 	} else if ok && fr.Active() {
 		fr.Step, fr.Ended = "", "closed"
-		if err := s.Tasks.SaveFlowRun(ctx, fr); err != nil {
+		if err := s.Threads.SaveFlowRun(ctx, fr); err != nil {
 			return err
 		}
 	}
@@ -213,8 +213,8 @@ func (s *Service) end(ctx context.Context, r Run, state State, summary, why stri
 	if err := s.update(ctx, r); err != nil {
 		return err
 	}
-	if err := s.Tasks.Record(ctx, tasks.Event{TaskID: r.TaskID, RunID: r.ID, Kind: tasks.EventRunEnded, Actor: r.Persona, ActorKind: tasks.AuthorAgent,
-		Summary: fmt.Sprintf("%s %s", r.Persona, state), Data: tasks.EventData(map[string]any{"state": state, "error": r.Error, "summary": summary, "usage": r.Usage})}); err != nil {
+	if err := s.Threads.Record(ctx, threads.Event{ThreadID: r.ThreadID, RunID: r.ID, Kind: threads.EventRunEnded, Actor: r.Persona, ActorKind: threads.AuthorAgent,
+		Summary: fmt.Sprintf("%s %s", r.Persona, state), Data: threads.EventData(map[string]any{"state": state, "error": r.Error, "summary": summary, "usage": r.Usage})}); err != nil {
 		return err
 	}
 	if onWorker {
@@ -231,7 +231,7 @@ func (s *Service) update(ctx context.Context, r Run) error {
 	if err := s.Store.UpdateRun(ctx, r); err != nil {
 		return err
 	}
-	core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveRunUpdated, TaskID: r.TaskID, ID: r.ID})
+	core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveRunUpdated, ThreadID: r.ThreadID, ID: r.ID})
 	return nil
 }
 
@@ -251,19 +251,19 @@ func (s *Service) after(txCtx context.Context, what string, r Run, f func(ctx co
 // unread lists the messages for the run's persona it has not read: those
 // addressed to it, and for the lead the person's to the thread. Answers to
 // its questions reached it as tool results.
-func (s *Service) unread(ctx context.Context, r Run) ([]tasks.Message, error) {
-	tm, err := s.team(ctx, r.TaskID)
+func (s *Service) unread(ctx context.Context, r Run) ([]threads.Message, error) {
+	tm, err := s.team(ctx, r.ThreadID)
 	if err != nil {
 		return nil, err
 	}
-	ms, err := s.Tasks.Messages(ctx, r.TaskID, r.ReadCursor)
+	ms, err := s.Threads.Messages(ctx, r.ThreadID, r.ReadCursor)
 	if err != nil {
 		return nil, err
 	}
-	var out []tasks.Message
+	var out []threads.Message
 	for _, m := range ms {
-		mine := m.Author.Kind == tasks.AuthorAgent && m.Author.Name == r.Persona
-		forMe := m.To == r.Persona || (m.To == "" && m.Author.Kind == tasks.AuthorHuman && r.Persona == tm.lead)
+		mine := m.Author.Kind == threads.AuthorAgent && m.Author.Name == r.Persona
+		forMe := m.To == r.Persona || (m.To == "" && m.Author.Kind == threads.AuthorHuman && r.Persona == tm.lead)
 		if m.QuestionID == nil && !mine && forMe {
 			out = append(out, m)
 		}

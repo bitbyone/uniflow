@@ -1,4 +1,4 @@
-// Command uniflow is the control plane: tasks, Slack, the web UI and the
+// Command uniflow is the control plane: threads, Slack, the web UI and the
 // workers' connections.
 //
 //	uniflow start [--config DIR] [--listen ADDR] [--memory]

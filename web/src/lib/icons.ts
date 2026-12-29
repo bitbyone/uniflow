@@ -2,7 +2,6 @@
 // the UI works without reaching a CDN. Add one here to use it in <wa-icon>.
 import { registerIconLibrary } from '@awesome.me/webawesome'
 
-import listCheck from '@fortawesome/fontawesome-free/svgs/solid/list-check.svg?raw'
 import server from '@fortawesome/fontawesome-free/svgs/solid/server.svg?raw'
 import folderOpen from '@fortawesome/fontawesome-free/svgs/solid/folder-open.svg?raw'
 import robot from '@fortawesome/fontawesome-free/svgs/solid/robot.svg?raw'
@@ -41,11 +40,13 @@ import gripVertical from '@fortawesome/fontawesome-free/svgs/solid/grip-vertical
 import globe from '@fortawesome/fontawesome-free/svgs/solid/globe.svg?raw'
 import eye from '@fortawesome/fontawesome-free/svgs/solid/eye.svg?raw'
 import plug from '@fortawesome/fontawesome-free/svgs/solid/plug.svg?raw'
+import chevronUp from '@fortawesome/fontawesome-free/svgs/solid/chevron-up.svg?raw'
 import chevronDown from '@fortawesome/fontawesome-free/svgs/solid/chevron-down.svg?raw'
 import chevronRight from '@fortawesome/fontawesome-free/svgs/solid/chevron-right.svg?raw'
 import magnifyingGlass from '@fortawesome/fontawesome-free/svgs/solid/magnifying-glass.svg?raw'
 import ellipsis from '@fortawesome/fontawesome-free/svgs/solid/ellipsis.svg?raw'
 import bolt from '@fortawesome/fontawesome-free/svgs/solid/bolt.svg?raw'
+import message from '@fortawesome/fontawesome-free/svgs/solid/message.svg?raw'
 import commentDots from '@fortawesome/fontawesome-free/svgs/solid/comment-dots.svg?raw'
 import coins from '@fortawesome/fontawesome-free/svgs/solid/coins.svg?raw'
 import folder from '@fortawesome/fontawesome-free/svgs/solid/folder.svg?raw'
@@ -67,7 +68,6 @@ import paperclip from '@fortawesome/fontawesome-free/svgs/solid/paperclip.svg?ra
 import slack from '@fortawesome/fontawesome-free/svgs/brands/slack.svg?raw'
 
 const icons: Record<string, string> = {
-  'list-check': listCheck,
   'server': server,
   'folder-open': folderOpen,
   'robot': robot,
@@ -108,11 +108,13 @@ const icons: Record<string, string> = {
   'eye': eye,
   'plug': plug,
   'slack': slack,
+  'chevron-up': chevronUp,
   'chevron-down': chevronDown,
   'chevron-right': chevronRight,
   'magnifying-glass': magnifyingGlass,
   'ellipsis': ellipsis,
   'bolt': bolt,
+  message,
   'comment-dots': commentDots,
   'coins': coins,
   'folder': folder,

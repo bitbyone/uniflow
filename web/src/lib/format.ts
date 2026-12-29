@@ -1,4 +1,4 @@
-import type { TaskState } from './types'
+import type { ThreadState } from './types'
 
 // tokens says a count of tokens shortly: 950, 25k, 1.2M.
 export function tokens(n: number): string {
@@ -16,7 +16,7 @@ export function pct(used: number, total: number): number {
   return total ? Math.round((used / total) * 100) : 0
 }
 
-// What a state says, whatever has it: a task, a run, a plan, a machine.
+// What a state says, whatever has it: a thread, a run, a plan, a machine.
 // Its colours are the tokens --uf-<tone>-*.
 export type Tone = 'done' | 'failed' | 'active' | 'waiting' | 'idle'
 
@@ -27,8 +27,8 @@ const states: Record<string, [Tone, string]> = {
   online: ['done', 'Online'], offline: ['idle', 'Offline'],
 }
 
-export const stateTone = (s: TaskState | string): Tone => states[s]?.[0] ?? 'idle'
-export const stateLabel = (s: TaskState | string) => states[s]?.[1] ?? s.replaceAll('_', ' ').toLowerCase()
+export const stateTone = (s: ThreadState | string): Tone => states[s]?.[0] ?? 'idle'
+export const stateLabel = (s: ThreadState | string) => states[s]?.[1] ?? s.replaceAll('_', ' ').toLowerCase()
 
 // emoji turns the few Slack shortcodes personas use into characters.
 const shortcodes: Record<string, string> = {

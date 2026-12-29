@@ -9,16 +9,16 @@ export const queryClient = new QueryClient({
 })
 
 export const keys = {
-  tasks: ['tasks'] as const,
-  task: (id: number) => ['tasks', id] as const,
-  taskEvents: (id: number) => ['tasks', id, 'events'] as const,
+  threads: ['threads'] as const,
+  thread: (id: number) => ['threads', id] as const,
+  threadEvents: (id: number) => ['threads', id, 'events'] as const,
   logs: (run: number) => ['runs', run, 'logs'] as const,
   workers: ['workers'] as const,
   tokens: ['tokens'] as const,
   projects: ['projects'] as const,
-  // A project's own: its tasks and its overview, refetched as its tasks
+  // A project's own: its threads and its overview, refetched as its threads
   // change.
-  projectTasks: (id: number) => ['projects', id, 'tasks'] as const,
+  projectThreads: (id: number) => ['projects', id, 'threads'] as const,
   projectOverview: (id: number) => ['projects', id, 'overview'] as const,
   personas: ['personas'] as const,
   faces: ['faces'] as const,
@@ -47,14 +47,14 @@ export const keys = {
 }
 
 export const q = {
-  tasks: () => queryOptions({ queryKey: keys.tasks, queryFn: async () => (await api.tasks()) ?? [] }),
-  task: (id: number) => queryOptions({ queryKey: keys.task(id), queryFn: () => api.task(id) }),
-  taskEvents: (id: number) => queryOptions({ queryKey: keys.taskEvents(id), queryFn: async () => (await api.taskEvents(id)) ?? [] }),
+  threads: () => queryOptions({ queryKey: keys.threads, queryFn: async () => (await api.threads()) ?? [] }),
+  thread: (id: number) => queryOptions({ queryKey: keys.thread(id), queryFn: () => api.thread(id) }),
+  threadEvents: (id: number) => queryOptions({ queryKey: keys.threadEvents(id), queryFn: async () => (await api.threadEvents(id)) ?? [] }),
   logs: (run: number) => queryOptions({ queryKey: keys.logs(run), queryFn: async () => (await api.logs(run)) ?? [] }),
   workers: () => queryOptions({ queryKey: keys.workers, queryFn: async () => (await api.workers()) ?? [] }),
   tokens: () => queryOptions({ queryKey: keys.tokens, queryFn: async () => (await api.tokens()) ?? [] }),
   projects: () => queryOptions({ queryKey: keys.projects, queryFn: async () => (await api.projects()) ?? [] }),
-  projectTasks: (id: number) => queryOptions({ queryKey: keys.projectTasks(id), queryFn: async () => (await api.tasks(id)) ?? [] }),
+  projectThreads: (id: number) => queryOptions({ queryKey: keys.projectThreads(id), queryFn: async () => (await api.threads(id)) ?? [] }),
   projectOverview: (id: number) => queryOptions({ queryKey: keys.projectOverview(id), queryFn: () => api.projectOverview(id) }),
   blocks: () => queryOptions({ queryKey: keys.blocks, queryFn: () => api.blocks() }),
   preview: (project: number, persona: string) => queryOptions({ queryKey: keys.preview(project, persona), queryFn: () => api.preview(project, persona) }),

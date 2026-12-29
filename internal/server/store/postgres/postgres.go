@@ -1,5 +1,5 @@
 // Package postgres is uniflow's store: its configuration - settings,
-// personas, projects, workers, tokens - and its state - tasks, messages,
+// personas, projects, workers, tokens - and its state - threads, messages,
 // questions, runs, plans (ADR 0021). Migrations are embedded and applied
 // on open; a transaction travels in the context.
 package postgres

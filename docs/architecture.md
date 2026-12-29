@@ -7,8 +7,8 @@ file in the same pull request and comes with an ADR.
 
 ## What it is
 
-A person talks to AI agents in Slack: one project per channel, and one task
-per thread. Agents run in [unibox](https://github.com/bitbyone/unibox)
+A person talks to AI agents in Slack: one project per channel, and a
+thread for each thing to talk over or have done. Agents run in [unibox](https://github.com/bitbyone/unibox)
 sandboxes on the person's machines, ask when they need a decision, and say
 when they are done. A web UI is used for monitoring, debugging and
 configuration.
@@ -37,11 +37,11 @@ flowchart LR
    Only `internal/server/app` wires things together.
 3. **Slices form a DAG, lower to higher:** `config`, `projects`, `fleet`,
    `knowledge`, `mcps` → `blocks` →
-   `tasks` → `plans` → `runs`. A lower slice that has to trigger a higher one
+   `threads` → `plans` → `runs`. A lower slice that has to trigger a higher one
    declares a hook interface, and the higher one implements it.
 4. **Configuration and state live in PostgreSQL.** Settings, personas,
    projects, the worker registry, the tokens handed to the workers and the
-   sign-ins to MCP servers (both sealed by `token.key`) are tables beside tasks, messages and runs,
+   sign-ins to MCP servers (both sealed by `token.key`) are tables beside threads, messages and runs,
    which refer to them by foreign keys; one transaction changes both
    ([ADR 0021](adr/0021-configuration-lives-in-postgresql.md)). The
    machine keeps only `uniflow.yaml` and `token.key`. Git and unibox own repositories and
@@ -57,7 +57,7 @@ flowchart LR
    ([ADR 0023](adr/0023-agents-use-mcp-servers-through-uniflow.md)). No agent changes uniflow's configuration: company
    agents propose plans, which the person applies
    ([ADR 0020](adr/0020-agents-plan-uniflows-configuration-the-person-applies.md)). They work in rooms, channels outside the
-   projects, see all of uniflow and start tasks in its projects
+   projects, see all of uniflow and start threads in its projects
    ([ADR 0029](adr/0029-company-agents-work-in-rooms.md)).
 6. **Everything is configured in the web UI** and takes effect without a
    restart: Slack, Kroki, projects, personas, and each worker's settings,
@@ -93,13 +93,13 @@ flowchart LR
 | `core/blocks` | what personas are told and given: texts, skills, documents, MCP servers and groups of them, placed at the company, a persona, a project and a persona in a project, turned off or replaced below (ADR 0028); the placeholders in texts and their values (ADR 0032) |
 | `core/plans` | uniflow's configuration as plans: checked, proposed, applied (ADR 0020) |
 | `core/fleet` | worker registry: registration, approval, settings; live status, metrics and machine; the tokens handed to the workers, the agents' sign-ins, what each machine lacks |
-| `core/tasks` | tasks, their thread (messages and their attachments), open questions, closing |
+| `core/threads` | threads: their messages and attachments, open questions, closing |
 | `core/runs` | agent runs: queue, dispatch, prompt, the preview of what a persona is given and the tokens it takes (ADR 0025), tool calls, message delivery, the MCP servers each run got and its calls to them |
 | `internal/server/store` | `postgres` (configuration and state), `memstore` (both, in memory, for tests); `sealed` seals the secrets kept with `token.key`; `files` imports the YAML files of an earlier uniflow once; `localdb` starts a PostgreSQL container when no database is configured |
 | `internal/server/hub` | worker WebSocket connections |
 | `internal/server/bus` | in-process live events (SSE, Slack) |
 | `internal/server/api` | REST, SSE, the embedded SPA |
-| `internal/server/slack` | Slack adapter: thread ↔ task, persona posts, buttons, status message; makes the personas' own Slack apps (ADR 0033) |
+| `internal/server/slack` | Slack adapter: thread ↔ Slack thread, persona posts, buttons, status message; makes the personas' own Slack apps (ADR 0033) |
 | `internal/server/gitrepo` | reads the repositories skills and documents come from, with the machine's git |
 | `internal/server/mcpclient` | speaks to MCP servers, signs in to them with OAuth, searches the public MCP registry |
 | `internal/server/render` | Kroki client |
@@ -117,12 +117,18 @@ flowchart LR
 | `kit/` | uniflow's sbx kit: the ACP adapters for Claude Code and Codex, and the network policy that reaches the worker |
 | `web/` | the web UI: SvelteKit SPA with TanStack Query and Web Awesome ([ADR 0007](adr/0007-web-ui-stack.md)), with its own tokens and components ([ADR 0026](adr/0026-the-web-ui-has-a-design-system.md)), embedded with `//go:embed` |
 
-## How a task goes
+## How a thread goes
 
-1. A top-level message in a project's channel (or *New task* in the web UI)
-   creates a task. Later an orchestrator agent will decide what such a
+A *thread* is a conversation of people and agents, with the work done in it.
+Each time an agent is started in one is a *run*, and each time it is given
+something to answer within a run is a *turn*; the person is shown the agents,
+not these. A *task* of unibox is the sandboxed directory of one run
+([ADR 0036](adr/0036-tasks-are-called-threads.md)).
+
+1. A top-level message in a project's channel (or *New thread* in the web UI)
+   creates a thread. Later an orchestrator agent will decide what such a
    message is.
-2. `runs` queues a run of the task's lead (the project's, or the persona
+2. `runs` queues a run of the thread's lead (the project's, or the persona
    of its team the first message names) and dispatches it to a
    worker with free capacity whose machine has the project's env with
    uniflow's kit. The worker runs `unibox run --spec … --acp`: a fresh
@@ -140,12 +146,12 @@ flowchart LR
    ([ADR 0025](adr/0025-a-person-sees-all-a-persona-is-given.md)).
    What uniflow itself says in it is texts the person can read and change
    ([ADR 0027](adr/0027-what-uniflow-tells-agents-is-the-persons-to-change.md)).
-   The lead's runs work on the task's branch, `uniflow/task-<id>`,
-   another persona's on `uniflow/task-<id>-<persona>`; the worker makes
+   The lead's runs work on the thread's branch, `uniflow/thread-<id>`,
+   another persona's on `uniflow/thread-<id>-<persona>`; the worker makes
    one from the base branch when the forge has none yet (ADR 0015).
    The lead hands work to the project's team with `delegate`, each
    persona in runs of its own, and they write with `send_message`; a
-   persona's `finish` goes back to the lead, the lead's ends the task
+   persona's `finish` goes back to the lead, the lead's ends the thread
    ([ADR 0017](adr/0017-a-team-works-a-task-led-by-one-persona.md)).
 3. The agent works and reports through tools: `update_status`,
    `ask_human` (which blocks until answered, and offers answers as
@@ -155,25 +161,25 @@ flowchart LR
    worker reads in the sandbox; [ADR 0034](adr/0034-agents-post-pictures-from-their-sandbox.md)),
    `open_attachment` (a file of the thread, which the worker puts beside the
    repositories; [ADR 0035](adr/0035-people-send-agents-files.md)), `delegate`, `send_message`, `finish`.
-   A project's flow, if the task runs one, sets instead whose step comes
+   A project's flow, if the thread runs one, sets instead whose step comes
    when, by each step's outcome, with bounded loops and the person's
    answers between ([ADR 0019](adr/0019-projects-run-flows-and-personas-remember.md)).
-   Every step of a task, its messages, runs, tool calls and turns, is
+   Every step of a thread, its messages, runs, tool calls and turns, is
    kept as an event of it, which the web UI draws as the personas'
    collaboration ([ADR 0018](adr/0018-a-task-keeps-the-steps-it-went-through.md)).
-4. Messages in the task's thread go to the running agent they are for:
+4. Messages in the thread go to the running agent they are for:
    the persona one names, else the lead. The server pushes
    them to the worker, the worker tells the agent in its next turn, and the
    agent reads them with `read_messages`. Within a turn, every other
    tool's result says that messages wait, and `finish` is refused until
    they are read. A reply while a question is open answers it.
-5. The task ends when the agent calls `finish`, or when the person closes
+5. The thread ends when the agent calls `finish`, or when the person closes
    it. The worker then ends the session and removes the unibox task. A new
-   message in the thread of a finished task starts a fresh run.
+   message in a finished thread starts a fresh run.
 
-Task states: `QUEUED → RUNNING ⇄ WAITING_HUMAN → DONE | FAILED`; a new message
-reopens a `DONE` or `FAILED` task
-(`core/tasks/state.go`).
+Thread states: `QUEUED → RUNNING ⇄ WAITING_HUMAN → DONE | FAILED`; a new message
+reopens a `DONE` or `FAILED` thread
+(`core/threads/state.go`).
 
 ## Not decided yet
 

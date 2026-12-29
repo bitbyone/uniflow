@@ -20,20 +20,20 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/app"
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 	"github.com/bitbyone/uniflow/internal/server/slack"
 	"github.com/bitbyone/uniflow/internal/server/store/memstore"
 )
 
-func TestATopLevelMessageInAProjectChannelOpensATask(t *testing.T) {
+func TestATopLevelMessageInAProjectChannelOpensAThread(t *testing.T) {
 	f := newFixture(t)
 
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Add dark mode", TS: "100.1"}))
 
-	got, err := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
+	got, err := f.d.Threads.BySlack(f.ctx, "C1", "100.1")
 	f.must(err)
 	if got.Title != "Add dark mode" || got.CreatedBy != "Jan" {
-		t.Fatalf("task %+v", got)
+		t.Fatalf("thread %+v", got)
 	}
 }
 
@@ -42,23 +42,23 @@ func TestMessagesInOtherChannelsAreIgnored(t *testing.T) {
 
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C-random", User: "U1", Text: "lunch?", TS: "1.1"}))
 
-	ts, err := f.d.Tasks.List(f.ctx, tasks.Filter{})
+	ts, err := f.d.Threads.List(f.ctx, threads.Filter{})
 	f.must(err)
 	if len(ts) != 0 {
-		t.Fatalf("tasks %+v", ts)
+		t.Fatalf("threads %+v", ts)
 	}
 }
 
 func TestAnAgentsQuestionIsPostedInTheThreadAsThePersonaWithButtons(t *testing.T) {
 	f := newFixture(t)
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Pick a DB", TS: "100.1"}))
-	task, _ := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
-	run := f.startRun(task.ID)
+	thread, _ := f.d.Threads.BySlack(f.ctx, "C1", "100.1")
+	run := f.startRun(thread.ID)
 
 	_, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "c1", RunID: run, Tool: protocol.ToolAskHuman,
 		Args: json.RawMessage(`{"question":"Postgres or SQLite?","options":["Postgres","SQLite"]}`)})
 	f.must(err)
-	f.syncAll(task.ID)
+	f.syncAll(thread.ID)
 
 	post := f.api.find(t, "Postgres or SQLite?")
 	if post.Get("thread_ts") != "100.1" || post.Get("username") != "Engineer" || !strings.Contains(post.Get("blocks"), `"value":"`) {
@@ -73,14 +73,14 @@ func TestAnAgentsQuestionIsPostedInTheThreadAsThePersonaWithButtons(t *testing.T
 func TestChoicesThatSayMoreAreListedAboveTheirButtons(t *testing.T) {
 	f := newFixture(t)
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Pick a DB", TS: "100.1"}))
-	task, _ := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
-	run := f.startRun(task.ID)
+	thread, _ := f.d.Threads.BySlack(f.ctx, "C1", "100.1")
+	run := f.startRun(thread.ID)
 	_, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "c1", RunID: run, Tool: protocol.ToolAskHuman,
 		Args: json.RawMessage(`{"question":"Which store?","choices":[
 			{"label":"Postgres","detail":"**Durable**, see [docs](https://postgresql.org)"},
 			{"label":"SQLite","detail":"One file, no server"}]}`)})
 	f.must(err)
-	f.syncAll(task.ID)
+	f.syncAll(thread.ID)
 
 	b := f.api.find(t, "Which store?").Get("blocks")
 	for _, want := range []string{
@@ -97,30 +97,30 @@ func TestChoicesThatSayMoreAreListedAboveTheirButtons(t *testing.T) {
 func TestClickingAnOptionAnswersTheQuestion(t *testing.T) {
 	f := newFixture(t)
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Pick a DB", TS: "100.1"}))
-	task, _ := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
-	run := f.startRun(task.ID)
+	thread, _ := f.d.Threads.BySlack(f.ctx, "C1", "100.1")
+	run := f.startRun(thread.ID)
 	_, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "c1", RunID: run, Tool: protocol.ToolAskHuman,
 		Args: json.RawMessage(`{"question":"Which?","options":["Postgres"]}`)})
 	f.must(err)
-	qs, _ := f.d.Tasks.Questions(f.ctx, task.ID)
+	qs, _ := f.d.Threads.Questions(f.ctx, thread.ID)
 
 	f.must(f.slack.HandleAction(f.ctx, "uniflow_answer_0", fmt.Sprintf("%d|Postgres", qs[0].ID), "U1"))
 
-	qs, _ = f.d.Tasks.Questions(f.ctx, task.ID)
+	qs, _ = f.d.Threads.Questions(f.ctx, thread.ID)
 	if qs[0].Answer != "Postgres" || qs[0].AnsweredBy != "Jan" {
 		t.Fatalf("question %+v", qs[0])
 	}
 }
 
-func TestAThreadReplyGoesToTheTaskAndIsNotEchoed(t *testing.T) {
+func TestAThreadReplyGoesToTheThreadAndIsNotEchoed(t *testing.T) {
 	f := newFixture(t)
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Pick a DB", TS: "100.1"}))
-	task, _ := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
+	thread, _ := f.d.Threads.BySlack(f.ctx, "C1", "100.1")
 
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "SQLite please", TS: "100.2", ThreadTS: "100.1"}))
-	f.syncAll(task.ID)
+	f.syncAll(thread.ID)
 
-	ms, _ := f.d.Tasks.Messages(f.ctx, task.ID, 0)
+	ms, _ := f.d.Threads.Messages(f.ctx, thread.ID, 0)
 	if last := ms[len(ms)-1]; last.Text != "SQLite please" {
 		t.Fatalf("last message %+v", last)
 	}
@@ -134,12 +134,12 @@ func TestAThreadReplyGoesToTheTaskAndIsNotEchoed(t *testing.T) {
 func TestAPictureIsPostedInTheThreadWithWhoseItIs(t *testing.T) {
 	f := newFixture(t)
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Show me", TS: "100.1"}))
-	task, _ := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
-	from := tasks.Author{Kind: tasks.AuthorAgent, Name: "engineer", DisplayName: "Engineer"}
-	_, err := f.d.Tasks.Say(f.ctx, task.ID, from, "The new page", &tasks.Attachment{Name: "shot.png", MIME: "image/png", Data: []byte("png")})
+	thread, _ := f.d.Threads.BySlack(f.ctx, "C1", "100.1")
+	from := threads.Author{Kind: threads.AuthorAgent, Name: "engineer", DisplayName: "Engineer"}
+	_, err := f.d.Threads.Say(f.ctx, thread.ID, from, "The new page", &threads.Attachment{Name: "shot.png", MIME: "image/png", Data: []byte("png")})
 	f.must(err)
 
-	f.syncAll(task.ID)
+	f.syncAll(thread.ID)
 
 	if len(f.api.files) != 1 {
 		t.Fatalf("%d files", len(f.api.files))
@@ -153,14 +153,14 @@ func TestAPictureIsPostedInTheThreadWithWhoseItIs(t *testing.T) {
 func TestTheStatusIsOneMessageEditedInPlace(t *testing.T) {
 	f := newFixture(t)
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Go", TS: "100.1"}))
-	task, _ := f.d.Tasks.BySlackThread(f.ctx, "C1", "100.1")
-	run := f.startRun(task.ID)
+	thread, _ := f.d.Threads.BySlack(f.ctx, "C1", "100.1")
+	run := f.startRun(thread.ID)
 
 	for _, s := range []string{"Reading", "Testing"} {
 		_, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: s, RunID: run, Tool: protocol.ToolUpdateStatus,
 			Args: json.RawMessage(`{"text":"` + s + `"}`)})
 		f.must(err)
-		f.must(f.slack.Sync(f.ctx, core.LiveEvent{Kind: core.LiveTaskUpdated, TaskID: task.ID}))
+		f.must(f.slack.Sync(f.ctx, core.LiveEvent{Kind: core.LiveThreadUpdated, ThreadID: thread.ID}))
 	}
 
 	statusPosts := 0
@@ -195,7 +195,7 @@ func newFixture(t *testing.T) *fixture {
 	_, err := f.d.Projects.Save(f.ctx, projects.Project{Name: "web", SlackChannel: "C1", Env: "dev", Persona: "engineer"})
 	f.must(err)
 	f.slack = slack.New(slack.Deps{
-		API: f.api.client("xoxb-test"), Tasks: f.d.Tasks, Projects: f.d.Projects, Personas: f.d.Config, Guard: f.d.Runs,
+		API: f.api.client("xoxb-test"), Threads: f.d.Threads, Projects: f.d.Projects, Personas: f.d.Config, Guard: f.d.Runs,
 		Manager: slack.Manager{Token: "xoxp-test", URL: f.api.srv.URL + "/"},
 		Dial:    func(_, bot string) (slack.API, *socketmode.Client) { return f.api.client(bot), nil },
 		Public:  func() string { return f.public }, Log: log,
@@ -211,8 +211,8 @@ func (f *fixture) must(err error) {
 	}
 }
 
-// startRun puts the task's queued run on worker w1 and starts it.
-func (f *fixture) startRun(taskID int64) int64 {
+// startRun puts the thread's queued run on worker w1 and starts it.
+func (f *fixture) startRun(threadID int64) int64 {
 	f.t.Helper()
 	f.must(f.d.Fleet.Register(f.ctx, protocol.Register{WorkerID: "w1", Secret: "0123456789abcdef0123456789abcdef"}))
 	f.must(f.d.Fleet.Approve(f.ctx, "w1"))
@@ -223,18 +223,18 @@ func (f *fixture) startRun(taskID int64) int64 {
 	if !ok {
 		f.t.Fatal("nothing dispatched")
 	}
-	active, _ := f.d.Runs.List(f.ctx, taskID)
+	active, _ := f.d.Runs.List(f.ctx, threadID)
 	run := active[len(active)-1].ID
 	f.must(f.d.Runs.RunStarted(f.ctx, "w1", protocol.RunStarted{RunID: run}))
 	return run
 }
 
-// syncAll replays the events the bus would carry for a task's messages.
-func (f *fixture) syncAll(taskID int64) {
-	ms, err := f.d.Tasks.Messages(f.ctx, taskID, 0)
+// syncAll replays the events the bus would carry for a thread's messages.
+func (f *fixture) syncAll(threadID int64) {
+	ms, err := f.d.Threads.Messages(f.ctx, threadID, 0)
 	f.must(err)
 	for _, m := range ms {
-		f.must(f.slack.Sync(f.ctx, core.LiveEvent{Kind: core.LiveMessageCreated, TaskID: taskID, ID: m.ID}))
+		f.must(f.slack.Sync(f.ctx, core.LiveEvent{Kind: core.LiveMessageCreated, ThreadID: threadID, ID: m.ID}))
 	}
 }
 

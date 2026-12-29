@@ -7,7 +7,7 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // flowFixture is the team project with a flow, run by default unless
@@ -42,12 +42,12 @@ func (f *fixture) step(persona string) protocol.RunSpec {
 
 func TestADefaultFlowGoesStepByStepUntilTheReviewApproves(t *testing.T) {
 	f := flowFixture(t, projects.ExampleFlow, true)
-	task, err := f.d.Tasks.Open(f.ctx, tasks.NewTask{ProjectID: f.project.ID, Text: "Build the login page", By: "jan"})
+	thread, err := f.d.Threads.Open(f.ctx, threads.NewThread{ProjectID: f.project.ID, Text: "Build the login page", By: "jan"})
 	f.must(err)
 
 	build := f.step("engineer")
-	branch := fmt.Sprintf("uniflow/task-%d", task.ID)
-	if !strings.Contains(build.Prompt, "You do its step build, on the task's branch, "+branch) || strings.Contains(build.Prompt, "# Your team") {
+	branch := fmt.Sprintf("uniflow/thread-%d", thread.ID)
+	if !strings.Contains(build.Prompt, "You do its step build, on the thread's branch, "+branch) || strings.Contains(build.Prompt, "# Your team") {
 		t.Fatalf("build's prompt:\n%s", build.Prompt)
 	}
 	if why := f.callErr(build.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "reviewer", Brief: "review"}); !strings.Contains(why, "not free") {
@@ -72,8 +72,8 @@ func TestADefaultFlowGoesStepByStepUntilTheReviewApproves(t *testing.T) {
 	review = f.step("reviewer")
 	f.call(review.RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "Approved", Outcome: "approved"})
 
-	f.expectState(task.ID, tasks.StateDone)
-	fr, _, err := f.d.Tasks.FlowRun(f.ctx, task.ID)
+	f.expectState(thread.ID, threads.StateDone)
+	fr, _, err := f.d.Threads.FlowRun(f.ctx, thread.ID)
 	f.must(err)
 	if fr.Ended != "done" || fr.Visits["build"] != 2 || fr.Outputs["review"].Outcome != "approved" {
 		t.Fatalf("flow run %+v", fr)
@@ -82,21 +82,21 @@ func TestADefaultFlowGoesStepByStepUntilTheReviewApproves(t *testing.T) {
 
 func TestAStepThatRanItsRoundsAsksThePersonHowToGoOn(t *testing.T) {
 	f := flowFixture(t, strings.Replace(projects.ExampleFlow, "max_visits: 3", "max_visits: 1", 1), true)
-	task, err := f.d.Tasks.Open(f.ctx, tasks.NewTask{ProjectID: f.project.ID, Text: "Build it", By: "jan"})
+	thread, err := f.d.Threads.Open(f.ctx, threads.NewThread{ProjectID: f.project.ID, Text: "Build it", By: "jan"})
 	f.must(err)
 	f.call(f.step("engineer").RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "built"})
 	f.call(f.step("reviewer").RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "redo", Outcome: "changes"})
 	f.call(f.step("engineer").RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "rebuilt"})
 
-	f.expectState(task.ID, tasks.StateWaitingHuman)
-	q := f.openQuestion(task.ID)
+	f.expectState(thread.ID, threads.StateWaitingHuman)
+	q := f.openQuestion(thread.ID)
 	if !strings.Contains(q.Text, "Step review of flow build-review ran 1 times") || len(q.Options) != 3 {
 		t.Fatalf("question %+v", q)
 	}
-	f.must(f.d.Tasks.Answer(f.ctx, q.ID, "One more round", "jan"))
+	f.must(f.d.Threads.Answer(f.ctx, q.ID, "One more round", "jan"))
 
 	f.call(f.step("reviewer").RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "fine", Outcome: "approved"})
-	f.expectState(task.ID, tasks.StateDone)
+	f.expectState(thread.ID, threads.StateDone)
 }
 
 func TestAPersonsStepAsksAndTheFlowGoesByTheAnswer(t *testing.T) {
@@ -112,15 +112,15 @@ steps:
     do: Sketch it.
     model: opus
 `, true)
-	task, err := f.d.Tasks.Open(f.ctx, tasks.NewTask{ProjectID: f.project.ID, Text: "A thing", By: "jan"})
+	thread, err := f.d.Threads.Open(f.ctx, threads.NewThread{ProjectID: f.project.ID, Text: "A thing", By: "jan"})
 	f.must(err)
 	f.dispatch()
 	if len(f.gw.starts) != 0 {
 		t.Fatalf("a run started before the person answered: %+v", f.gw.starts)
 	}
-	f.expectState(task.ID, tasks.StateWaitingHuman)
+	f.expectState(thread.ID, threads.StateWaitingHuman)
 
-	_, err = f.d.Tasks.Post(f.ctx, task.ID, "yes", "jan", "")
+	_, err = f.d.Threads.Post(f.ctx, thread.ID, "yes", "jan", "")
 	f.must(err)
 
 	if s := f.step("architect"); s.Model != "opus" {
@@ -155,15 +155,15 @@ steps:
     persona: reviewer
     do: Review it.
 `, true)
-	task, err := f.d.Tasks.Open(f.ctx, tasks.NewTask{ProjectID: f.project.ID, Text: "Build it", By: "jan"})
+	thread, err := f.d.Threads.Open(f.ctx, threads.NewThread{ProjectID: f.project.ID, Text: "Build it", By: "jan"})
 	f.must(err)
 	lead := f.step("architect")
-	if !strings.Contains(lead.Prompt, "You lead this task") || !strings.Contains(lead.Prompt, "step lead") {
+	if !strings.Contains(lead.Prompt, "You lead this thread") || !strings.Contains(lead.Prompt, "step lead") {
 		t.Fatalf("the free step's prompt:\n%s", lead.Prompt)
 	}
 	f.call(lead.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "engineer", Brief: "Build the API"})
 	eng := f.step("engineer")
-	if b := eng.Repos[0].Branch; b.Name != fmt.Sprintf("uniflow/task-%d-engineer", task.ID) {
+	if b := eng.Repos[0].Branch; b.Name != fmt.Sprintf("uniflow/thread-%d-engineer", thread.ID) {
 		t.Fatalf("the engineer works on %+v", b)
 	}
 	f.call(eng.RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "API built"})
@@ -171,5 +171,5 @@ steps:
 	f.call(lead.RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "Planned and built"})
 
 	f.call(f.step("reviewer").RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "Good"})
-	f.expectState(task.ID, tasks.StateDone)
+	f.expectState(thread.ID, threads.StateDone)
 }

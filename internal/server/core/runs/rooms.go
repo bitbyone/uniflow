@@ -10,11 +10,11 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 const (
-	// listed is how many tasks list_tasks says.
+	// listed is how many threads list_threads says.
 	listed = 40
 	// readable is how much of a thread or a document a tool gives, in
 	// bytes: more would fill the agent's context.
@@ -37,9 +37,9 @@ func (s *Service) named(ctx context.Context, name string) (projects.Project, err
 	return projects.Project{}, fmt.Errorf("there is no project %s; there are %s", name, strings.Join(names, ", "))
 }
 
-// listTasks are the latest tasks, a line each.
-func (s *Service) listTasks(ctx context.Context, a protocol.ListTasksArgs) (string, error) {
-	var f tasks.Filter
+// listThreads are the latest threads, a line each.
+func (s *Service) listThreads(ctx context.Context, a protocol.ListThreadsArgs) (string, error) {
+	var f threads.Filter
 	if a.Project != "" {
 		p, err := s.named(ctx, a.Project)
 		if err != nil {
@@ -55,15 +55,15 @@ func (s *Service) listTasks(ctx context.Context, a protocol.ListTasksArgs) (stri
 	for _, p := range ps {
 		in[p.ID] = p.Name
 	}
-	ts, err := s.Tasks.List(ctx, f)
+	ts, err := s.Threads.List(ctx, f)
 	if err != nil {
 		return "", err
 	}
 	if a.Active {
-		ts = slices.DeleteFunc(ts, func(t tasks.Task) bool { return !t.State.Active() })
+		ts = slices.DeleteFunc(ts, func(t threads.Thread) bool { return !t.State.Active() })
 	}
 	if len(ts) == 0 {
-		return "No tasks.", nil
+		return "No threads.", nil
 	}
 	var b strings.Builder
 	for i, t := range ts {
@@ -80,9 +80,9 @@ func (s *Service) listTasks(ctx context.Context, a protocol.ListTasksArgs) (stri
 	return strings.TrimRight(b.String(), "\n"), nil
 }
 
-// readTask is a task and its thread.
-func (s *Service) readTask(ctx context.Context, id int64) (string, error) {
-	t, err := s.Tasks.Get(ctx, id)
+// readThread is a thread and its messages.
+func (s *Service) readThread(ctx context.Context, id int64) (string, error) {
+	t, err := s.Threads.Get(ctx, id)
 	if err != nil {
 		return "", err
 	}
@@ -90,11 +90,11 @@ func (s *Service) readTask(ctx context.Context, id int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ms, err := s.Tasks.Messages(ctx, id, 0)
+	ms, err := s.Threads.Messages(ctx, id, 0)
 	if err != nil {
 		return "", err
 	}
-	head := fmt.Sprintf("Task #%d of %s %s: %s\nState: %s. Begun by %s, led by %s.\n\n", t.ID, p.What(), p.Name, t.Title, t.State, t.CreatedBy, cmp.Or(t.Lead, "no one yet"))
+	head := fmt.Sprintf("Thread #%d of %s %s: %s\nState: %s. Begun by %s, led by %s.\n\n", t.ID, p.What(), p.Name, t.Title, t.State, t.CreatedBy, cmp.Or(t.Lead, "no one yet"))
 	return head + latest(transcript(ms), readable), nil
 }
 
@@ -140,29 +140,29 @@ func latest(text string, n int) string {
 	return "… earlier messages left out\n" + strings.ToValidUTF8(text[len(text)-n:], "")
 }
 
-// startTask gives a project's team something to do.
-func (s *Service) startTask(ctx context.Context, r Run, from tasks.Author, a protocol.StartTaskArgs) (string, error) {
+// startThread gives a project's team something to do.
+func (s *Service) startThread(ctx context.Context, r Run, from threads.Author, a protocol.StartThreadArgs) (string, error) {
 	p, err := s.named(ctx, a.Project)
 	if err != nil {
 		return "", err
 	}
 	if p.Room {
-		return "", fmt.Errorf("%s is a room: tasks are done in projects", p.Name)
+		return "", fmt.Errorf("%s is a room: work is done in projects", p.Name)
 	}
 	if a.Lead != "" && !p.Member(a.Lead) {
 		return "", fmt.Errorf("%s is not on project %s's team; it is %s", a.Lead, p.Name, strings.Join(p.Members(), ", "))
 	}
-	t, err := s.Tasks.Open(ctx, tasks.NewTask{ProjectID: p.ID, Text: a.Text, Lead: a.Lead, Flow: a.Flow, From: &from, FromTask: r.TaskID})
+	t, err := s.Threads.Open(ctx, threads.NewThread{ProjectID: p.ID, Text: a.Text, Lead: a.Lead, Flow: a.Flow, From: &from, FromThread: r.ThreadID})
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("Task #%d is started in %s. How it ends is told in this thread; there is no need to wait for it.", t.ID, p.Name), nil
+	return fmt.Sprintf("Thread #%d is started in %s. How it ends is told in this thread; there is no need to wait for it.", t.ID, p.Name), nil
 }
 
-// TaskEnded tells a room's task what came of one started from it. Its
+// ThreadEnded tells a room's thread what came of one started from it. Its
 // lead reads it if at work, and is not woken by it otherwise.
-func (s *Service) TaskEnded(ctx context.Context, t tasks.Task, from tasks.Author, what string) error {
-	tm, err := s.team(ctx, t.FromTask)
+func (s *Service) ThreadEnded(ctx context.Context, t threads.Thread, from threads.Author, what string) error {
+	tm, err := s.team(ctx, t.FromThread)
 	if err != nil {
 		return err
 	}
@@ -170,11 +170,11 @@ func (s *Service) TaskEnded(ctx context.Context, t tasks.Task, from tasks.Author
 	if err != nil {
 		return err
 	}
-	text := fmt.Sprintf("Task #%d in %s, %s, is %s:\n%s", t.ID, p.Name, t.Title, strings.ToLower(string(t.State)), what)
-	if _, err := s.Tasks.Note(ctx, t.FromTask, from, tm.lead, tasks.KindResult, text); err != nil {
+	text := fmt.Sprintf("Thread #%d in %s, %s, is %s:\n%s", t.ID, p.Name, t.Title, strings.ToLower(string(t.State)), what)
+	if _, err := s.Threads.Note(ctx, t.FromThread, from, tm.lead, threads.KindResult, text); err != nil {
 		return err
 	}
-	if _, atWork, err := s.activeRunOf(ctx, t.FromTask, tm.lead); err != nil || !atWork {
+	if _, atWork, err := s.activeRunOf(ctx, t.FromThread, tm.lead); err != nil || !atWork {
 		return err
 	}
 	return s.reach(ctx, tm, tm.lead, from.DisplayName)

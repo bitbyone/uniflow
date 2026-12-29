@@ -105,7 +105,7 @@
       <wa-input size="s" type="number" min="0" label="At most, times" hint="0: no limit" value={String(step.max_visits ?? 0)} onchange={number('max_visits')}></wa-input>
       <wa-select size="s" label="Then" class="wide" value={step.on_max || '-'} disabled={!step.max_visits}
         onchange={(e: Event) => edit((d) => setField(d, name, 'on_max', value(e) === '-' ? '' : value(e)))}>
-        <wa-option value="-">the task fails</wa-option>
+        <wa-option value="-">the thread fails</wa-option>
         <wa-option value={ASK}>ask you how to go on</wa-option>
         {#each targets.filter((t) => t !== FAIL) as t (t)}<wa-option value={t}>go to {t}</wa-option>{/each}
       </wa-select>

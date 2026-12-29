@@ -13,25 +13,25 @@
   import Empty from '#lib/ui/Empty.svelte'
   import Stat from '#lib/ui/Stat.svelte'
   import Stats from '#lib/ui/Stats.svelte'
-  import TaskTable from '#lib/ui/TaskTable.svelte'
+  import ThreadTable from '#lib/ui/ThreadTable.svelte'
 
   let { data } = $props()
 
   const projects = createQuery(() => q.projects())
   const personas = createQuery(() => q.personas())
   const workers = createQuery(() => q.workers())
-  const tasks = createQuery(() => q.projectTasks(data.id))
+  const threads = createQuery(() => q.projectThreads(data.id))
   const overview = createQuery(() => q.projectOverview(data.id))
 
   const project = $derived(projects.data?.find((p) => p.id === data.id))
   const o = $derived(overview.data)
   const team = $derived(project ? members(project, personas.data ?? []) : [])
-  const waiting = $derived((tasks.data ?? []).filter((t) => t.state === 'WAITING_HUMAN'))
-  const recent = $derived((tasks.data ?? []).slice(0, 8))
+  const waiting = $derived((threads.data ?? []).filter((t) => t.state === 'WAITING_HUMAN'))
+  const recent = $derived((threads.data ?? []).slice(0, 8))
   const spentBy = (name: string) => o?.by_persona.find((p) => p.persona === name)
-  const count = (...states: (keyof NonNullable<typeof o>['tasks'])[]) => states.reduce((n, s) => n + (o?.tasks[s] ?? 0), 0)
+  const count = (...states: (keyof NonNullable<typeof o>['threads'])[]) => states.reduce((n, s) => n + (o?.threads[s] ?? 0), 0)
 
-  // What the project needs before its tasks can run, each with where to
+  // What the project needs before its threads can run, each with where to
   // fix it.
   const setup = $derived.by(() => {
     if (!project) return []
@@ -47,7 +47,7 @@
     })
     return [
       { ok: env.ok, text: `Env ${project.env} ${env.text}`, fix: env.workers.length ? '/workers' : `/projects/${data.id}/settings` },
-      { ok: !!project.slack_channel, channel: project.slack_channel, text: project.slack_channel ? 'Slack channel' : 'No Slack channel: tasks start from the web UI only', fix: `/projects/${data.id}/settings` },
+      { ok: !!project.slack_channel, channel: project.slack_channel, text: project.slack_channel ? 'Slack channel' : 'No Slack channel: threads start from the web UI only', fix: `/projects/${data.id}/settings` },
       ...(project.room ? [] : [{ ok: (project.repos ?? []).length > 0, text: `${(project.repos ?? []).length} ${project.repos?.length === 1 ? 'repository' : 'repositories'}`, fix: `/projects/${data.id}/settings` }]),
       { ok: unreachable.length === 0, text: unreachable.length ? unreachable.join('; ') : `${team.length} personas, all on a worker and signed in`,
         fix: unreachable.some((u) => u.includes('signed in')) ? '/workers' : `/projects/${data.id}/team` },
@@ -59,8 +59,8 @@
   {#if waiting.length}
     <wa-callout variant="warning">
       <wa-icon slot="icon" name="hourglass-half"></wa-icon>
-      <b>{waiting.length === 1 ? 'A task waits' : `${waiting.length} tasks wait`} for you</b>
-      {#each waiting as t (t.id)}<div><a href="/tasks/{t.id}">#{t.id} {t.title}</a>{#if t.lead} <span class="quiet">· {t.lead}</span>{/if}</div>{/each}
+      <b>{waiting.length === 1 ? 'A thread waits' : `${waiting.length} threads wait`} for you</b>
+      {#each waiting as t (t.id)}<div><a href="/threads/{t.id}">#{t.id} {t.title}</a>{#if t.lead} <span class="quiet">· {t.lead}</span>{/if}</div>{/each}
     </wa-callout>
   {/if}
 
@@ -69,17 +69,17 @@
     <Stat icon="comment-dots" tone="waiting" label="Waiting for you" value={count('WAITING_HUMAN')} note="open questions" />
     <Stat icon="circle-check" tone="done" label="Done" value={count('DONE')} note="{count('FAILED')} failed" />
     <Stat icon="coins" tone="idle" label="This week" value={money(o?.week.cost ?? 0, o?.week.currency)}
-      note="{o?.week.tasks ?? 0} tasks · {tokens((o?.week.input_tokens ?? 0) + (o?.week.output_tokens ?? 0))} tokens" />
+      note="{o?.week.threads ?? 0} threads · {tokens((o?.week.input_tokens ?? 0) + (o?.week.output_tokens ?? 0))} tokens" />
   </Stats>
 
   <div class="two">
     <div class="stack">
-      <Card title="Recent tasks" flush>
-        {#snippet actions()}<a href="/projects/{data.id}/tasks">View all</a>{/snippet}
+      <Card title="Recent threads" flush>
+        {#snippet actions()}<a href="/projects/{data.id}/threads">View all</a>{/snippet}
         {#if recent.length}
-          <TaskTable tasks={recent} short />
+          <ThreadTable threads={recent} short />
         {:else}
-          <Empty icon="list-check">{project.room ? 'Nothing asked yet. Mention @uniflow in its Slack channel, or start here.' : 'No tasks yet. Start one, or write in its Slack channel.'}</Empty>
+          <Empty icon="message">{project.room ? 'Nothing asked yet. Mention @uniflow in its Slack channel, or start here.' : 'No threads yet. Start one, or write in its Slack channel.'}</Empty>
         {/if}
       </Card>
 
@@ -93,7 +93,7 @@
               <span class="quiet small">{r.base_branch || 'default branch'}</span>
             </li>
           {:else}
-            <li class="quiet">None: its agents start with an empty task.</li>
+            <li class="quiet">None: its agents start with what is asked only.</li>
           {/each}
         </ul>
       </Card>{/if}
@@ -128,7 +128,7 @@
         </ul>
       </Card>
 
-      <p class="quiet tiny">All told {money(o?.total.cost ?? 0, o?.total.currency)} for {o?.total.tasks ?? 0} tasks in {o?.runs ?? 0} runs. Cost is as the agents
+      <p class="quiet tiny">All told {money(o?.total.cost ?? 0, o?.total.currency)} for {o?.total.threads ?? 0} threads in {o?.runs ?? 0} runs. Cost is as the agents
         report it: an API's price even for a subscription, and none for an agent that says none.</p>
     </div>
   </div>

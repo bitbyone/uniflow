@@ -31,7 +31,7 @@
   }
   const color = (n: Node) => (n.id === 'done' ? 'var(--uf-good)' : n.id === 'fail' ? 'var(--uf-critical)' : n.kind === 'ask' ? 'var(--uf-series-other)' : slot(n.step?.persona))
   const who = (n: Node) =>
-    n.kind === 'end' ? (n.id === 'done' ? 'the task is done' : 'the task fails') : n.kind === 'ask' ? 'asks you' : n.kind === 'free' ? `${n.step?.persona ?? '?'} leads freely` : (n.step?.persona ?? 'no persona')
+    n.kind === 'end' ? (n.id === 'done' ? 'the thread is done' : 'the thread fails') : n.kind === 'ask' ? 'asks you' : n.kind === 'free' ? `${n.step?.persona ?? '?'} leads freely` : (n.step?.persona ?? 'no persona')
   const extra = (n: Node) =>
     [n.step?.max_visits ? `at most ${n.step.max_visits}×` : '', n.step?.model ?? '', n.step?.effort ?? ''].filter(Boolean).join(' · ')
 

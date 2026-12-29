@@ -1,12 +1,12 @@
 <script lang="ts">
-  // Go to a task, a project or a page by a few letters of its name; ⌘K
+  // Go to a thread, a project or a page by a few letters of its name; ⌘K
   // from anywhere.
   import { goto } from '$app/navigation'
   import { createQuery } from '@tanstack/svelte-query'
   import { onClosed, value } from '#lib/dom.ts'
   import { q } from '#lib/queries.ts'
 
-  const tasks = createQuery(() => q.tasks())
+  const threads = createQuery(() => q.threads())
   const projects = createQuery(() => q.projects())
 
   let shown = $state(false)
@@ -15,13 +15,13 @@
   let field = $state<HTMLElement>()
 
   const pages = [
-    ['Projects', '/projects', 'folder-open'], ['All tasks', '/tasks', 'list-check'], ['Company', '/company', 'building'], ['Personas', '/company/personas', 'robot'], ['Rooms', '/company/rooms', 'comments'], ['Blocks', '/company/blocks', 'layer-group'],
+    ['Projects', '/projects', 'folder-open'], ['All threads', '/threads', 'message'], ['Company', '/company', 'building'], ['Personas', '/company/personas', 'robot'], ['Rooms', '/company/rooms', 'comments'], ['Blocks', '/company/blocks', 'layer-group'],
     ['Plans', '/plans', 'clipboard-list'], ['Workers', '/workers', 'server'], ['Settings', '/settings', 'gear'],
   ]
   const all = $derived([
     ...(projects.data ?? []).map((p) => ({ label: p.name, kind: p.room ? 'Room' : 'Project', href: `/projects/${p.id}`, icon: p.room ? 'comments' : 'folder' })),
     ...pages.map(([label, href, icon]) => ({ label, kind: 'Page', href, icon })),
-    ...(tasks.data ?? []).map((t) => ({ label: `#${t.id} ${t.title}`, kind: 'Task', href: `/tasks/${t.id}`, icon: 'list-check' })),
+    ...(threads.data ?? []).map((t) => ({ label: `#${t.id} ${t.title}`, kind: 'Thread', href: `/threads/${t.id}`, icon: 'message' })),
   ])
   const found = $derived.by(() => {
     const words = text.toLowerCase().split(/\s+/).filter(Boolean)
@@ -61,7 +61,7 @@
   {#if shown}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="stack tight" onkeydown={key}>
-      <wa-input data-live bind:this={field} placeholder="A task, a project or a page" value={text} oninput={(e: Event) => {
+      <wa-input data-live bind:this={field} placeholder="A thread, a project or a page" value={text} oninput={(e: Event) => {
         text = value(e)
         at = 0
       }}><wa-icon slot="start" name="magnifying-glass"></wa-icon></wa-input>

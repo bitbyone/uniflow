@@ -30,7 +30,7 @@
   <Page title={p.summary || `Plan ${p.id}`} name="Plan {p.id}" crumbs={[{ label: 'Plans', href: '/plans' }]}>
     {#snippet subtitle()}
       <State state={p.state} />
-      <span>Proposed by {p.by}{#if p.task_id} in <a href="/tasks/{p.task_id}">task #{p.task_id}</a>{/if}, <wa-relative-time date={p.created_at} sync></wa-relative-time>{#if p.decided_by}{' '}· {p.state} by {p.decided_by}{/if}</span>
+      <span>Proposed by {p.by}{#if p.thread_id} in <a href="/threads/{p.thread_id}">thread #{p.thread_id}</a>{/if}, <wa-relative-time date={p.created_at} sync></wa-relative-time>{#if p.decided_by}{' '}· {p.state} by {p.decided_by}{/if}</span>
     {/snippet}
     {#snippet actions()}
       {#if p.state === 'proposed'}

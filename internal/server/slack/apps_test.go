@@ -13,7 +13,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 	"github.com/bitbyone/uniflow/internal/server/slack"
 )
 
@@ -127,14 +127,14 @@ func TestAMentionOfItsAppIsSaidToThePersona(t *testing.T) {
 	} {
 		ts := fmt.Sprintf("%d.1", i+1)
 		f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "CR", User: "U1", Text: m.text, TS: ts}))
-		got, err := f.d.Tasks.BySlackThread(f.ctx, "CR", ts)
+		got, err := f.d.Threads.BySlack(f.ctx, "CR", ts)
 		if (err == nil) != (m.title != "") || got.Title != m.title || err == nil && got.Lead != "chief" {
 			t.Errorf("%q: %+v, %v", m.text, got, err)
 		}
 	}
 	// In a channel it does not work in, it is only a name.
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "<@UBOSS> wants a logo", TS: "9.1"}))
-	if got, _ := f.d.Tasks.BySlackThread(f.ctx, "C1", "9.1"); got.Title != "Boss wants a logo" || got.Lead != "engineer" {
+	if got, _ := f.d.Threads.BySlack(f.ctx, "C1", "9.1"); got.Title != "Boss wants a logo" || got.Lead != "engineer" {
 		t.Errorf("in another channel: %+v", got)
 	}
 }
@@ -143,27 +143,27 @@ func TestAPersonaWithAnAppPostsAsItself(t *testing.T) {
 	f := newFixture(t)
 	f.boss()
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "CR", User: "U1", Text: "<@UBOSS> pick one", TS: "1.1"}))
-	task, _ := f.d.Tasks.BySlackThread(f.ctx, "CR", "1.1")
-	_, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "c1", RunID: f.startRun(task.ID), Tool: protocol.ToolAskHuman,
+	thread, _ := f.d.Threads.BySlack(f.ctx, "CR", "1.1")
+	_, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "c1", RunID: f.startRun(thread.ID), Tool: protocol.ToolAskHuman,
 		Args: json.RawMessage(`{"question":"Which?","options":["Postgres"]}`)})
 	f.must(err)
-	f.syncAll(task.ID)
+	f.syncAll(thread.ID)
 
 	if p := f.api.find(t, "Which?"); p.Get("token") != "xoxb-A1" || p.Get("username") != "" || !strings.Contains(p.Get("blocks"), "uniflow_answer_0") {
 		t.Fatalf("post %v", p)
 	}
-	qs, _ := f.d.Tasks.Questions(f.ctx, task.ID)
+	qs, _ := f.d.Threads.Questions(f.ctx, thread.ID)
 	f.must(f.slack.HandleAction(f.ctx, "uniflow_answer_0", fmt.Sprintf("%d|Postgres", qs[0].ID), "U1"))
-	f.must(f.slack.Sync(f.ctx, core.LiveEvent{Kind: core.LiveQuestionUpdated, TaskID: task.ID, ID: qs[0].ID}))
+	f.must(f.slack.Sync(f.ctx, core.LiveEvent{Kind: core.LiveQuestionUpdated, ThreadID: thread.ID, ID: qs[0].ID}))
 	if u := f.api.updates[len(f.api.updates)-1]; u.Get("token") != "xoxb-A1" || !strings.Contains(u.Get("text"), "answered") {
 		t.Fatalf("update %v", u)
 	}
 
 	// Once its app is put out, uniflow speaks for it as for the others.
 	f.api.mute = "xoxb-A1"
-	_, err = f.d.Tasks.Say(f.ctx, task.ID, tasks.Author{Kind: tasks.AuthorAgent, Name: "chief", DisplayName: "Boss", Icon: ":compass:"}, "Still here", nil)
+	_, err = f.d.Threads.Say(f.ctx, thread.ID, threads.Author{Kind: threads.AuthorAgent, Name: "chief", DisplayName: "Boss", Icon: ":compass:"}, "Still here", nil)
 	f.must(err)
-	f.syncAll(task.ID)
+	f.syncAll(thread.ID)
 	if p := f.api.find(t, "Still here"); p.Get("token") != "xoxb-test" || p.Get("username") != "Boss" {
 		t.Fatalf("post %v", p)
 	}

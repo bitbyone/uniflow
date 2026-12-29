@@ -1,15 +1,15 @@
 <script lang="ts">
-  // Tasks as rows, wherever they are listed; on a phone each is a card of
+  // Threads as rows, wherever they are listed; on a phone each is a card of
   // two or three lines.
   import { goto } from '$app/navigation'
   import { createQuery } from '@tanstack/svelte-query'
   import { q } from '#lib/queries.ts'
-  import type { Task } from '#lib/types.ts'
+  import type { Thread } from '#lib/types.ts'
   import Avatar from './Avatar.svelte'
   import State from './State.svelte'
 
-  let { tasks, project = false, short = false }: {
-    tasks: Task[]
+  let { threads, project = false, short = false }: {
+    threads: Thread[]
     // Says each one's project.
     project?: boolean
     // Leaves out who leads it and where it is.
@@ -19,16 +19,16 @@
   const personas = createQuery(() => q.personas())
   const projects = createQuery(() => q.projects())
   // Where each is, when any says.
-  const status = $derived(!short && tasks.some((t) => t.status_text))
+  const status = $derived(!short && threads.some((t) => t.status_text))
   const persona = (name: string) => personas.data?.find((p) => p.name === name)
   const projectName = (id: number) => projects.data?.find((p) => p.id === id)?.name ?? `#${id}`
 
-  // The whole row opens the task. Its link is not stretched over the row:
+  // The whole row opens the thread. Its link is not stretched over the row:
   // WebKit takes no table row as a place to position in, and would lay it
   // over the page.
-  function open(e: MouseEvent, t: Task) {
+  function open(e: MouseEvent, t: Thread) {
     if ((e.target as Element).closest('a') || getSelection()?.toString()) return
-    const href = `/tasks/${t.id}`
+    const href = `/threads/${t.id}`
     if (e.metaKey || e.ctrlKey) window.open(href)
     else void goto(href)
   }
@@ -37,7 +37,7 @@
 <table>
   <thead>
     <tr>
-      <th>#</th><th>Task</th>
+      <th>#</th><th>Thread</th>
       {#if project}<th>Project</th>{/if}
       {#if !short}<th>Led by</th>{/if}
       <th>State</th>
@@ -46,11 +46,11 @@
     </tr>
   </thead>
   <tbody>
-    {#each tasks as t (t.id)}
+    {#each threads as t (t.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (its link is for the keyboard) -->
       <tr onclick={(e) => open(e, t)}>
         <td class="id quiet num">{t.id}</td>
-        <td class="title"><a class="name" href="/tasks/{t.id}">{t.title}</a></td>
+        <td class="title"><a class="name" href="/threads/{t.id}">{t.title}</a></td>
         {#if project}<td class="project quiet">{projectName(t.project_id)}</td>{/if}
         {#if !short}<td class="lead">{#if t.lead}{@const p = persona(t.lead)}<span class="who"><Avatar small icon={p?.icon} face={p?.face} /><span class="cut">{p?.display_name ?? t.lead}</span></span>{/if}</td>{/if}
         <td class="state"><State state={t.state} /></td>

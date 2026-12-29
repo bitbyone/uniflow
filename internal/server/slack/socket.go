@@ -42,7 +42,7 @@ func (a *Adapter) Run(ctx context.Context, sm *socketmode.Client, events Subscri
 					return
 				}
 				if err := a.Sync(ctx, e); err != nil {
-					a.log.Warn("slack sync", "kind", e.Kind, "task", e.TaskID, "err", err)
+					a.log.Warn("slack sync", "kind", e.Kind, "thread", e.ThreadID, "err", err)
 				}
 			}
 		}

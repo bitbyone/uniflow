@@ -13,7 +13,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
 	"github.com/bitbyone/uniflow/internal/server/core/mcps"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // outset is all uniflow gives an agent at the start of a run. Dispatch and
@@ -61,9 +61,9 @@ func (s *Service) outset(ctx context.Context, tm team, persona config.Persona, a
 		}
 	}
 	if tm.project.Room {
-		say(PartTask, config.TextRoom, map[string]any{"TaskID": tm.task.ID, "Title": tm.task.Title, "Room": tm.project.Name, "Persona": persona.DisplayName})
+		say(PartAsked, config.TextRoom, map[string]any{"ThreadID": tm.thread.ID, "Title": tm.thread.Title, "Room": tm.project.Name, "Persona": persona.DisplayName})
 	} else {
-		say(PartTask, config.TextTask, map[string]any{"TaskID": tm.task.ID, "Title": tm.task.Title, "Project": tm.project.Name, "Persona": persona.DisplayName})
+		say(PartAsked, config.TextAsked, map[string]any{"ThreadID": tm.thread.ID, "Title": tm.thread.Title, "Project": tm.project.Name, "Persona": persona.DisplayName})
 	}
 	say(PartThread, config.TextThread, map[string]any{"Thread": thread})
 	say(PartWork, config.TextWork, map[string]any{"JobToken": token, "Persona": persona.DisplayName})
@@ -164,12 +164,12 @@ func (b *outset) add(kind PartKind, said config.TextKey, n *blocks.Node, text st
 }
 
 // Preview is all a run of a persona in a project would be given now, on a
-// task yet to come. Without the persona or the project, it is what a
+// thread yet to come. Without the persona or the project, it is what a
 // level's blocks give, uniflow's texts of a run aside.
 type Preview struct {
 	Persona config.Persona `json:"persona"`
 	Lead    bool           `json:"lead"`
-	// Flow is the one the project's tasks run by default: each step then
+	// Flow is the one the project's threads run by default: each step then
 	// adds what it is to do.
 	Flow      string             `json:"flow"`
 	Tree      blocks.Tree        `json:"tree"`
@@ -178,7 +178,7 @@ type Preview struct {
 	MCP       []mcps.Choice      `json:"mcp"`
 	// Links are the mentions and links that lead to what it does not get.
 	Links []knowledge.Link `json:"links"`
-	// Tokens are about what it all takes, the task and its conversation
+	// Tokens are about what it all takes, the thread and its conversation
 	// aside; MCPTokens the tools of the MCP servers alone.
 	Tokens    int64 `json:"tokens"`
 	MCPTokens int64 `json:"mcp_tokens"`
@@ -190,18 +190,18 @@ type Preview struct {
 // Measured is what the latest run of an agent with a model said of its
 // context at its start.
 type Measured struct {
-	TaskID  int64     `json:"task_id"`
-	Persona string    `json:"persona"`
-	At      time.Time `json:"at"`
-	Start   int64     `json:"start"`
-	Size    int64     `json:"size"`
+	ThreadID int64     `json:"thread_id"`
+	Persona  string    `json:"persona"`
+	At       time.Time `json:"at"`
+	Start    int64     `json:"start"`
+	Size     int64     `json:"size"`
 	// Own is what the agent brings itself, uniflow's tools with it: what
 	// is left of Start without what uniflow gave.
 	Own int64 `json:"own"`
 }
 
-// previewTask stands for the number of the task yet to come.
-const previewTask = 9876543210
+// previewThread stands for the number of the thread yet to come.
+const previewThread = 9876543210
 
 // Preview is what a run of the persona in the project would be given now;
 // with either left out, what that level's blocks give.
@@ -233,12 +233,12 @@ func (s *Service) Preview(ctx context.Context, projectID int64, name string) (Pr
 		if !p.Member(name) {
 			return out, fmt.Errorf("persona %s in project %s: %w", name, p.Name, core.ErrNotFound)
 		}
-		tm := team{task: tasks.Task{ID: previewTask, ProjectID: p.ID, Title: "<the task>"}, project: p, lead: p.Persona}
+		tm := team{thread: threads.Thread{ID: previewThread, ProjectID: p.ID, Title: "<the thread>"}, project: p, lead: p.Persona}
 		if b, err = s.outset(ctx, tm, out.Persona, out.Persona.Agent, "<the conversation>", "<job token>"); err != nil {
 			return out, err
 		}
 		for i, part := range b.parts {
-			b.parts[i].Text = strings.ReplaceAll(part.Text, fmt.Sprint(previewTask), "<task>")
+			b.parts[i].Text = strings.ReplaceAll(part.Text, fmt.Sprint(previewThread), "<thread>")
 		}
 		out.Lead, out.Flow = name == p.Persona, p.DefaultFlow
 	}
@@ -256,7 +256,7 @@ func (s *Service) Preview(ctx context.Context, projectID int64, name string) (Pr
 	if err != nil {
 		return out, err
 	}
-	out.Measured = &Measured{TaskID: r.TaskID, Persona: r.Persona, At: r.CreatedAt, Start: r.Usage.ContextStart, Size: r.Usage.ContextSize,
+	out.Measured = &Measured{ThreadID: r.ThreadID, Persona: r.Persona, At: r.CreatedAt, Start: r.Usage.ContextStart, Size: r.Usage.ContextSize,
 		Own: max(0, r.Usage.ContextStart-r.GivenTokens)}
 	return out, nil
 }

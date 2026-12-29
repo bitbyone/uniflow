@@ -23,7 +23,7 @@ var sliceRank = map[string]int{
 	"knowledge": 0,
 	"mcps":      0,
 	"blocks":    1,
-	"tasks":     2,
+	"threads":   2,
 	"plans":     3,
 	"runs":      4,
 }
@@ -172,9 +172,9 @@ func TestCheck(t *testing.T) {
 		pkg, imp string
 		ok       bool
 	}{
-		{"internal/server/core/runs", "internal/server/core/tasks", true},
-		{"internal/server/core/tasks", "internal/server/core/runs", false},
-		{"internal/server/core/tasks", "internal/server/core", true},
+		{"internal/server/core/runs", "internal/server/core/threads", true},
+		{"internal/server/core/threads", "internal/server/core/runs", false},
+		{"internal/server/core/threads", "internal/server/core", true},
 		{"internal/server/core/projects", "internal/server/core/fleet", false},
 		{"internal/server/core/runs", "internal/protocol", true},
 		{"internal/server/core/runs", "internal/server/store", false},
@@ -185,7 +185,7 @@ func TestCheck(t *testing.T) {
 		{"internal/worker/bridge", "internal/protocol", true},
 		{"internal/worker/bridge", "internal/server/core", false},
 		{"internal/protocol", "internal/server/core", false},
-		{"internal/server/core/orchestrator", "internal/server/core/tasks", false},
+		{"internal/server/core/orchestrator", "internal/server/core/threads", false},
 	}
 	for _, c := range cases {
 		if got := check(c.pkg, c.imp) == ""; got != c.ok {

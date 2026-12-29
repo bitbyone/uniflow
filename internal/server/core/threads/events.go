@@ -1,4 +1,4 @@
-package tasks
+package threads
 
 import (
 	"context"
@@ -9,15 +9,15 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core"
 )
 
-// Event is one step of a task as it went: who did what, to whom, when,
-// and its details. A task's events are how the person sees its agents
+// Event is one step of a thread as it went: who did what, to whom, when,
+// and its details. A thread's events are how the person sees its agents
 // work together, and what a flow of steps will be built on.
 type Event struct {
-	ID     int64     `json:"id"`
-	TaskID int64     `json:"task_id"`
-	RunID  int64     `json:"run_id,omitempty"`
-	At     time.Time `json:"at"`
-	Kind   EventKind `json:"kind"`
+	ID       int64     `json:"id"`
+	ThreadID int64     `json:"thread_id"`
+	RunID    int64     `json:"run_id,omitempty"`
+	At       time.Time `json:"at"`
+	Kind     EventKind `json:"kind"`
 	// Actor is who did it: a persona's name, a person's, or uniflow.
 	Actor     string     `json:"actor"`
 	ActorKind AuthorKind `json:"actor_kind"`
@@ -31,7 +31,7 @@ type Event struct {
 type EventKind string
 
 const (
-	EventTaskState   EventKind = "task.state"   // data: from, to
+	EventThreadState EventKind = "thread.state" // data: from, to
 	EventMessage     EventKind = "message"      // data: message_id, kind, question_id, text
 	EventRunQueued   EventKind = "run.queued"   // data: agent, model, effort
 	EventRunAssigned EventKind = "run.assigned" // data: worker, prompt, branch
@@ -47,7 +47,7 @@ const (
 // maxEventText is how much of a text an event keeps.
 const maxEventText = 16 << 10
 
-// Record keeps an event of a task, in the transaction under way if there
+// Record keeps an event of a thread, in the transaction under way if there
 // is one.
 func (s *Service) Record(ctx context.Context, e Event) error {
 	if e.At.IsZero() {
@@ -57,14 +57,14 @@ func (s *Service) Record(ctx context.Context, e Event) error {
 		if err := s.store.CreateEvent(ctx, &e); err != nil {
 			return err
 		}
-		core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveTaskEvent, TaskID: e.TaskID, ID: e.ID})
+		core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveThreadEvent, ThreadID: e.ThreadID, ID: e.ID})
 		return nil
 	})
 }
 
-// Events are a task's events after afterID, oldest first.
-func (s *Service) Events(ctx context.Context, taskID, afterID int64) ([]Event, error) {
-	return s.store.ListEvents(ctx, taskID, afterID)
+// Events are a thread's events after afterID, oldest first.
+func (s *Service) Events(ctx context.Context, threadID, afterID int64) ([]Event, error) {
+	return s.store.ListEvents(ctx, threadID, afterID)
 }
 
 // EventData is an event's details as JSON, its long texts cut.
@@ -89,6 +89,6 @@ func (s *Service) messageEvent(ctx context.Context, m Message) error {
 	if len(m.Attachments) > 0 {
 		data["attachments"] = m.Attachments
 	}
-	return s.Record(ctx, Event{TaskID: m.TaskID, At: m.CreatedAt, Kind: EventMessage, Actor: m.Author.Name, ActorKind: m.Author.Kind,
+	return s.Record(ctx, Event{ThreadID: m.ThreadID, At: m.CreatedAt, Kind: EventMessage, Actor: m.Author.Name, ActorKind: m.Author.Kind,
 		Target: m.To, Summary: title(m.Text), Data: EventData(data)})
 }

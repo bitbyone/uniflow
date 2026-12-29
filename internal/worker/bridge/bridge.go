@@ -349,7 +349,7 @@ func (b *Bridge) handle(ctx context.Context, env protocol.Envelope) error {
 }
 
 func (b *Bridge) start(ctx context.Context, spec protocol.RunSpec) {
-	log := b.log.With("run", spec.RunID, "task", spec.TaskID)
+	log := b.log.With("run", spec.RunID, "thread", spec.ThreadID)
 	b.tools.Allow(spec.JobToken, spec.RunID)
 	// Registered before the agent starts, so its first tool call finds it.
 	r := &run{spec: spec}

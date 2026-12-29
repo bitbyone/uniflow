@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A project's flows: which its tasks run by default, and each to edit.
+  // A project's flows: which its threads run by default, and each to edit.
   import { createMutation, createQuery } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
   import { read } from '#lib/flow.ts'
@@ -31,8 +31,8 @@
 {#if project}
   <div class="row intro">
     <p class="quiet small grow">
-      A flow sets how a task goes, step by step: which persona does what, where each outcome leads, how often a step may loop.
-      A task runs the default flow, or the one its first message names (<code>flow:review …</code>); one that names a persona
+      A flow sets how a thread goes, step by step: which persona does what, where each outcome leads, how often a step may loop.
+      A thread runs the default flow, or the one its first message names (<code>flow:review …</code>); one that names a persona
       (<code>architect: …</code>) is led freely by it.
     </p>
     <wa-button href="/projects/{data.id}/flows/new"><wa-icon slot="start" name="plus"></wa-icon> New flow</wa-button>

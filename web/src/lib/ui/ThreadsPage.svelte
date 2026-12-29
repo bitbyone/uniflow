@@ -1,21 +1,21 @@
 <script lang="ts">
-  // The tasks of a project, or of all of them: by how they stand, by who
+  // The threads of a project, or of all of them: by how they stand, by who
   // leads them, by a word.
   import { createQuery } from '@tanstack/svelte-query'
   import type { Tab } from './Tabs.svelte'
   import { value } from '#lib/dom.ts'
   import { q } from '#lib/queries.ts'
-  import type { Project, Task } from '#lib/types.ts'
+  import type { Project, Thread } from '#lib/types.ts'
   import Avatar from './Avatar.svelte'
   import Card from './Card.svelte'
   import Empty from './Empty.svelte'
-  import NewTask from './NewTask.svelte'
+  import NewThread from './NewThread.svelte'
   import Page from './Page.svelte'
-  import TaskTable from './TaskTable.svelte'
+  import ThreadTable from './ThreadTable.svelte'
 
-  let { tasks, project }: { tasks: Task[]; project?: Project } = $props()
+  let { threads, project }: { threads: Thread[]; project?: Project } = $props()
 
-  const views: [string, string, (t: Task) => boolean][] = [
+  const views: [string, string, (t: Thread) => boolean][] = [
     ['all', 'All', () => true],
     ['waiting', 'Needs you', (t) => t.state === 'WAITING_HUMAN'],
     ['active', 'Working', (t) => t.state === 'RUNNING' || t.state === 'QUEUED'],
@@ -28,20 +28,20 @@
   let lead = $state('')
   let sort = $state<'updated' | 'created'>('updated')
 
-  const leads = $derived([...new Set(tasks.map((t) => t.lead).filter(Boolean))].sort())
-  const found = $derived(tasks.filter((t) => (!lead || t.lead === lead) && `#${t.id} ${t.title}`.toLowerCase().includes(text.trim().toLowerCase())))
+  const leads = $derived([...new Set(threads.map((t) => t.lead).filter(Boolean))].sort())
+  const found = $derived(threads.filter((t) => (!lead || t.lead === lead) && `#${t.id} ${t.title}`.toLowerCase().includes(text.trim().toLowerCase())))
   const tabs = $derived<Tab[]>(views.map(([v, label, is]) => ({ value: v, label, count: found.filter(is).length })))
   const shown = $derived(
     found.filter(views.find(([v]) => v === view)![2]).sort((a, b) => (sort === 'updated' ? b.updated_at.localeCompare(a.updated_at) : b.id - a.id)),
   )
 </script>
 
-<Page title="Tasks" crumbs={project ? [{ label: project.name, href: `/projects/${project.id}` }] : []}
+<Page title="Threads" crumbs={project ? [{ label: project.name, href: `/projects/${project.id}` }] : []}
   subtitle={project ? `What ${project.name} works on` : 'What every project works on'} {tabs} tab={view} ontab={(v) => (view = v)}>
-  {#snippet actions()}<NewTask project={project?.id} />{/snippet}
+  {#snippet actions()}<NewThread project={project?.id} />{/snippet}
 
   <div class="row filters">
-    <wa-input data-live class="search" size="s" placeholder="Search tasks" value={text} oninput={(e: Event) => (text = value(e))}>
+    <wa-input data-live class="search" size="s" placeholder="Search threads" value={text} oninput={(e: Event) => (text = value(e))}>
       <wa-icon slot="start" name="magnifying-glass"></wa-icon>
     </wa-input>
     {#if leads.length > 1}
@@ -59,9 +59,9 @@
 
   <Card flush>
     {#if shown.length}
-      <TaskTable tasks={shown} project={!project} />
+      <ThreadTable threads={shown} project={!project} />
     {:else}
-      <Empty icon="list-check">{tasks.length ? 'No task here.' : `No tasks yet. Start one, or write in ${project ? 'its' : "a project's"} Slack channel.`}</Empty>
+      <Empty icon="message">{threads.length ? 'No thread here.' : `No threads yet. Start one, or write in ${project ? 'its' : "a project's"} Slack channel.`}</Empty>
     {/if}
   </Card>
 </Page>

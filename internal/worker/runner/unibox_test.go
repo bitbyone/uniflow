@@ -20,14 +20,14 @@ import (
 
 func TestUniboxSpecClonesTheReposOnTheTaskBranchAndLeavesThePromptToACP(t *testing.T) {
 	spec := protocol.RunSpec{
-		RunID: 7, TaskID: 3, Agent: "claude", Env: "dev", Prompt: "do it",
-		Repos: []protocol.Repo{{URL: "https://github.com/x/y.git", Branch: protocol.Branch{Name: "uniflow/task-3", Create: true, From: "main"}}},
+		RunID: 7, ThreadID: 3, Agent: "claude", Env: "dev", Prompt: "do it",
+		Repos: []protocol.Repo{{URL: "https://github.com/x/y.git", Branch: protocol.Branch{Name: "uniflow/thread-3", Create: true, From: "main"}}},
 	}
 
 	got, _ := json.Marshal(UniboxSpec(spec, ""))
 
 	want := `{"agent":"claude","effort":null,"env":"dev","kind":"unibox.run/v1","model":null,"name":"uf-3-7","prompt":"",` +
-		`"repos":[{"branch":{"create":true,"from":"main","name":"uniflow/task-3"},"repo":"https://github.com/x/y.git","source":"clone"}],` +
+		`"repos":[{"branch":{"create":true,"from":"main","name":"uniflow/thread-3"},"repo":"https://github.com/x/y.git","source":"clone"}],` +
 		`"resume":false,"rm":false,"sandbox":null}`
 	if string(got) != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
@@ -40,23 +40,23 @@ func TestARunMakesTheTaskBranchWhenTheForgeHasNoneAfterAll(t *testing.T) {
 		if url == "https://github.com/x/down.git" {
 			return false, errors.New("unreachable")
 		}
-		return forge[url] && branch == "uniflow/task-3", nil
+		return forge[url] && branch == "uniflow/thread-3", nil
 	}}
-	take := protocol.Branch{Name: "uniflow/task-3", Base: "main"}
+	take := protocol.Branch{Name: "uniflow/thread-3", Base: "main"}
 	spec := protocol.RunSpec{Repos: []protocol.Repo{
 		{URL: "https://github.com/x/pushed.git", Branch: take},
 		{URL: "https://github.com/x/nothing.git", Branch: take},
 		{URL: "https://github.com/x/down.git", Branch: take},
-		{URL: "https://github.com/x/pushed.git", Branch: protocol.Branch{Name: "uniflow/task-3", Create: true, From: "main", Base: "main"}},
+		{URL: "https://github.com/x/pushed.git", Branch: protocol.Branch{Name: "uniflow/thread-3", Create: true, From: "main", Base: "main"}},
 	}}
 
 	got := u.settle(context.Background(), spec)
 
 	want := []protocol.Branch{
-		{Name: "uniflow/task-3", Base: "main"},
-		{Name: "uniflow/task-3", Create: true, From: "main", Base: "main"},
+		{Name: "uniflow/thread-3", Base: "main"},
+		{Name: "uniflow/thread-3", Create: true, From: "main", Base: "main"},
 		take,
-		{Name: "uniflow/task-3", Base: "main"},
+		{Name: "uniflow/thread-3", Base: "main"},
 	}
 	for i, r := range got.Repos {
 		if r.Branch != want[i] {
@@ -69,9 +69,9 @@ func TestARunMakesTheTaskBranchWhenTheForgeHasNoneAfterAll(t *testing.T) {
 }
 
 func TestAPersonasBranchStartsFromTheLeadsOnlyOnceTheForgeHasIt(t *testing.T) {
-	forge := map[string]bool{"https://github.com/x/pushed.git uniflow/task-3": true}
+	forge := map[string]bool{"https://github.com/x/pushed.git uniflow/thread-3": true}
 	u := &Unibox{OnForge: func(_ context.Context, url, branch string) (bool, error) { return forge[url+" "+branch], nil }}
-	from := protocol.Branch{Name: "uniflow/task-3-reviewer", Create: true, From: "uniflow/task-3", Base: "main"}
+	from := protocol.Branch{Name: "uniflow/thread-3-reviewer", Create: true, From: "uniflow/thread-3", Base: "main"}
 	spec := protocol.RunSpec{Repos: []protocol.Repo{
 		{URL: "https://github.com/x/pushed.git", Branch: from},
 		{URL: "https://github.com/x/nothing.git", Branch: from},
@@ -79,7 +79,7 @@ func TestAPersonasBranchStartsFromTheLeadsOnlyOnceTheForgeHasIt(t *testing.T) {
 
 	got := u.settle(context.Background(), spec)
 
-	if b := got.Repos[0].Branch; !b.Create || b.From != "uniflow/task-3" {
+	if b := got.Repos[0].Branch; !b.Create || b.From != "uniflow/thread-3" {
 		t.Errorf("from the lead's branch: %+v", b)
 	}
 	if b := got.Repos[1].Branch; !b.Create || b.From != "main" {
@@ -158,7 +158,7 @@ func TestARunIsAnACPSessionWhoseTurnsAreItsPromptAndEachNotification(t *testing.
 	u := &Unibox{Bin: bin, Dir: filepath.Join(dir, "runs"), MCPURL: "http://host.docker.internal:7071/mcp"}
 	ctx := context.Background()
 
-	s, err := u.Start(ctx, protocol.RunSpec{RunID: 7, TaskID: 3, Env: "dev", Model: "sonnet", Prompt: "fix the login"}, "")
+	s, err := u.Start(ctx, protocol.RunSpec{RunID: 7, ThreadID: 3, Env: "dev", Model: "sonnet", Prompt: "fix the login"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

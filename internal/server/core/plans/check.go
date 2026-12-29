@@ -103,14 +103,14 @@ func (w *world) step(n int, kind string, raw json.RawMessage) (Change, []string)
 			return Change{Step: n, Kind: kind}, bad("%v", err)
 		}
 		return w.project(n, st, bad)
-	case KindTask:
-		var st TaskStep
+	case KindThread:
+		var st ThreadStep
 		if err := strictly(raw, &st); err != nil {
 			return Change{Step: n, Kind: kind}, bad("%v", err)
 		}
-		return w.task(n, st, bad)
+		return w.thread(n, st, bad)
 	}
-	return Change{Step: n, Kind: kind}, bad("no step is of kind %q; there are %s, %s, %s and %s", kind, KindChannel, KindProject, KindRoom, KindTask)
+	return Change{Step: n, Kind: kind}, bad("no step is of kind %q; there are %s, %s, %s and %s", kind, KindChannel, KindProject, KindRoom, KindThread)
 }
 
 // strictly reads a step, refusing a field it does not know.
@@ -235,8 +235,8 @@ func (w *world) members(p projects.Project, bad func(string, ...any) []string) [
 	return concerns
 }
 
-func (w *world) task(n int, st TaskStep, bad func(string, ...any) []string) (Change, []string) {
-	ch := Change{Step: n, Kind: KindTask, Name: title(st.Text), Action: ActionDo, Fields: []Field{{Name: "project", To: st.Project}}}
+func (w *world) thread(n int, st ThreadStep, bad func(string, ...any) []string) (Change, []string) {
+	ch := Change{Step: n, Kind: KindThread, Name: title(st.Text), Action: ActionDo, Fields: []Field{{Name: "project", To: st.Project}}}
 	var concerns []string
 	p, ok := w.planned[st.Project]
 	if !ok {
@@ -246,10 +246,10 @@ func (w *world) task(n int, st TaskStep, bad func(string, ...any) []string) (Cha
 		concerns = append(concerns, bad("there is no project %s, nor one the plan makes", st.Project)...)
 	}
 	if p.Room {
-		concerns = append(concerns, bad("%s is a room: tasks are done in projects", st.Project)...)
+		concerns = append(concerns, bad("%s is a room: work is done in projects", st.Project)...)
 	}
 	if strings.TrimSpace(st.Text) == "" {
-		concerns = append(concerns, bad("a task needs a text: what is to be done")...)
+		concerns = append(concerns, bad("a thread needs a text: what is to be done")...)
 	}
 	if st.Lead != "" {
 		ch.Fields = append(ch.Fields, Field{Name: "lead", To: st.Lead})

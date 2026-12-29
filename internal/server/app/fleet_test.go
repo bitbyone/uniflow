@@ -8,7 +8,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // Workers as the person manages them in the web UI.
@@ -29,7 +29,7 @@ func TestApprovingAConnectedWorkerSendsItSettingsAndWork(t *testing.T) {
 	f := newFixture(t)
 	f.must(f.d.Fleet.Register(f.ctx, protocol.Register{WorkerID: "box", Secret: secret}))
 	f.must(f.d.Runs.WorkerHello(f.ctx, hello("box")))
-	task := f.open("Anything")
+	thread := f.open("Anything")
 
 	f.must(f.d.Fleet.Approve(f.ctx, "box"))
 	f.dispatch()
@@ -37,8 +37,8 @@ func TestApprovingAConnectedWorkerSendsItSettingsAndWork(t *testing.T) {
 	if got := f.gw.configured["box"]; got.Runner != protocol.RunnerUnibox || got.Slots != 2 {
 		t.Fatalf("settings sent %+v, want the defaults", got)
 	}
-	if f.gw.lastStart(t).TaskID != task.ID {
-		t.Fatal("the waiting task did not go to the approved worker")
+	if f.gw.lastStart(t).ThreadID != thread.ID {
+		t.Fatal("the waiting thread did not go to the approved worker")
 	}
 }
 
@@ -96,9 +96,9 @@ func TestARemovedWorkerTakesNoMoreWork(t *testing.T) {
 	f.worker("box", 1)
 
 	f.must(f.d.Fleet.Remove(f.ctx, "box"))
-	task := f.open("Anything")
+	thread := f.open("Anything")
 
-	f.expectState(task.ID, tasks.StateQueued)
+	f.expectState(thread.ID, threads.StateQueued)
 	if len(f.gw.starts) != 0 {
 		t.Fatalf("started %v", f.gw.starts)
 	}

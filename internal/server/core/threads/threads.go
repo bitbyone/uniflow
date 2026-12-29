@@ -1,10 +1,13 @@
-// Package tasks holds tasks and their thread: messages, the agent's open
-// questions, attachments. A task is one Slack thread.
-package tasks
+// Package threads holds threads: a conversation of people and agents, and
+// the work done in it. Each has its messages with their attachments, and the
+// agents' open questions. Where it has a channel, it is one Slack thread.
+package threads
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"path"
 	"slices"
@@ -16,27 +19,35 @@ import (
 
 var errConflict = core.ErrConflict
 
-type Task struct {
+type Thread struct {
 	ID         int64  `json:"id"`
 	ProjectID  int64  `json:"project_id"`
 	Title      string `json:"title"`
 	State      State  `json:"state"`
 	StatusText string `json:"status_text"`
-	// Lead is the persona that leads the task; the others of the
+	// Lead is the persona that leads the thread; the others of the
 	// project's team take part as it brings them in.
 	Lead string `json:"lead"`
-	// Flow is the project's flow the task runs, "free" when its lead
+	// Flow is the project's flow the thread runs, "free" when its lead
 	// decides, "" until it starts.
 	Flow      string `json:"flow"`
 	CreatedBy string `json:"created_by"`
-	// FromTask is the room's task a company agent started it from, 0 for
+	// Branch is what its work is on where that is not by its number: the
+	// threads from before they were called so.
+	Branch string `json:"branch"`
+	// FromThread is the room's thread a company agent started it from, 0 for
 	// one the person began. How it ends is told there.
-	FromTask      int64     `json:"from_task"`
+	FromThread    int64     `json:"from_thread"`
 	SlackChannel  string    `json:"slack_channel"`
 	SlackThreadTS string    `json:"slack_thread_ts"`
 	SlackStatusTS string    `json:"slack_status_ts"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// WorksOn is the branch its lead works on.
+func (t Thread) WorksOn() string {
+	return cmp.Or(t.Branch, fmt.Sprintf("uniflow/thread-%d", t.ID))
 }
 
 type AuthorKind string
@@ -67,10 +78,10 @@ func Human(name string) Author {
 }
 
 type Message struct {
-	ID     int64  `json:"id"`
-	TaskID int64  `json:"task_id"`
-	Author Author `json:"author"`
-	Text   string `json:"text"`
+	ID       int64  `json:"id"`
+	ThreadID int64  `json:"thread_id"`
+	Author   Author `json:"author"`
+	Text     string `json:"text"`
 	// Attachments are its files, without their data.
 	Attachments []Attachment `json:"attachments"`
 	QuestionID  *int64       `json:"question_id"`
@@ -97,7 +108,7 @@ const (
 // Question is an agent's ask_human, open until the person answers.
 type Question struct {
 	ID         int64      `json:"id"`
-	TaskID     int64      `json:"task_id"`
+	ThreadID   int64      `json:"thread_id"`
 	RunID      int64      `json:"run_id"`
 	CallID     string     `json:"call_id"`
 	Text       string     `json:"text"`
@@ -136,12 +147,12 @@ func (o *Option) UnmarshalJSON(b []byte) error {
 // Attachment is a file of a message: a picture an agent made, or whatever
 // a person sent.
 type Attachment struct {
-	ID     int64  `json:"id"`
-	TaskID int64  `json:"task_id"`
-	Name   string `json:"name"`
-	MIME   string `json:"mime"`
-	Size   int    `json:"size"`
-	Data   []byte `json:"-"`
+	ID       int64  `json:"id"`
+	ThreadID int64  `json:"thread_id"`
+	Name     string `json:"name"`
+	MIME     string `json:"mime"`
+	Size     int    `json:"size"`
+	Data     []byte `json:"-"`
 }
 
 // pictures are the kinds of picture every browser, Slack and agent shows,
@@ -166,34 +177,34 @@ func (a Attachment) WithoutData() Attachment {
 }
 
 type Store interface {
-	CreateTask(ctx context.Context, t *Task) error
-	GetTask(ctx context.Context, id int64) (Task, error)
-	// LockTask reads a task and holds it until the transaction ends.
-	LockTask(ctx context.Context, id int64) (Task, error)
-	UpdateTask(ctx context.Context, t Task) error
-	ListTasks(ctx context.Context, f Filter) ([]Task, error)
-	TaskBySlackThread(ctx context.Context, channel, threadTS string) (Task, error)
+	CreateThread(ctx context.Context, t *Thread) error
+	GetThread(ctx context.Context, id int64) (Thread, error)
+	// LockThread reads a thread and holds it until the transaction ends.
+	LockThread(ctx context.Context, id int64) (Thread, error)
+	UpdateThread(ctx context.Context, t Thread) error
+	ListThreads(ctx context.Context, f Filter) ([]Thread, error)
+	ThreadBySlack(ctx context.Context, channel, threadTS string) (Thread, error)
 
 	CreateMessage(ctx context.Context, m *Message) error
 	GetMessage(ctx context.Context, id int64) (Message, error)
 	UpdateMessage(ctx context.Context, m Message) error
-	// ListMessages lists a task's messages with an ID above afterID.
-	ListMessages(ctx context.Context, taskID, afterID int64) ([]Message, error)
+	// ListMessages lists a thread's messages with an ID above afterID.
+	ListMessages(ctx context.Context, threadID, afterID int64) ([]Message, error)
 
 	CreateQuestion(ctx context.Context, q *Question) error
 	LockQuestion(ctx context.Context, id int64) (Question, error)
 	UpdateQuestion(ctx context.Context, q Question) error
-	ListQuestions(ctx context.Context, taskID int64) ([]Question, error)
+	ListQuestions(ctx context.Context, threadID int64) ([]Question, error)
 
 	CreateAttachment(ctx context.Context, messageID int64, a *Attachment) error
 	GetAttachment(ctx context.Context, id int64) (Attachment, error)
 
-	GetFlowRun(ctx context.Context, taskID int64) (FlowRun, bool, error)
+	GetFlowRun(ctx context.Context, threadID int64) (FlowRun, bool, error)
 	PutFlowRun(ctx context.Context, f FlowRun) error
 
 	CreateEvent(ctx context.Context, e *Event) error
-	// ListEvents lists a task's events with an ID above afterID.
-	ListEvents(ctx context.Context, taskID, afterID int64) ([]Event, error)
+	// ListEvents lists a thread's events with an ID above afterID.
+	ListEvents(ctx context.Context, threadID, afterID int64) ([]Event, error)
 }
 
 type Filter struct {
@@ -201,23 +212,23 @@ type Filter struct {
 	Limit     int
 }
 
-// Hooks is how tasks sets the agent side in motion. Implemented by the
+// Hooks is how threads sets the agent side in motion. Implemented by the
 // runs slice. Each is called inside the transaction of the change.
 type Hooks interface {
-	// TaskOpened: a task is new or reopened and needs an agent.
-	TaskOpened(ctx context.Context, t Task) error
-	// HumanMessage: the person wrote to a task whose agents may be at
+	// ThreadOpened: a thread is new or reopened and needs an agent.
+	ThreadOpened(ctx context.Context, t Thread) error
+	// HumanMessage: the person wrote to a thread whose agents may be at
 	// work.
-	HumanMessage(ctx context.Context, t Task, m Message) error
-	// Addressee is the persona of the task's project a message starts by
+	HumanMessage(ctx context.Context, t Thread, m Message) error
+	// Addressee is the persona of the thread's project a message starts by
 	// naming, "" if none.
-	Addressee(ctx context.Context, t Task, text string) (string, error)
+	Addressee(ctx context.Context, t Thread, text string) (string, error)
 	// QuestionAnswered: the agent waiting on q can go on; m is the answer
 	// as the person gave it.
 	QuestionAnswered(ctx context.Context, q Question, m Message) error
-	// TaskClosed: the person ended the task; its agent stops.
-	TaskClosed(ctx context.Context, t Task) error
-	// TaskEnded: a task started from another is done or failed, with what
+	// ThreadClosed: the person ended the thread; its agent stops.
+	ThreadClosed(ctx context.Context, t Thread) error
+	// ThreadEnded: a thread started from another is done or failed, with what
 	// came of it.
-	TaskEnded(ctx context.Context, t Task, from Author, what string) error
+	ThreadEnded(ctx context.Context, t Thread, from Author, what string) error
 }
