@@ -38,7 +38,7 @@
   }
 </script>
 
-<Page title="Company" name="Rooms" subtitle="Slack channels outside the projects, where company agents answer when they are mentioned" tabs={companyTabs}>
+<Page title="Company" name="Rooms" subtitle="Slack channels outside the projects, where company agents answer when they are mentioned" tabs={companyTabs} tabbed>
   {#snippet actions()}<wa-button variant="brand" disabled={!agents.length} onclick={startNew}><wa-icon slot="start" name="plus"></wa-icon> New room</wa-button>{/snippet}
 
   {#if projects.isSuccess && !rooms.length}

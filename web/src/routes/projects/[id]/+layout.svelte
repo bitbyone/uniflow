@@ -6,7 +6,7 @@
   import { envStatus } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
   import Channel from '#lib/slack/Channel.svelte'
-  import Open from '#lib/slack/Open.svelte'
+  import { openInSlack } from '#lib/slack/link.ts'
   import Card from '#lib/ui/Card.svelte'
   import NewTask from '#lib/ui/NewTask.svelte'
   import Page from '#lib/ui/Page.svelte'
@@ -16,6 +16,7 @@
 
   const projects = createQuery(() => q.projects())
   const workers = createQuery(() => q.workers())
+  const channels = createQuery(() => q.channels())
   const project = $derived(projects.data?.find((p) => p.id === data.id))
   const env = $derived(project ? envStatus(workers.data ?? [], project.env) : undefined)
 
@@ -49,8 +50,7 @@
       <Channel id={project.slack_channel} none="no Slack channel" />
     {/snippet}
     {#snippet actions()}
-      <Open channel={project.slack_channel} />
-      <NewTask project={project.id} />
+      <NewTask project={project.id} more={openInSlack(channels.data, project.slack_channel)} />
     {/snippet}
     {@render children()}
   </Page>

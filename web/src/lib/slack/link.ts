@@ -1,4 +1,5 @@
 import type { SlackChannel } from '#lib/types.ts'
+import type { Action } from '#lib/ui/Actions.svelte'
 
 // slackLink opens a channel, or a thread in it: on a phone in Slack's app,
 // else on Slack's page, which offers its own. '' when the channel is known
@@ -15,4 +16,11 @@ export function slackLink(id: string, thread = '', c?: SlackChannel): string {
     return `intent://${rest}#Intent;scheme=${scheme};package=com.Slack;S.browser_fallback_url=${encodeURIComponent(page)};end`
   }
   return /iPhone|iPad/.test(navigator.userAgent) ? app : page
+}
+
+// openInSlack is what opens it, none where there is no link to it.
+export function openInSlack(channels: SlackChannel[] | undefined, id: string, thread = ''): (Action & { href: string })[] {
+  const href = slackLink(id, thread, channels?.find((c) => c.id === id))
+  // An app takes the person away itself; a tab for it would stay empty.
+  return href ? [{ label: 'Open in Slack', icon: 'slack', href, target: href.startsWith('https:') ? '_blank' : undefined }] : []
 }

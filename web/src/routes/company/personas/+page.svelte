@@ -9,6 +9,7 @@
   import PersonaDialog from '#lib/persona/PersonaDialog.svelte'
   import { q } from '#lib/queries.ts'
   import type { Persona } from '#lib/types.ts'
+  import Actions from '#lib/ui/Actions.svelte'
   import IconButton from '#lib/ui/IconButton.svelte'
   import Page from '#lib/ui/Page.svelte'
 
@@ -24,10 +25,12 @@
   const href = (p: Persona) => `/company/personas/${encodeURIComponent(p.name)}`
 </script>
 
-<Page title="Company" name="Personas" subtitle="Who works on tasks: each an agent with a role of its own" tabs={companyTabs}>
+<Page title="Company" name="Personas" subtitle="Who works on tasks: each an agent with a role of its own" tabs={companyTabs} tabbed>
   {#snippet actions()}
-    <wa-button onclick={() => (editing = { company: true })}><wa-icon slot="start" name="plus"></wa-icon> New company agent</wa-button>
-    <wa-button variant="brand" onclick={() => (editing = {})}><wa-icon slot="start" name="plus"></wa-icon> New persona</wa-button>
+    <Actions actions={[
+      { label: 'New persona', icon: 'plus', brand: true, onclick: () => (editing = {}) },
+      { label: 'New company agent', icon: 'plus', onclick: () => (editing = { company: true }) },
+    ]} />
   {/snippet}
 
   {#each kinds as k (k.title)}

@@ -39,7 +39,7 @@
         {/if}
         <div class="end">
           <code>{id}</code><wa-copy-button value={id}></wa-copy-button>
-          <Open channel={id} plain />
+          <Open channel={id} />
         </div>
       </div>
     </Pop>

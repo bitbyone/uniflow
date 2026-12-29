@@ -18,7 +18,7 @@
   const show = (key?: string) => goto(key ? `?text=${key}` : page.url.pathname, { reset: false, replace: true })
 </script>
 
-<Page title="Company" name="What uniflow says" subtitle="Everything uniflow adds to what you tell agents yourself" tabs={companyTabs}>
+<Page title="Company" name="What uniflow says" subtitle="Everything uniflow adds to what you tell agents yourself" tabs={companyTabs} tabbed>
   <Card title="Texts" hint="In the order a prompt has them" flush>
     <ul class="list">
       {#each told.data?.texts ?? [] as t (t.key)}
