@@ -39,6 +39,7 @@
     display: flex;
   }
   .split > wa-button::part(base) {
+    border-inline-end-width: 0;
     border-start-end-radius: 0;
     border-end-end-radius: 0;
   }
