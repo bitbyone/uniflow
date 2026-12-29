@@ -8,13 +8,13 @@ export function slackLink(id: string, thread = '', c?: SlackChannel): string {
   if (!/^[CGD][A-Z0-9]{6,}$/.test(id)) return ''
   if (!c?.team) return `https://slack.com/app_redirect?channel=${id}${thread ? `&message_ts=${thread}` : ''}`
   const page = thread ? `${c.url}/p${thread.replace('.', '')}?thread_ts=${thread}&cid=${id}` : c.url
-  // By Slack's own scheme, as a phone may keep a page's address in the
-  // browser. It is only told to know channels; one that does not know the
-  // message opens the channel.
-  const app = `slack://channel?team=${c.team}&id=${id}${thread ? `&message=${thread}&thread_ts=${thread}` : ''}`
+  // Slack's own scheme opens channels only; its app knows a thread by the
+  // address of its page.
+  const app = thread ? page : `slack://channel?team=${c.team}&id=${id}`
   if (/Android/.test(navigator.userAgent)) {
     // Straight to the app, and to the page without it.
-    return `${app.replace('slack:', 'intent:')}#Intent;scheme=slack;package=com.Slack;S.browser_fallback_url=${encodeURIComponent(page)};end`
+    const [scheme, rest] = app.split('://')
+    return `intent://${rest}#Intent;scheme=${scheme};package=com.Slack;S.browser_fallback_url=${encodeURIComponent(page)};end`
   }
   return /iPhone|iPad/.test(navigator.userAgent) ? app : page
 }
