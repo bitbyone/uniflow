@@ -62,4 +62,17 @@ test.describe('on Android', () => {
     await page.keyboard.press('Enter')
     await expect.poll(taps).toHaveLength(2)
   })
+  test('a thread is opened in it by the address of its page', async ({ page }) => {
+    const [project] = await (await page.request.get('/api/projects')).json()
+    const at = new Date().toISOString()
+    await page.route('**/api/threads/28', (r) => r.fulfill({ json: {
+      thread: { id: 28, project_id: project.id, title: 'A chart of the week', state: 'RUNNING', status_text: '', lead: 'engineer', flow: 'free', created_by: 'Jan', from_thread: 0,
+        slack_channel: 'C0ABCDEF1', slack_thread_ts: '1700000000.000100', slack_status_ts: '', created_at: at, updated_at: at },
+      project, messages: [], questions: [], flow: null, runs: [],
+    } }))
+    await page.route('**/api/slack/channels', (r) => r.fulfill({ json: [{ id: 'C0ABCDEF1', name: 'shop', about: '', private: false, people: 2, member: true, team: 'T1', url: 'https://x.slack.com/archives/C0ABCDEF1' }] }))
+    await page.goto('/threads/28')
+    await expect(page.locator('a[href^="intent:"]').first()).toHaveAttribute('href',
+      /^intent:\/\/x\.slack\.com\/archives\/C0ABCDEF1\/p1700000000000100\?thread_ts=1700000000\.000100&cid=C0ABCDEF1#Intent;scheme=https;package=com\.Slack;/)
+  })
 })
