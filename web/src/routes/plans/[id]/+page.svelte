@@ -4,6 +4,7 @@
   import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query'
   import { api } from '#lib/api.ts'
   import { keys, q } from '#lib/queries.ts'
+  import Actions from '#lib/ui/Actions.svelte'
   import Card from '#lib/ui/Card.svelte'
   import ErrorNote from '#lib/ui/ErrorNote.svelte'
   import Page from '#lib/ui/Page.svelte'
@@ -33,9 +34,10 @@
     {/snippet}
     {#snippet actions()}
       {#if p.state === 'proposed'}
-        <wa-button loading={decide.isPending && decide.variables === 'reject'} onclick={() => decide.mutate('reject')}>Reject</wa-button>
-        <wa-button variant="brand" loading={decide.isPending && decide.variables === 'apply'}
-          disabled={(detail.data?.check?.concerns.length ?? 0) > 0} onclick={() => decide.mutate('apply')}>Apply</wa-button>
+        <Actions actions={[
+          { label: 'Apply', icon: 'check', brand: true, loading: decide.isPending, disabled: (detail.data?.check?.concerns.length ?? 0) > 0, onclick: () => decide.mutate('apply') },
+          { label: 'Reject', icon: 'xmark', disabled: decide.isPending, onclick: () => decide.mutate('reject') },
+        ]} />
       {/if}
     {/snippet}
 

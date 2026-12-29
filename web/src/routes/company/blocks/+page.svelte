@@ -6,6 +6,6 @@
   import Page from '#lib/ui/Page.svelte'
 </script>
 
-<Page title="Company" name="Blocks" subtitle="What agents can be told and given, for every project" tabs={companyTabs}>
+<Page title="Company" name="Blocks" subtitle="What agents can be told and given, for every project" tabs={companyTabs} tabbed>
   <BlocksPage />
 </Page>

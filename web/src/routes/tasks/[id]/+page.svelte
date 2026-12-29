@@ -5,8 +5,9 @@
   import { value } from '#lib/dom.ts'
   import { money } from '#lib/format.ts'
   import { q } from '#lib/queries.ts'
-  import Open from '#lib/slack/Open.svelte'
+  import { openInSlack } from '#lib/slack/link.ts'
   import type { Question } from '#lib/types.ts'
+  import Actions from '#lib/ui/Actions.svelte'
   import Card from '#lib/ui/Card.svelte'
   import ErrorNote from '#lib/ui/ErrorNote.svelte'
   import Page from '#lib/ui/Page.svelte'
@@ -21,6 +22,7 @@
   let view = $state('thread')
 
   const detail = createQuery(() => q.task(data.id))
+  const channels = createQuery(() => q.channels())
   const task = $derived(detail.data?.task)
   const questions = $derived(new Map((detail.data?.questions ?? []).map((x) => [x.id, x])))
   const runs = $derived([...(detail.data?.runs ?? [])].reverse())
@@ -74,10 +76,10 @@
       {#if task.status_text && active}<span>· {task.status_text}</span>{/if}
     {/snippet}
     {#snippet actions()}
-      {#if task.slack_thread_ts}<Open channel={task.slack_channel} thread={task.slack_thread_ts} />{/if}
-      {#if active}
-        <wa-button loading={close.isPending} onclick={() => close.mutate()}><wa-icon slot="start" name="check"></wa-icon> Close task</wa-button>
-      {/if}
+      <Actions actions={[
+        ...(active ? [{ label: 'Close task', icon: 'check', loading: close.isPending, onclick: () => close.mutate() }] : []),
+        ...(task.slack_thread_ts ? openInSlack(channels.data, task.slack_channel, task.slack_thread_ts) : []),
+      ]} />
     {/snippet}
 
     <ErrorNote {error} />

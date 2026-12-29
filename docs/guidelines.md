@@ -36,11 +36,16 @@ The stack is described in [ADR 0007](adr/0007-web-ui-stack.md).
 - **Components:** pages compose shared components and hold the page's
   own logic. Look in `#lib/ui` first: `Page` (title, crumbs, actions),
   `Tabs`, `Card`, `Side`, `Stats` and `Stat`, `State`, `Avatar`, `Meter`,
-  `TaskTable`, `Dialog`, `FormActions`, `IconButton`, `Empty`,
+  `TaskTable`, `Actions`, `Dialog`, `FormActions`, `IconButton`, `Empty`,
   `ErrorNote`, `Logo`. Then Web Awesome (`<wa-button>`, `<wa-input>`,
   `<wa-select>`…), imported in `#lib/webawesome.ts`. Write a component
   only for what neither has, and put it in `#lib/ui` once a second page
   needs it.
+- **Actions of a page:** one main action is a button, all others are in the
+  menu beside it (`Actions`, the first is the main one); never two buttons
+  side by side. Where tabs are pages with subtitles and actions of their
+  own, the page is `tabbed`: those are under the tabs, so that the tabs do
+  not move.
 - **Forms:** read Web Awesome's values with `#lib/dom.ts` (`value(e)`,
   `checked(e)`) in `oninput` / `onchange` handlers. A form over the page is
   a `Dialog`; it closes by `open`, and `onclose` runs once it is gone.

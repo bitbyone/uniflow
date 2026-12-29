@@ -7,11 +7,16 @@
   import { value } from '#lib/dom.ts'
   import { members, onlyProjects } from '#lib/project.ts'
   import { q } from '#lib/queries.ts'
+  import Actions, { type Action } from './Actions.svelte'
   import Avatar from './Avatar.svelte'
   import Dialog from './Dialog.svelte'
 
   // A project's own page starts it there; elsewhere the person picks.
-  let { project: here = 0 }: { project?: number } = $props()
+  let { project: here = 0, more = [] }: {
+    project?: number
+    // What else one can do where it is.
+    more?: Action[]
+  } = $props()
 
   const projects = createQuery(() => q.projects())
   const personas = createQuery(() => q.personas())
@@ -43,7 +48,7 @@
   }))
 </script>
 
-<wa-button variant="brand" onclick={() => (mounted = shown = true)}><wa-icon slot="start" name="plus"></wa-icon> New task</wa-button>
+<Actions actions={[{ label: 'New task', icon: 'plus', brand: true, onclick: () => (mounted = shown = true) }, ...more]} />
 
 {#if mounted}
 <Dialog title="New task" bind:open={shown} fresh onclose={() => (mounted = false)} label="Start task" busy={open.isPending} disabled={!text.trim() || !project} error={open.error}

@@ -5,7 +5,7 @@
   import Search from './Search.svelte'
   import Tabs, { type Tab } from './Tabs.svelte'
 
-  let { title, name = title, picture, subtitle, crumbs = [], tabs, tab, ontab, actions, children }: {
+  let { title, name = title, picture, subtitle, crumbs = [], tabs, tab, ontab, tabbed = false, actions, children }: {
     title: string
     // What the path to it says, when shorter.
     name?: string
@@ -17,6 +17,9 @@
     tabs?: Tab[]
     tab?: string
     ontab?: (value: string) => void
+    // The subtitle and the actions are the tab's, not the whole's: they are
+    // under the tabs, which stay in their place from one to another.
+    tabbed?: boolean
     actions?: Snippet
     children: Snippet
   } = $props()
@@ -32,20 +35,28 @@
   <Search />
 </nav>
 
-<header>
+{#snippet about()}
+  {#if typeof subtitle === 'string'}
+    <p class="subtitle">{subtitle}</p>
+  {:else if subtitle}
+    <div class="subtitle row tight">{@render subtitle()}</div>
+  {/if}
+{/snippet}
+{#snippet doing()}
+  {#if actions}<div class="row tight actions">{@render actions()}</div>{/if}
+{/snippet}
+
+<header class="head">
   {@render picture?.()}
   <div class="grow">
     <h1 title={title}>{title}</h1>
-    {#if typeof subtitle === 'string'}
-      <p class="subtitle">{subtitle}</p>
-    {:else if subtitle}
-      <div class="subtitle row tight">{@render subtitle()}</div>
-    {/if}
+    {#if !tabbed}{@render about()}{/if}
   </div>
-  {#if actions}<div class="row tight actions">{@render actions()}</div>{/if}
+  {#if !tabbed}{@render doing()}{/if}
 </header>
 
 {#if tabs}<div class="tabs"><Tabs {tabs} value={tab} onpick={ontab} /></div>{/if}
+{#if tabbed}<div class="head under"><div class="grow">{@render about()}</div>{@render doing()}</div>{/if}
 
 <div class="stack body">{@render children()}</div>
 
@@ -71,15 +82,18 @@
     font-size: 9px;
     opacity: 0.6;
   }
-  header {
+  .head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--wa-space-s) var(--wa-space-m);
     padding: var(--wa-space-2xs) var(--uf-page-pad) 0;
   }
-  header > .grow {
+  .head > .grow {
     flex: 1 1 15rem;
+  }
+  .under {
+    padding-top: var(--wa-space-s);
   }
   /* On a row of their own too they are at the right, where the thumb is. */
   .actions {
