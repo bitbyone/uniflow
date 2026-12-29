@@ -6,7 +6,7 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/server/core/blocks"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // Part is a part of a run's prompt: what it is about, and its text. A
@@ -30,7 +30,7 @@ const (
 	PartSkills  PartKind = "skills"
 	PartDocs    PartKind = "docs"
 	PartMCP     PartKind = "mcp"
-	PartTask    PartKind = "task"
+	PartAsked   PartKind = "asked"
 	PartThread  PartKind = "thread"
 	PartWork    PartKind = "work"
 	PartTeam    PartKind = "team"
@@ -39,7 +39,7 @@ const (
 )
 
 // attached names a message's files so that an agent can open them.
-func attached(m tasks.Message) string {
+func attached(m threads.Message) string {
 	var b strings.Builder
 	for _, a := range m.Attachments {
 		fmt.Fprintf(&b, " [attachment %d: %s, %s, %d KB]", a.ID, a.Name, a.MIME, (a.Size+1023)/1024)
@@ -48,15 +48,15 @@ func attached(m tasks.Message) string {
 }
 
 // transcript is the thread as an agent reads it.
-func transcript(ms []tasks.Message) string {
+func transcript(ms []threads.Message) string {
 	var b strings.Builder
 	for _, m := range ms {
 		text := strings.TrimSpace(m.Text) + attached(m)
 		to := ""
 		switch {
-		case m.Kind == tasks.KindHandoff:
+		case m.Kind == threads.KindHandoff:
 			to = " → " + m.To + " (handing work over)"
-		case m.Kind == tasks.KindResult:
+		case m.Kind == threads.KindResult:
 			to = " → " + m.To + " (what came of it)"
 		case m.To != "":
 			to = " → " + m.To

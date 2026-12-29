@@ -10,11 +10,11 @@ import (
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/plans"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // Company agents work in rooms, outside the projects: they see all of
-// uniflow, start tasks in projects, whose end their own task hears of, and
+// uniflow, start threads in projects, whose end their own thread hears of, and
 // plan uniflow's configuration, which the person applies, never an agent
 // (ADR 0020, ADR 0029).
 
@@ -24,8 +24,8 @@ const (
 	rejectPlan = "Reject"
 )
 
-func (s *Service) companyTool(ctx context.Context, r Run, from tasks.Author, c protocol.ToolCall) (string, bool, error) {
-	tm, err := s.team(ctx, r.TaskID)
+func (s *Service) companyTool(ctx context.Context, r Run, from threads.Author, c protocol.ToolCall) (string, bool, error) {
+	tm, err := s.team(ctx, r.ThreadID)
 	if err != nil {
 		return "", false, err
 	}
@@ -36,14 +36,14 @@ func (s *Service) companyTool(ctx context.Context, r Run, from tasks.Author, c p
 	switch c.Tool {
 	case protocol.ToolUniflowState:
 		text, err = s.uniflowState(ctx)
-	case protocol.ToolListTasks:
-		text, err = with(c, func(a protocol.ListTasksArgs) (string, error) { return s.listTasks(ctx, a) })
-	case protocol.ToolReadTask:
-		text, err = with(c, func(a protocol.ReadTaskArgs) (string, error) { return s.readTask(ctx, a.Task) })
+	case protocol.ToolListThreads:
+		text, err = with(c, func(a protocol.ListThreadsArgs) (string, error) { return s.listThreads(ctx, a) })
+	case protocol.ToolReadThread:
+		text, err = with(c, func(a protocol.ReadThreadArgs) (string, error) { return s.readThread(ctx, a.Thread) })
 	case protocol.ToolReadKnowledge:
 		text, err = with(c, func(a protocol.ReadKnowledgeArgs) (string, error) { return s.readKnowledge(ctx, a.Item) })
-	case protocol.ToolStartTask:
-		text, err = with(c, func(a protocol.StartTaskArgs) (string, error) { return s.startTask(ctx, r, from, a) })
+	case protocol.ToolStartThread:
+		text, err = with(c, func(a protocol.StartThreadArgs) (string, error) { return s.startThread(ctx, r, from, a) })
 	default:
 		return s.planTool(ctx, r, from, c)
 	}
@@ -59,7 +59,7 @@ func with[A any](c protocol.ToolCall, f func(A) (string, error)) (string, error)
 	return f(a)
 }
 
-func (s *Service) planTool(ctx context.Context, r Run, from tasks.Author, c protocol.ToolCall) (string, bool, error) {
+func (s *Service) planTool(ctx context.Context, r Run, from threads.Author, c protocol.ToolCall) (string, bool, error) {
 	var a protocol.PlanArgs
 	if err := decode(c.Args, &a); err != nil {
 		return "", false, err
@@ -77,13 +77,13 @@ func (s *Service) planTool(ctx context.Context, r Run, from tasks.Author, c prot
 		out, _ := json.MarshalIndent(check, "", "  ")
 		return string(out), false, nil
 	}
-	p, check, err := s.Plans.Propose(ctx, spec, from.Name, r.TaskID, r.ID)
+	p, check, err := s.Plans.Propose(ctx, spec, from.Name, r.ThreadID, r.ID)
 	if err != nil {
 		return "", false, err
 	}
 	err = s.commit(ctx, func(ctx context.Context) error {
-		q, err := s.Tasks.Ask(ctx, r.TaskID, r.ID, c.CallID, from, planText(p, check),
-			[]tasks.Option{{Label: applyPlan, Detail: "uniflow does it, step by step"}, {Label: rejectPlan, Detail: "nothing changes"}})
+		q, err := s.Threads.Ask(ctx, r.ThreadID, r.ID, c.CallID, from, planText(p, check),
+			[]threads.Option{{Label: applyPlan, Detail: "uniflow does it, step by step"}, {Label: rejectPlan, Detail: "nothing changes"}})
 		if err != nil {
 			return err
 		}
@@ -180,7 +180,7 @@ func (s *Service) uniflowState(ctx context.Context) (string, error) {
 
 // planAnswered carries out what the person answered to a plan, once the
 // answer is kept, and tells the agent that proposed it.
-func (s *Service) planAnswered(ctx context.Context, q tasks.Question, p plans.Plan, r Run) {
+func (s *Service) planAnswered(ctx context.Context, q threads.Question, p plans.Plan, r Run) {
 	run := func() {
 		ctx := context.WithoutCancel(ctx)
 		var text string

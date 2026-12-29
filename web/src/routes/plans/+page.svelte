@@ -96,7 +96,7 @@
             <span class="grow anywhere">
               <a class="name" href="/plans/{p.id}">{p.summary || 'No summary'}</a>
               <small>
-                {p.spec.steps?.length ?? 0} steps · by {p.by}{#if p.task_id} in <a href="/tasks/{p.task_id}">task #{p.task_id}</a>{/if} ·
+                {p.spec.steps?.length ?? 0} steps · by {p.by}{#if p.thread_id} in <a href="/threads/{p.thread_id}">thread #{p.thread_id}</a>{/if} ·
                 <wa-relative-time date={p.decided_at ?? p.created_at} sync></wa-relative-time>
               </small>
             </span>

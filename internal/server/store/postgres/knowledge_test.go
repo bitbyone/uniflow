@@ -15,7 +15,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 	"github.com/bitbyone/uniflow/internal/server/store/postgres"
 )
 
@@ -25,9 +25,9 @@ func TestARunKeepsTheVersionItGot(t *testing.T) {
 	must(t, st.UpsertPersona(ctx, config.Persona{Name: "engineer", DisplayName: "Engineer", Agent: "claude"}))
 	p := projects.Project{Name: "web", Env: "dev", Persona: "engineer"}
 	must(t, st.CreateProject(ctx, &p))
-	task := tasks.Task{ProjectID: p.ID, Title: "x", State: tasks.StateDone, Lead: "engineer"}
-	must(t, st.CreateTask(ctx, &task))
-	run := runs.Run{TaskID: task.ID, Persona: "engineer", Agent: "claude", Env: "dev", State: runs.StateQueued}
+	thread := threads.Thread{ProjectID: p.ID, Title: "x", State: threads.StateDone, Lead: "engineer"}
+	must(t, st.CreateThread(ctx, &thread))
+	run := runs.Run{ThreadID: thread.ID, Persona: "engineer", Agent: "claude", Env: "dev", State: runs.StateQueued}
 	must(t, st.CreateRun(ctx, &run))
 	src := knowledge.Source{Kind: knowledge.Doc, ProjectID: p.ID, URL: "https://x/y", Name: "y", Description: "why", Commit: "c1", CheckedAt: time.Now(), Skipped: []string{"a: b"}}
 	must(t, st.CreateSource(ctx, &src))

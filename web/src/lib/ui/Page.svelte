@@ -100,7 +100,7 @@
     justify-content: flex-end;
     margin-inline-start: auto;
   }
-  /* A task's title may be all its first message said. */
+  /* A thread's title may be all its first message said. */
   h1 {
     display: -webkit-box;
     -webkit-line-clamp: 2;

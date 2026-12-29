@@ -1,6 +1,6 @@
 <script lang="ts">
   // A project's space, or a room's, with fewer pages: its name and how it stands, and its own pages. Its
-  // tasks are a page of their own in the sidebar.
+  // threads are a page of their own in the sidebar.
   import { page } from '$app/state'
   import { createQuery } from '@tanstack/svelte-query'
   import { envStatus } from '#lib/project.ts'
@@ -8,7 +8,7 @@
   import Channel from '#lib/slack/Channel.svelte'
   import { openInSlack } from '#lib/slack/link.ts'
   import Card from '#lib/ui/Card.svelte'
-  import NewTask from '#lib/ui/NewTask.svelte'
+  import NewThread from '#lib/ui/NewThread.svelte'
   import Page from '#lib/ui/Page.svelte'
   import State from '#lib/ui/State.svelte'
 
@@ -41,7 +41,7 @@
   {#if projects.isSuccess}
     <Page title="No such project"><Card>There is no project {data.id}. <a href="/projects">All projects</a></Card></Page>
   {/if}
-{:else if page.route.id === '/projects/[id]/tasks'}
+{:else if page.route.id === '/projects/[id]/threads'}
   {@render children()}
 {:else}
   <Page title={project.name} crumbs={project.room ? [{ label: 'Company', href: '/company' }, { label: 'Rooms', href: '/company/rooms' }] : [{ label: 'Projects', href: '/projects' }]} {tabs}>
@@ -50,7 +50,7 @@
       <Channel id={project.slack_channel} none="no Slack channel" />
     {/snippet}
     {#snippet actions()}
-      <NewTask project={project.id} more={openInSlack(channels.data, project.slack_channel)} />
+      <NewThread project={project.id} more={openInSlack(channels.data, project.slack_channel)} />
     {/snippet}
     {@render children()}
   </Page>

@@ -22,8 +22,8 @@
   const o = $derived(overview.data)
   const env = $derived(envStatus(workers.data ?? [], p.env))
   const repos = $derived(p.repos ?? [])
-  const waiting = $derived(o?.tasks.WAITING_HUMAN ?? 0)
-  const working = $derived((o?.tasks.RUNNING ?? 0) + (o?.tasks.QUEUED ?? 0))
+  const waiting = $derived(o?.threads.WAITING_HUMAN ?? 0)
+  const working = $derived((o?.threads.RUNNING ?? 0) + (o?.threads.QUEUED ?? 0))
   const now = $derived(o?.now[0])
   const who = $derived(personas.data?.find((x) => x.name === now?.persona))
 
@@ -59,15 +59,15 @@
       <a class="grow cut" href={env.workers.length ? '/workers' : `/projects/${p.id}/settings`}>{p.env} is {env.text}</a>
     {:else if now}
       <Avatar small icon={who?.icon} face={who?.face} title={who?.display_name ?? now.persona} />
-      <a class="grow cut" href="/tasks/{now.task_id}" title={now.text}>{now.question ? '' : `${who?.display_name ?? now.persona}: `}{now.text}</a>
+      <a class="grow cut" href="/threads/{now.thread_id}" title={now.text}>{now.question ? '' : `${who?.display_name ?? now.persona}: `}{now.text}</a>
       <span class="quiet tiny"><wa-relative-time date={now.since} sync></wa-relative-time></span>
     {:else if o?.latest}
       {@const tone = stateTone(o.latest.state)}
       <wa-icon name={icons[tone] ?? 'hourglass-half'} class={tone === 'done' ? 'ok' : tone === 'failed' ? 'bad' : 'quiet'} label={stateLabel(o.latest.state)}></wa-icon>
-      <a class="grow cut" href="/tasks/{o.latest.id}" title={o.latest.title}>{o.latest.title}</a>
+      <a class="grow cut" href="/threads/{o.latest.id}" title={o.latest.title}>{o.latest.title}</a>
       <span class="quiet tiny"><wa-relative-time date={o.latest.updated_at} sync></wa-relative-time></span>
     {:else if o}
-      <span class="quiet">{p.room ? 'Nothing asked yet' : 'No tasks yet'}</span>
+      <span class="quiet">{p.room ? 'Nothing asked yet' : 'No threads yet'}</span>
     {/if}
   </div>
 
@@ -75,8 +75,8 @@
     <Team team={members(p, personas.data ?? [])} />
     {#if o}
       <span class="week quiet tiny num cut">
-        {#if o.week.tasks}
-          <span class:count={o.week.cost > 0}>{o.week.tasks} {o.week.tasks === 1 ? 'task' : 'tasks'}{o.week.cost ? ' · ' : ''}</span>{o.week.cost ? money(o.week.cost, o.week.currency) : ''} this week
+        {#if o.week.threads}
+          <span class:count={o.week.cost > 0}>{o.week.threads} {o.week.threads === 1 ? 'thread' : 'threads'}{o.week.cost ? ' · ' : ''}</span>{o.week.cost ? money(o.week.cost, o.week.currency) : ''} this week
         {:else}Quiet this week{/if}
       </span>
       <Activity days={o.days} />
@@ -144,7 +144,7 @@
     margin-inline-start: auto;
   }
   @media (max-width: 700px) {
-    /* The bars have the tasks. */
+    /* The bars have the threads. */
     .count {
       display: none;
     }

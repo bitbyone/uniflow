@@ -1,19 +1,19 @@
 <script lang="ts">
-  // How a task's personas worked together: a lane each, a row for each
+  // How a thread's personas worked together: a lane each, a row for each
   // step, arrows for what went from one to another; who wrote to whom, as
   // a graph; and each step's details.
   import { createQuery } from '@tanstack/svelte-query'
   import { money, tokens } from '#lib/format.ts'
   import { q } from '#lib/queries.ts'
   import { edges, trace, type Lane, type Step } from '#lib/trace.ts'
-  import type { TaskEvent } from '#lib/types.ts'
+  import type { ThreadEvent } from '#lib/types.ts'
   import { checked } from '#lib/dom.ts'
   import Card from '#lib/ui/Card.svelte'
   import Empty from '#lib/ui/Empty.svelte'
 
-  let { taskId, lead, team }: { taskId: number; lead: string; team: string[] } = $props()
+  let { threadId, lead, team }: { threadId: number; lead: string; team: string[] } = $props()
 
-  const events = createQuery(() => q.taskEvents(taskId))
+  const events = createQuery(() => q.threadEvents(threadId))
   let shown = $state({ tools: true, turns: false, runs: true })
   const t = $derived(trace(events.data ?? [], lead, team, shown))
   const graph = $derived(edges(t.steps))
@@ -71,11 +71,11 @@
   }
 
   const pretty = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2))
-  const detail = (e: TaskEvent) => Object.entries(e.data ?? {}).filter(([k]) => !['text', 'prompt', 'result', 'args', 'usage', 'summary'].includes(k))
+  const detail = (e: ThreadEvent) => Object.entries(e.data ?? {}).filter(([k]) => !['text', 'prompt', 'result', 'args', 'usage', 'summary'].includes(k))
 </script>
 
 {#if (events.data ?? []).length === 0}
-  <Card><Empty icon="users">Nothing recorded yet. Tasks started before this view record nothing.</Empty></Card>
+  <Card><Empty icon="users">Nothing recorded yet. Threads started before this view record nothing.</Empty></Card>
 {:else}
   <div class="sides">
     <Card title="Sequence" hint="{(events.data ?? []).length} events">

@@ -20,21 +20,21 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 	"github.com/bitbyone/uniflow/internal/server/store/memstore"
 )
 
 // The domain's behaviour as the person and the workers see it, on the
 // in-memory store with a fake gateway to the workers.
 
-func TestNewTaskStartsAnAgentOnAFreeWorker(t *testing.T) {
+func TestNewThreadStartsAnAgentOnAFreeWorker(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
 
-	task := f.open("Add a health endpoint")
+	thread := f.open("Add a health endpoint")
 
 	start := f.gw.lastStart(t)
-	if start.TaskID != task.ID || start.Agent != "claude" || start.Env != "dev" {
+	if start.ThreadID != thread.ID || start.Agent != "claude" || start.Env != "dev" {
 		t.Fatalf("started %+v", start)
 	}
 	for _, want := range []string{"Add a health endpoint", start.JobToken} {
@@ -43,25 +43,25 @@ func TestNewTaskStartsAnAgentOnAFreeWorker(t *testing.T) {
 		}
 	}
 	if b := start.Repos[0].Branch; !b.Create || b.From != "main" {
-		t.Errorf("first run should create the task branch from main, got %+v", b)
+		t.Errorf("first run should create the thread branch from main, got %+v", b)
 	}
-	f.expectState(task.ID, tasks.StateQueued)
+	f.expectState(thread.ID, threads.StateQueued)
 
 	f.started(start.RunID)
-	f.expectState(task.ID, tasks.StateRunning)
+	f.expectState(thread.ID, threads.StateRunning)
 }
 
 func TestARunKeepsWhatItsAgentReportsItUsed(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
-	task := f.open("Add a health endpoint")
+	thread := f.open("Add a health endpoint")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 	used := protocol.Usage{Turns: 2, ContextUsed: 25000, ContextSize: 1000000, InputTokens: 200, OutputTokens: 20, Cost: 0.25, Currency: "USD"}
 
 	f.must(f.d.Runs.RunUsage(f.ctx, "w1", protocol.RunUsage{RunID: run, Usage: used}))
 
-	rs, err := f.d.Runs.List(f.ctx, task.ID)
+	rs, err := f.d.Runs.List(f.ctx, thread.ID)
 	f.must(err)
 	if rs[0].Usage != used {
 		t.Errorf("usage %+v, want %+v", rs[0].Usage, used)
@@ -71,7 +71,7 @@ func TestARunKeepsWhatItsAgentReportsItUsed(t *testing.T) {
 	}
 }
 
-func TestTaskWaitsWhileNoWorkerHasASlot(t *testing.T) {
+func TestThreadWaitsWhileNoWorkerHasASlot(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
 	first := f.open("first")
@@ -83,16 +83,16 @@ func TestTaskWaitsWhileNoWorkerHasASlot(t *testing.T) {
 	f.call(f.gw.lastStart(t).RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "done"})
 	f.dispatch()
 
-	if got := f.gw.lastStart(t).TaskID; got != second.ID {
-		t.Fatalf("next run is for task %d, want %d", got, second.ID)
+	if got := f.gw.lastStart(t).ThreadID; got != second.ID {
+		t.Fatalf("next run is for thread %d, want %d", got, second.ID)
 	}
-	f.expectState(first.ID, tasks.StateDone)
+	f.expectState(first.ID, threads.StateDone)
 }
 
 func TestAskHumanWaitsForTheAnswer(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
-	task := f.open("Pick a database")
+	thread := f.open("Pick a database")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 
@@ -100,10 +100,10 @@ func TestAskHumanWaitsForTheAnswer(t *testing.T) {
 	if res != nil {
 		t.Fatalf("ask_human answered at once: %+v", res)
 	}
-	f.expectState(task.ID, tasks.StateWaitingHuman)
+	f.expectState(thread.ID, threads.StateWaitingHuman)
 
-	q := f.openQuestion(task.ID)
-	if err := f.d.Tasks.Answer(f.ctx, q.ID, "Postgres", "jan"); err != nil {
+	q := f.openQuestion(thread.ID)
+	if err := f.d.Threads.Answer(f.ctx, q.ID, "Postgres", "jan"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -111,21 +111,21 @@ func TestAskHumanWaitsForTheAnswer(t *testing.T) {
 	if got.CallID != "call-1" || !strings.Contains(got.Text, "Postgres") {
 		t.Fatalf("tool result %+v", got)
 	}
-	f.expectState(task.ID, tasks.StateRunning)
+	f.expectState(thread.ID, threads.StateRunning)
 }
 
 func TestAQuestionKeepsItsOptionsAndChoicesInOrder(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
-	task := f.open("Pick a database")
+	thread := f.open("Pick a database")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 
 	f.call(run, protocol.ToolAskHuman, protocol.AskHumanArgs{Question: "Which?", Options: []string{"Either", " "},
 		Choices: []protocol.Choice{{Label: "Postgres", Detail: " Durable \n"}, {Label: ""}}})
 
-	want := []tasks.Option{{Label: "Either"}, {Label: "Postgres", Detail: "Durable"}}
-	if q := f.openQuestion(task.ID); !reflect.DeepEqual(q.Options, want) {
+	want := []threads.Option{{Label: "Either"}, {Label: "Postgres", Detail: "Durable"}}
+	if q := f.openQuestion(thread.ID); !reflect.DeepEqual(q.Options, want) {
 		t.Fatalf("options %+v", q.Options)
 	}
 }
@@ -133,12 +133,12 @@ func TestAQuestionKeepsItsOptionsAndChoicesInOrder(t *testing.T) {
 func TestAReplyInTheThreadAnswersTheOpenQuestion(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
-	task := f.open("Pick a database")
+	thread := f.open("Pick a database")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 	f.call(run, protocol.ToolAskHuman, protocol.AskHumanArgs{Question: "Which one?"})
 
-	if _, err := f.d.Tasks.Post(f.ctx, task.ID, "SQLite, it is a toy", "jan", ""); err != nil {
+	if _, err := f.d.Threads.Post(f.ctx, thread.ID, "SQLite, it is a toy", "jan", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -153,11 +153,11 @@ func TestAReplyInTheThreadAnswersTheOpenQuestion(t *testing.T) {
 func TestMessagesReachTheWorkingAgent(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
-	task := f.open("Refactor the parser")
+	thread := f.open("Refactor the parser")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 
-	if _, err := f.d.Tasks.Post(f.ctx, task.ID, "Keep the public API as it is", "jan", ""); err != nil {
+	if _, err := f.d.Threads.Post(f.ctx, thread.ID, "Keep the public API as it is", "jan", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -172,34 +172,34 @@ func TestMessagesReachTheWorkingAgent(t *testing.T) {
 	}
 }
 
-func TestFinishEndsTheTaskAndStopsTheSession(t *testing.T) {
+func TestFinishEndsTheThreadAndStopsTheSession(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
-	task := f.open("Fix the typo")
+	thread := f.open("Fix the typo")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 
 	f.call(run, protocol.ToolFinish, protocol.FinishArgs{Summary: "Fixed in PR #1"})
 
-	f.expectState(task.ID, tasks.StateDone)
+	f.expectState(thread.ID, threads.StateDone)
 	if s := f.gw.stops; len(s) != 1 || s[0].RunID != run {
 		t.Fatalf("stops %+v", s)
 	}
-	if last := f.messages(task.ID); last[len(last)-1].Text != "Fixed in PR #1" {
+	if last := f.messages(thread.ID); last[len(last)-1].Text != "Fixed in PR #1" {
 		t.Fatalf("last message %+v", last[len(last)-1])
 	}
 	// The session ending afterwards changes nothing.
 	f.must(f.d.Runs.RunFinished(f.ctx, "w1", protocol.RunFinished{RunID: run, Outcome: protocol.OutcomeStopped}))
-	f.expectState(task.ID, tasks.StateDone)
+	f.expectState(thread.ID, threads.StateDone)
 }
 
 func TestAnAgentLearnsOfAMessageWithinItsTurn(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
-	task := f.open("Add hello.sh")
+	thread := f.open("Add hello.sh")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
-	if _, err := f.d.Tasks.Post(f.ctx, task.ID, "Print the date too", "jan", ""); err != nil {
+	if _, err := f.d.Threads.Post(f.ctx, thread.ID, "Print the date too", "jan", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -211,31 +211,31 @@ func TestAnAgentLearnsOfAMessageWithinItsTurn(t *testing.T) {
 	if !strings.Contains(res.Error, "read_messages") {
 		t.Fatalf("finish with a message unread: %+v", res)
 	}
-	f.expectState(task.ID, tasks.StateRunning)
+	f.expectState(thread.ID, threads.StateRunning)
 
 	f.call(run, protocol.ToolReadMessages, protocol.ReadMessagesArgs{})
 	if got := f.call(run, protocol.ToolUpdateStatus, protocol.UpdateStatusArgs{Text: "adding the date"}).Text; got != "Status updated." {
 		t.Fatalf("update_status once read: %q", got)
 	}
 	f.call(run, protocol.ToolFinish, protocol.FinishArgs{Summary: "done"})
-	f.expectState(task.ID, tasks.StateDone)
+	f.expectState(thread.ID, threads.StateDone)
 }
 
-func TestAMessageReopensAFinishedTaskOnItsBranch(t *testing.T) {
+func TestAMessageReopensAFinishedThreadOnItsBranch(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
-	task := f.open("Fix the typo")
+	thread := f.open("Fix the typo")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 	f.call(run, protocol.ToolFinish, protocol.FinishArgs{Summary: "done"})
 
-	if _, err := f.d.Tasks.Post(f.ctx, task.ID, "One more typo in the README", "jan", ""); err != nil {
+	if _, err := f.d.Threads.Post(f.ctx, thread.ID, "One more typo in the README", "jan", ""); err != nil {
 		t.Fatal(err)
 	}
 	f.dispatch()
 
 	again := f.gw.lastStart(t)
-	if again.RunID == run || again.TaskID != task.ID {
+	if again.RunID == run || again.ThreadID != thread.ID {
 		t.Fatalf("restarted %+v", again)
 	}
 	if b := again.Repos[0].Branch; b.Create || b.Base != "main" {
@@ -246,38 +246,38 @@ func TestAMessageReopensAFinishedTaskOnItsBranch(t *testing.T) {
 	}
 }
 
-func TestClosingATaskStopsItsAgent(t *testing.T) {
+func TestClosingAThreadStopsItsAgent(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
-	task := f.open("Explore")
+	thread := f.open("Explore")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 
-	f.must(f.d.Tasks.Close(f.ctx, task.ID, "jan"))
+	f.must(f.d.Threads.Close(f.ctx, thread.ID, "jan"))
 
-	f.expectState(task.ID, tasks.StateDone)
+	f.expectState(thread.ID, threads.StateDone)
 	if s := f.gw.stops; len(s) != 1 || s[0].RunID != run {
 		t.Fatalf("stops %+v", s)
 	}
 }
 
-func TestASessionEndingWithoutFinishFailsTheTask(t *testing.T) {
+func TestASessionEndingWithoutFinishFailsTheThread(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
-	task := f.open("Explore")
+	thread := f.open("Explore")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 
 	f.must(f.d.Runs.RunFinished(f.ctx, "w1", protocol.RunFinished{RunID: run, Outcome: protocol.OutcomeFailed, Error: "exit 1"}))
 
-	f.expectState(task.ID, tasks.StateFailed)
+	f.expectState(thread.ID, threads.StateFailed)
 }
 
 func TestADiagramThatFailsToRenderIsPostedAsSource(t *testing.T) {
 	f := newFixture(t)
 	f.render.err = errors.New("kroki down")
 	f.worker("w1", 1)
-	task := f.open("Draw it")
+	thread := f.open("Draw it")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 
@@ -286,7 +286,7 @@ func TestADiagramThatFailsToRenderIsPostedAsSource(t *testing.T) {
 	if !strings.Contains(res.Text, "kroki down") {
 		t.Fatalf("result %q", res.Text)
 	}
-	if last := f.messages(task.ID); !strings.Contains(last[len(last)-1].Text, "A-->B") {
+	if last := f.messages(thread.ID); !strings.Contains(last[len(last)-1].Text, "A-->B") {
 		t.Fatalf("last message %+v", last[len(last)-1])
 	}
 }
@@ -294,14 +294,14 @@ func TestADiagramThatFailsToRenderIsPostedAsSource(t *testing.T) {
 func TestADiagramIsToldToSlack(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
-	task := f.open("Draw it")
+	thread := f.open("Draw it")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 
 	f.call(run, protocol.ToolRenderDiagram, protocol.RenderDiagramArgs{Mermaid: "graph TD; A-->B", Title: "Flow"})
 
-	all := f.messages(task.ID)
-	if want := (core.LiveEvent{Kind: core.LiveMessageCreated, TaskID: task.ID, ID: all[len(all)-1].ID}); !slices.Contains(f.live.events, want) {
+	all := f.messages(thread.ID)
+	if want := (core.LiveEvent{Kind: core.LiveMessageCreated, ThreadID: thread.ID, ID: all[len(all)-1].ID}); !slices.Contains(f.live.events, want) {
 		t.Fatalf("%+v is not among %+v", want, f.live.events)
 	}
 }
@@ -309,26 +309,26 @@ func TestADiagramIsToldToSlack(t *testing.T) {
 func TestAPictureIsPostedAndKeptOnce(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
-	task := f.open("Show it")
+	thread := f.open("Show it")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 300)...)
 
 	f.call(run, protocol.ToolPostImage, protocol.PostedImage{Path: "/work/shot.jpg", Caption: "The new page", Data: png})
 
-	all := f.messages(task.ID)
+	all := f.messages(thread.ID)
 	last := all[len(all)-1]
 	if last.Text != "The new page" || len(last.Attachments) != 1 || last.Attachments[0].Size != len(png) {
 		t.Fatalf("last message %+v", last)
 	}
-	if !slices.Contains(f.live.events, core.LiveEvent{Kind: core.LiveMessageCreated, TaskID: task.ID, ID: last.ID}) {
+	if !slices.Contains(f.live.events, core.LiveEvent{Kind: core.LiveMessageCreated, ThreadID: thread.ID, ID: last.ID}) {
 		t.Fatal("no one is told of it, so Slack never gets it")
 	}
-	att, err := f.d.Tasks.Attachment(f.ctx, last.Attachments[0].ID)
+	att, err := f.d.Threads.Attachment(f.ctx, last.Attachments[0].ID)
 	if err != nil || att.Name != "shot.png" || att.MIME != "image/png" || !bytes.Equal(att.Data, png) {
 		t.Fatalf("attachment %s %s, %d bytes, %v", att.Name, att.MIME, len(att.Data), err)
 	}
-	events, err := f.d.Tasks.Events(f.ctx, task.ID, 0)
+	events, err := f.d.Threads.Events(f.ctx, thread.ID, 0)
 	f.must(err)
 	kept, _ := json.Marshal(events)
 	if s := string(kept); strings.Contains(s, "iVBORw0K") || !strings.Contains(s, `"bytes":308`) {
@@ -339,12 +339,12 @@ func TestAPictureIsPostedAndKeptOnce(t *testing.T) {
 func TestAnAgentOpensWhatThePersonSent(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
-	shot := tasks.Attachment{Name: "page.png", MIME: "image/png", Data: make([]byte, 1500)}
-	task, err := f.d.Tasks.Open(f.ctx, tasks.NewTask{ProjectID: f.project.ID, Text: "Fix this", By: "jan", Files: []tasks.Attachment{shot}})
+	shot := threads.Attachment{Name: "page.png", MIME: "image/png", Data: make([]byte, 1500)}
+	thread, err := f.d.Threads.Open(f.ctx, threads.NewThread{ProjectID: f.project.ID, Text: "Fix this", By: "jan", Files: []threads.Attachment{shot}})
 	f.must(err)
 	f.dispatch()
 	start := f.gw.lastStart(t)
-	id := f.messages(task.ID)[0].Attachments[0].ID
+	id := f.messages(thread.ID)[0].Attachments[0].ID
 	if want := fmt.Sprintf("Fix this [attachment %d: page.png, image/png, 2 KB]", id); !strings.Contains(start.Prompt, want) {
 		t.Fatalf("the prompt lacks %q:\n%s", want, start.Prompt)
 	}
@@ -358,7 +358,7 @@ func TestAnAgentOpensWhatThePersonSent(t *testing.T) {
 		t.Fatalf("told %q", said)
 	}
 
-	_, err = f.d.Tasks.Post(f.ctx, task.ID, "", "jan", "", tasks.Attachment{Name: "a.log", MIME: "text/plain", Data: []byte("x")}, shot)
+	_, err = f.d.Threads.Post(f.ctx, thread.ID, "", "jan", "", threads.Attachment{Name: "a.log", MIME: "text/plain", Data: []byte("x")}, shot)
 	f.must(err)
 	if said := f.call(start.RunID, protocol.ToolReadMessages, map[string]any{}).Text; !strings.Contains(said, "a.log, page.png [attachment ") || strings.Count(said, "[attachment ") != 2 {
 		t.Fatalf("read %q", said)
@@ -368,13 +368,13 @@ func TestAnAgentOpensWhatThePersonSent(t *testing.T) {
 func TestAnAnswerMayComeWithAFile(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 1)
-	task := f.open("Draw it")
+	thread := f.open("Draw it")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 	_, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "q", RunID: run, Tool: protocol.ToolAskHuman, Args: json.RawMessage(`{"question":"Like what?"}`)})
 	f.must(err)
 
-	_, err = f.d.Tasks.Post(f.ctx, task.ID, "Like this", "jan", "", tasks.Attachment{Name: "sketch.png", MIME: "image/png", Data: []byte("x")})
+	_, err = f.d.Threads.Post(f.ctx, thread.ID, "Like this", "jan", "", threads.Attachment{Name: "sketch.png", MIME: "image/png", Data: []byte("x")})
 	f.must(err)
 
 	if got := f.gw.results[len(f.gw.results)-1].Text; !strings.Contains(got, "The person answered: Like this [attachment ") {
@@ -382,10 +382,10 @@ func TestAnAnswerMayComeWithAFile(t *testing.T) {
 	}
 }
 
-func TestAnAttachmentOfAnotherTaskIsNotGiven(t *testing.T) {
+func TestAnAttachmentOfAnotherThreadIsNotGiven(t *testing.T) {
 	f := newFixture(t)
 	f.worker("w1", 2)
-	other, err := f.d.Tasks.Open(f.ctx, tasks.NewTask{ProjectID: f.project.ID, Text: "Mine", By: "jan", Files: []tasks.Attachment{{Name: "a.txt", MIME: "text/plain", Data: []byte("x")}}})
+	other, err := f.d.Threads.Open(f.ctx, threads.NewThread{ProjectID: f.project.ID, Text: "Mine", By: "jan", Files: []threads.Attachment{{Name: "a.txt", MIME: "text/plain", Data: []byte("x")}}})
 	f.must(err)
 	f.dispatch()
 	f.open("Theirs")
@@ -481,13 +481,13 @@ func hello(id string) protocol.Hello {
 		Envs: []protocol.Env{{Name: "dev", Kit: "docker.io/bitbyone/uniflow-kit:0.1.0"}}}}
 }
 
-// open starts a task and dispatches, as the server's loop would.
-func (f *fixture) open(text string) tasks.Task {
+// open starts a thread and dispatches, as the server's loop would.
+func (f *fixture) open(text string) threads.Thread {
 	f.t.Helper()
-	task, err := f.d.Tasks.Open(f.ctx, tasks.NewTask{ProjectID: f.project.ID, Text: text, By: "jan"})
+	thread, err := f.d.Threads.Open(f.ctx, threads.NewThread{ProjectID: f.project.ID, Text: text, By: "jan"})
 	f.must(err)
 	f.dispatch()
-	return task
+	return thread
 }
 
 func (f *fixture) dispatch() {
@@ -518,18 +518,18 @@ func (f *fixture) call(runID int64, tool string, args any) *protocol.ToolResult 
 	return res
 }
 
-func (f *fixture) expectState(taskID int64, want tasks.State) {
+func (f *fixture) expectState(threadID int64, want threads.State) {
 	f.t.Helper()
-	got, err := f.d.Tasks.Get(f.ctx, taskID)
+	got, err := f.d.Threads.Get(f.ctx, threadID)
 	f.must(err)
 	if got.State != want {
-		f.t.Fatalf("task %d is %s, want %s", taskID, got.State, want)
+		f.t.Fatalf("thread %d is %s, want %s", threadID, got.State, want)
 	}
 }
 
-func (f *fixture) openQuestion(taskID int64) tasks.Question {
+func (f *fixture) openQuestion(threadID int64) threads.Question {
 	f.t.Helper()
-	qs, err := f.d.Tasks.Questions(f.ctx, taskID)
+	qs, err := f.d.Threads.Questions(f.ctx, threadID)
 	f.must(err)
 	for _, q := range qs {
 		if q.Open() {
@@ -537,12 +537,12 @@ func (f *fixture) openQuestion(taskID int64) tasks.Question {
 		}
 	}
 	f.t.Fatal("no open question")
-	return tasks.Question{}
+	return threads.Question{}
 }
 
-func (f *fixture) messages(taskID int64) []tasks.Message {
+func (f *fixture) messages(threadID int64) []threads.Message {
 	f.t.Helper()
-	ms, err := f.d.Tasks.Messages(f.ctx, taskID, 0)
+	ms, err := f.d.Threads.Messages(f.ctx, threadID, 0)
 	f.must(err)
 	return ms
 }

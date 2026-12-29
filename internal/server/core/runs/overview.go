@@ -6,34 +6,34 @@ import (
 	"slices"
 	"time"
 
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
-// Overview is how a project's work goes: its tasks by state, and what its
+// Overview is how a project's work goes: its threads by state, and what its
 // runs used, all told, over the last week and by persona.
 type Overview struct {
-	ProjectID  int64               `json:"project_id"`
-	Tasks      map[tasks.State]int `json:"tasks"`
-	Runs       int                 `json:"runs"`
-	ActiveRuns int                 `json:"active_runs"`
-	Total      Spent               `json:"total"`
-	Week       Spent               `json:"week"`
-	ByPersona  []PersonaSpent      `json:"by_persona"`
-	// LastActivity is when a task of the project last changed.
+	ProjectID  int64                 `json:"project_id"`
+	Threads    map[threads.State]int `json:"threads"`
+	Runs       int                   `json:"runs"`
+	ActiveRuns int                   `json:"active_runs"`
+	Total      Spent                 `json:"total"`
+	Week       Spent                 `json:"week"`
+	ByPersona  []PersonaSpent        `json:"by_persona"`
+	// LastActivity is when a thread of the project last changed.
 	LastActivity *time.Time `json:"last_activity"`
-	// Latest is that task.
-	Latest *tasks.Task `json:"latest"`
+	// Latest is that thread.
+	Latest *threads.Thread `json:"latest"`
 	// Now is what is going on, what waits for a person first.
 	Now []Doing `json:"now"`
-	// Days are the tasks opened each day of the last overviewDays, today
+	// Days are the threads opened each day of the last overviewDays, today
 	// the last.
 	Days []Day `json:"days"`
 }
 
-// Doing is a persona at work on a task, or its question a person has yet
+// Doing is a persona at work on a thread, or its question a person has yet
 // to answer.
 type Doing struct {
-	TaskID   int64     `json:"task_id"`
+	ThreadID int64     `json:"thread_id"`
 	Persona  string    `json:"persona"`
 	Question bool      `json:"question"`
 	Text     string    `json:"text"`
@@ -41,14 +41,14 @@ type Doing struct {
 }
 
 type Day struct {
-	Date  string `json:"date"`
-	Tasks int    `json:"tasks"`
+	Date    string `json:"date"`
+	Threads int    `json:"threads"`
 }
 
 // Spent is what runs used: tokens in and out, and cost where the agents
 // say it.
 type Spent struct {
-	Tasks        int     `json:"tasks"`
+	Threads      int     `json:"threads"`
 	Runs         int     `json:"runs"`
 	InputTokens  int64   `json:"input_tokens"`
 	OutputTokens int64   `json:"output_tokens"`
@@ -71,15 +71,15 @@ func (s *Spent) add(r Run) {
 	s.Currency = cmp.Or(s.Currency, r.Usage.Currency)
 }
 
-// overviewTasks is how many of a project's latest tasks an overview reads.
-const overviewTasks = 1000
+// overviewThreads is how many of a project's latest threads an overview reads.
+const overviewThreads = 1000
 
 const overviewDays = 14
 
-// ProjectOverview sums up a project's tasks and runs.
+// ProjectOverview sums up a project's threads and runs.
 func (s *Service) ProjectOverview(ctx context.Context, projectID int64) (Overview, error) {
-	o := Overview{ProjectID: projectID, Tasks: map[tasks.State]int{}, ByPersona: []PersonaSpent{}, Now: []Doing{}}
-	ts, err := s.Tasks.List(ctx, tasks.Filter{ProjectID: projectID, Limit: overviewTasks})
+	o := Overview{ProjectID: projectID, Threads: map[threads.State]int{}, ByPersona: []PersonaSpent{}, Now: []Doing{}}
+	ts, err := s.Threads.List(ctx, threads.Filter{ProjectID: projectID, Limit: overviewThreads})
 	if err != nil {
 		return o, err
 	}
@@ -87,10 +87,10 @@ func (s *Service) ProjectOverview(ctx context.Context, projectID int64) (Overvie
 	byPersona := map[string]*PersonaSpent{}
 	o.Days = byDay(ts, s.now())
 	for _, t := range ts {
-		o.Tasks[t.State]++
-		o.Total.Tasks++
+		o.Threads[t.State]++
+		o.Total.Threads++
 		if t.CreatedAt.After(weekAgo) {
-			o.Week.Tasks++
+			o.Week.Threads++
 		}
 		if o.LastActivity == nil || t.UpdatedAt.After(*o.LastActivity) {
 			at := t.UpdatedAt
@@ -140,9 +140,9 @@ func (s *Service) ProjectOverview(ctx context.Context, projectID int64) (Overvie
 	return o, nil
 }
 
-// byDay counts the tasks opened each of the last days, in the server's
+// byDay counts the threads opened each of the last days, in the server's
 // own time.
-func byDay(ts []tasks.Task, now time.Time) []Day {
+func byDay(ts []threads.Thread, now time.Time) []Day {
 	days := make([]Day, overviewDays)
 	at := map[string]*Day{}
 	for i := range days {
@@ -151,17 +151,17 @@ func byDay(ts []tasks.Task, now time.Time) []Day {
 	}
 	for _, t := range ts {
 		if d := at[t.CreatedAt.In(now.Location()).Format(time.DateOnly)]; d != nil {
-			d.Tasks++
+			d.Threads++
 		}
 	}
 	return days
 }
 
-// doing is what goes on in a task: its open questions, or else its runs.
-func (s *Service) doing(ctx context.Context, t tasks.Task, rs []Run) ([]Doing, error) {
+// doing is what goes on in a thread: its open questions, or else its runs.
+func (s *Service) doing(ctx context.Context, t threads.Thread, rs []Run) ([]Doing, error) {
 	var out []Doing
-	if t.State == tasks.StateWaitingHuman {
-		qs, err := s.Tasks.Questions(ctx, t.ID)
+	if t.State == threads.StateWaitingHuman {
+		qs, err := s.Threads.Questions(ctx, t.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -169,7 +169,7 @@ func (s *Service) doing(ctx context.Context, t tasks.Task, rs []Run) ([]Doing, e
 			if !q.Open() {
 				continue
 			}
-			d := Doing{TaskID: t.ID, Persona: t.Lead, Question: true, Text: q.Text, Since: q.CreatedAt}
+			d := Doing{ThreadID: t.ID, Persona: t.Lead, Question: true, Text: q.Text, Since: q.CreatedAt}
 			for _, r := range rs {
 				if r.ID == q.RunID {
 					d.Persona = r.Persona
@@ -181,7 +181,7 @@ func (s *Service) doing(ctx context.Context, t tasks.Task, rs []Run) ([]Doing, e
 	}
 	for _, r := range rs {
 		if r.State.Active() {
-			out = append(out, Doing{TaskID: t.ID, Persona: r.Persona, Text: cmp.Or(t.StatusText, t.Title), Since: r.CreatedAt})
+			out = append(out, Doing{ThreadID: t.ID, Persona: r.Persona, Text: cmp.Or(t.StatusText, t.Title), Since: r.CreatedAt})
 		}
 	}
 	return out, nil

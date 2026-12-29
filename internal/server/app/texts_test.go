@@ -16,14 +16,14 @@ func TestAPersonChangesWhatUniflowTellsAgents(t *testing.T) {
 	f.must(f.d.Config.SaveText(f.ctx, config.TextWork, "Your token is {{.JobToken}}."))
 	f.must(f.d.Config.SaveText(f.ctx, config.TextNotify, "{{.From}} wrote: read_messages!"))
 	f.worker("w1", 1)
-	task := f.open("Do it")
+	thread := f.open("Do it")
 	got := f.gw.lastStart(t)
 
 	if !strings.HasSuffix(got.Prompt, "\n\nYour token is "+got.JobToken+".") || strings.Contains(got.Prompt, "How you work") {
 		t.Fatalf("prompt %s", got.Prompt)
 	}
 	f.started(got.RunID)
-	_, err := f.d.Tasks.Post(f.ctx, task.ID, "And tests", "jan", "")
+	_, err := f.d.Threads.Post(f.ctx, thread.ID, "And tests", "jan", "")
 	f.must(err)
 	if n := len(f.gw.delivers); n != 1 || !strings.EqualFold(f.gw.delivers[0].Text, "jan wrote: read_messages!") {
 		t.Fatalf("delivered %+v", f.gw.delivers)
@@ -39,7 +39,7 @@ func TestATextAgentsCouldNotWorkWithIsRefused(t *testing.T) {
 	f := newFixture(t)
 	for key, text := range map[config.TextKey]string{
 		config.TextWork:   "Work well.",
-		config.TextTask:   "Do {{.Titel}}",
+		config.TextAsked:  "Do {{.Titel}}",
 		config.TextStep:   "{{if eq .Round 1}}{{.Do}}{{end}}",
 		config.TextNotify: "You have mail.",
 		config.TextThread: "{{.Thread",

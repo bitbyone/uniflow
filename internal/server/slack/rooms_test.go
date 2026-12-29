@@ -10,7 +10,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 	"github.com/bitbyone/uniflow/internal/server/slack"
 )
 
@@ -22,7 +22,7 @@ func (f *fixture) room() {
 	f.must(err)
 }
 
-func TestInARoomOnlyWhatIsSaidToUniflowOpensATask(t *testing.T) {
+func TestInARoomOnlyWhatIsSaidToUniflowOpensAThread(t *testing.T) {
 	f := newFixture(t)
 	f.room()
 	for i, m := range []struct{ text, title string }{
@@ -34,9 +34,9 @@ func TestInARoomOnlyWhatIsSaidToUniflowOpensATask(t *testing.T) {
 		ts := fmt.Sprintf("%d.1", i+1)
 		f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "CR", User: "U1", Text: m.text, TS: ts}))
 
-		got, err := f.d.Tasks.BySlackThread(f.ctx, "CR", ts)
+		got, err := f.d.Threads.BySlack(f.ctx, "CR", ts)
 		if (err == nil) != (m.title != "") || got.Title != m.title {
-			t.Errorf("%q: task %q, %v", m.text, got.Title, err)
+			t.Errorf("%q: thread %q, %v", m.text, got.Title, err)
 		}
 	}
 }
@@ -49,8 +49,8 @@ func TestARenamedAgentIsCalledByItsNewName(t *testing.T) {
 	for i, text := range []string{"Boss: how do we stand?", "chief: how do we stand?"} {
 		ts := fmt.Sprintf("%d.1", i+1)
 		f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "CR", User: "U1", Text: text, TS: ts}))
-		if task, err := f.d.Tasks.BySlackThread(f.ctx, "CR", ts); err != nil || task.Lead != "chief" {
-			t.Errorf("%q: %+v, %v", text, task, err)
+		if thread, err := f.d.Threads.BySlack(f.ctx, "CR", ts); err != nil || thread.Lead != "chief" {
+			t.Errorf("%q: %+v, %v", text, thread, err)
 		}
 	}
 }
@@ -66,12 +66,12 @@ func TestAHandoffSaysTheNamePeopleKnow(t *testing.T) {
 	_, err = f.d.Projects.Save(f.ctx, room)
 	f.must(err)
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "CR", User: "U1", Text: "<@UBOT> what next?", TS: "1.1"}))
-	task, _ := f.d.Tasks.BySlackThread(f.ctx, "CR", "1.1")
-	_, err = f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "c1", RunID: f.startRun(task.ID), Tool: protocol.ToolDelegate,
+	thread, _ := f.d.Threads.BySlack(f.ctx, "CR", "1.1")
+	_, err = f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "c1", RunID: f.startRun(thread.ID), Tool: protocol.ToolDelegate,
 		Args: json.RawMessage(`{"to":"product","brief":"Weigh it"}`)})
 	f.must(err)
 
-	f.syncAll(task.ID)
+	f.syncAll(thread.ID)
 
 	f.api.find(t, ":arrow_right: *Ideas*, over to you:\nWeigh it")
 }
@@ -80,18 +80,18 @@ func TestUniflowCalledIntoAThreadReadsIt(t *testing.T) {
 	f := newFixture(t)
 	f.room()
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "CR", User: "U2", Text: "Yes, in January", TS: "50.2", ThreadTS: "50.1"}))
-	if ts, _ := f.d.Tasks.List(f.ctx, tasks.Filter{}); len(ts) != 0 {
-		t.Fatalf("tasks %+v", ts)
+	if ts, _ := f.d.Threads.List(f.ctx, threads.Filter{}); len(ts) != 0 {
+		t.Fatalf("threads %+v", ts)
 	}
 
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "CR", User: "U1", Text: "<@UBOT> what do you think?", TS: "50.3", ThreadTS: "50.1"}))
 
-	task, err := f.d.Tasks.BySlackThread(f.ctx, "CR", "50.1")
+	thread, err := f.d.Threads.BySlack(f.ctx, "CR", "50.1")
 	f.must(err)
-	ms, _ := f.d.Tasks.Messages(f.ctx, task.ID, 0)
-	if task.Title != "what do you think?" || ms[0].SlackTS != "50.3" ||
+	ms, _ := f.d.Threads.Messages(f.ctx, thread.ID, 0)
+	if thread.Title != "what do you think?" || ms[0].SlackTS != "50.3" ||
 		!strings.HasSuffix(ms[0].Text, "The thread so far:\nJan: Shall we do billing first?\nEva: Yes, in January") {
-		t.Fatalf("task %q, first message %+v", task.Title, ms[0])
+		t.Fatalf("thread %q, first message %+v", thread.Title, ms[0])
 	}
 }
 
@@ -100,12 +100,12 @@ func TestOnlyAnApproverAppliesAPlanFromSlack(t *testing.T) {
 	f.room()
 	f.must(f.d.Config.SetApprovers(f.ctx, []config.Approver{{SlackUser: "U1", Name: "Jan"}}))
 	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "CR", User: "U2", Text: "<@UBOT> make a project", TS: "1.1"}))
-	task, _ := f.d.Tasks.BySlackThread(f.ctx, "CR", "1.1")
-	run := f.startRun(task.ID)
+	thread, _ := f.d.Threads.BySlack(f.ctx, "CR", "1.1")
+	run := f.startRun(thread.ID)
 	_, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: "c1", RunID: run, Tool: protocol.ToolProposePlan,
 		Args: json.RawMessage(`{"plan":{"kind":"uniflow.plan/v1","summary":"x","steps":[{"kind":"uniflow.project/v1","name":"new","env":"dev","lead":"engineer"}]}}`)})
 	f.must(err)
-	qs, _ := f.d.Tasks.Questions(f.ctx, task.ID)
+	qs, _ := f.d.Threads.Questions(f.ctx, thread.ID)
 	if len(qs) != 1 {
 		t.Fatalf("questions %+v", qs)
 	}

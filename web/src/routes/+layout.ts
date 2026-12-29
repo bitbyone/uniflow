@@ -10,7 +10,7 @@ export const load = async () => {
   await Promise.all([
     queryClient.prefetchQuery(q.projects()),
     queryClient.prefetchQuery(q.workers()),
-    queryClient.prefetchQuery(q.tasks()),
+    queryClient.prefetchQuery(q.threads()),
     queryClient.prefetchQuery(q.plans()),
   ])
 }

@@ -12,7 +12,7 @@ Conventions, not laws. The few hard rules are in
   belongs in a slice.
 - Keep ports small, and declare them next to the code that uses them.
 - Wrap errors with context, and handle each one once: log it or return it.
-- Log with `log/slog`, using the keys `task`, `run`, `worker`, `project`
+- Log with `log/slog`, using the keys `thread`, `run`, `worker`, `project`
   and `err`.
 - No global state, and no `init()` with side effects.
 
@@ -36,7 +36,7 @@ The stack is described in [ADR 0007](adr/0007-web-ui-stack.md).
 - **Components:** pages compose shared components and hold the page's
   own logic. Look in `#lib/ui` first: `Page` (title, crumbs, actions),
   `Tabs`, `Card`, `Side`, `Stats` and `Stat`, `State`, `Avatar`, `Meter`,
-  `TaskTable`, `Actions`, `Dialog`, `FormActions`, `IconButton`, `Empty`,
+  `ThreadTable`, `Actions`, `Dialog`, `FormActions`, `IconButton`, `Empty`,
   `ErrorNote`, `Logo`. Then Web Awesome (`<wa-button>`, `<wa-input>`,
   `<wa-select>`…), imported in `#lib/webawesome.ts`. Write a component
   only for what neither has, and put it in `#lib/ui` once a second page

@@ -1,4 +1,4 @@
-package tasks
+package threads
 
 import (
 	"encoding/json"

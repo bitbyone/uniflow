@@ -58,7 +58,7 @@ func UniboxSpec(spec protocol.RunSpec, files string) map[string]any {
 	out := map[string]any{
 		"kind": "unibox.run/v1", "name": TaskName(spec), "env": spec.Env, "sandbox": nil,
 		"agent": nullable(spec.Agent), "model": nil, "effort": nil,
-		// Removed by uniflow when the task ends, not when a session does,
+		// Removed by uniflow when the run ends, not when a session does,
 		// so that an interrupted one can be resumed.
 		"resume": false, "rm": false,
 		"prompt": "", "repos": repos,
@@ -70,14 +70,16 @@ func UniboxSpec(spec protocol.RunSpec, files string) map[string]any {
 }
 
 // TaskName is the unibox task of a run.
-func TaskName(spec protocol.RunSpec) string { return fmt.Sprintf("uf-%d-%d", spec.TaskID, spec.RunID) }
+func TaskName(spec protocol.RunSpec) string {
+	return fmt.Sprintf("uf-%d-%d", spec.ThreadID, spec.RunID)
+}
 
 // TaskDir is the task's directory in its sandbox, where the session
 // works.
 func TaskDir(spec protocol.RunSpec) string { return "/work/" + TaskName(spec) }
 
 // settle makes or takes each repository's branch as its forge has it: a
-// later run of a task whose earlier ones pushed nothing finds no branch
+// later run of a thread whose earlier ones pushed nothing finds no branch
 // to take. Where the forge cannot be asked, the control plane's guess
 // stands.
 func (u *Unibox) settle(ctx context.Context, spec protocol.RunSpec) protocol.RunSpec {

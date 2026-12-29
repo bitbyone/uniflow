@@ -12,35 +12,42 @@
   import ErrorNote from '#lib/ui/ErrorNote.svelte'
   import Page from '#lib/ui/Page.svelte'
   import State from '#lib/ui/State.svelte'
+  import AgentItem from './AgentItem.svelte'
   import Collaboration from './Collaboration.svelte'
   import Message from './Message.svelte'
-  import RunItem from './RunItem.svelte'
 
   let { data } = $props()
 
-  // The thread, how the task's personas worked together, or a run's log.
-  let view = $state('thread')
+  // What was said, how the personas worked together, or a run's log.
+  let view = $state('conversation')
 
-  const detail = createQuery(() => q.task(data.id))
+  const detail = createQuery(() => q.thread(data.id))
   const channels = createQuery(() => q.channels())
-  const task = $derived(detail.data?.task)
+  const personas = createQuery(() => q.personas())
+  const personaOf = (name?: string) => personas.data?.find((p) => p.name === name)
+  const thread = $derived(detail.data?.thread)
   const questions = $derived(new Map((detail.data?.questions ?? []).map((x) => [x.id, x])))
   const runs = $derived([...(detail.data?.runs ?? [])].reverse())
-  const active = $derived(!!task && ['QUEUED', 'RUNNING', 'WAITING_HUMAN'].includes(task.state))
+  // By who they were, whoever started last first.
+  const agents = $derived([...Map.groupBy(runs, (r) => r.persona)])
+  const asking = $derived(new Set((detail.data?.questions ?? []).filter((x) => !x.answered_at).map((x) => x.run_id)))
+  const active = $derived(!!thread && ['QUEUED', 'RUNNING', 'WAITING_HUMAN'].includes(thread.state))
 
   const cost = $derived(runs.reduce((n, r) => n + (r.usage?.cost ?? 0), 0))
   const currency = $derived(runs.find((r) => r.usage?.currency)?.usage.currency)
 
-  // The log shown is the latest run's, unless the person picks another.
+  // The log shown is of who started last, unless the person picks another.
   let picked = $state(0)
   const logRun = $derived(picked || runs[0]?.id || 0)
+  const logOf = $derived(runs.find((r) => r.id === logRun))
+  const logName = $derived(personaOf(logOf?.persona)?.display_name ?? logOf?.persona ?? '')
   const logs = createQuery(() => ({ ...q.logs(logRun), enabled: logRun > 0 }))
   let logBox = $state<HTMLPreElement>()
   $effect(() => {
     if (logs.data && logBox) void tick().then(() => logBox?.scrollTo({ top: logBox.scrollHeight }))
   })
 
-  // What the picked run was given to work with.
+  // What it was given to work with then.
   const given = createQuery(() => ({ ...q.given(logRun), enabled: logRun > 0 }))
 
   const servers = createQuery(() => ({ ...q.givenMCP(logRun), enabled: logRun > 0 }))
@@ -62,46 +69,46 @@
   }
 </script>
 
-{#if task && detail.data}
+{#if thread && detail.data}
   {@const project = detail.data.project}
   {@const flow = detail.data.flow}
-  <Page title={task.title} name="#{task.id}" crumbs={[{ label: project.name, href: `/projects/${project.id}` }, { label: 'Tasks', href: `/projects/${project.id}/tasks` }]}
+  <Page title={thread.title} name="#{thread.id}" crumbs={[{ label: project.name, href: `/projects/${project.id}` }, { label: 'Threads', href: `/projects/${project.id}/threads` }]}
     tabs={[
-      { label: 'Thread', value: 'thread', count: detail.data.messages?.length ?? 0 },
+      { label: 'Conversation', value: 'conversation', count: detail.data.messages?.length ?? 0 },
       { label: 'Collaboration', value: 'collaboration' },
       { label: 'Log', value: 'log' },
     ]} tab={view} ontab={(v) => (view = v)}>
     {#snippet subtitle()}
-      <span>By {task.created_by}{#if task.from_task}{' '}from <a href="/tasks/{task.from_task}">#{task.from_task}</a>{/if}, <wa-relative-time date={task.created_at} sync></wa-relative-time></span>
-      {#if task.status_text && active}<span>· {task.status_text}</span>{/if}
+      <span>By {thread.created_by}{#if thread.from_thread}{' '}from <a href="/threads/{thread.from_thread}">#{thread.from_thread}</a>{/if}, <wa-relative-time date={thread.created_at} sync></wa-relative-time></span>
+      {#if thread.status_text && active}<span>· {thread.status_text}</span>{/if}
     {/snippet}
     {#snippet actions()}
       <Actions actions={[
-        ...(active ? [{ label: 'Close task', icon: 'check', loading: close.isPending, onclick: () => close.mutate() }] : []),
-        ...(task.slack_thread_ts ? openInSlack(channels.data, task.slack_channel, task.slack_thread_ts) : []),
+        ...(active ? [{ label: 'Close thread', icon: 'check', loading: close.isPending, onclick: () => close.mutate() }] : []),
+        ...(thread.slack_thread_ts ? openInSlack(channels.data, thread.slack_channel, thread.slack_thread_ts) : []),
       ]} />
     {/snippet}
 
     <ErrorNote {error} />
 
     {#if view === 'collaboration'}
-      <Collaboration taskId={task.id} lead={task.lead || project.persona} team={[project.persona, ...(project.team ?? [])]} />
+      <Collaboration threadId={thread.id} lead={thread.lead || project.persona} team={[project.persona, ...(project.team ?? [])]} />
     {:else}
       <div class="two">
-        {#if view === 'thread'}
-          <Card title="Thread" flush>
-            {#snippet actions()}<State state={task.state} />{/snippet}
+        {#if view === 'conversation'}
+          <Card title="Conversation" flush>
+            {#snippet actions()}<State state={thread.state} />{/snippet}
             {#each detail.data.messages ?? [] as m (m.id)}
               <Message message={m} question={m.question_id ? questions.get(m.question_id) : undefined} onanswer={(question, option) => answer.mutate({ question, option })} />
             {/each}
             <form class="reply" onsubmit={send}>
               <wa-input class="grow" value={reply} oninput={(e: Event) => (reply = value(e))}
-                placeholder={active ? 'Write to the agent' : 'A new message reopens the task'}></wa-input>
+                placeholder={active ? 'Write to the agent' : 'A new message reopens the thread'}></wa-input>
               <wa-button variant="brand" type="submit" loading={post.isPending} disabled={!reply.trim()}><wa-icon slot="start" name="paper-plane"></wa-icon> Send</wa-button>
             </form>
           </Card>
         {:else}
-          <Card title="Log" hint={logRun ? `run #${logRun}` : ''}>
+          <Card title="Log" hint={logName}>
             <pre class="log wrap" bind:this={logBox}>{(logs.data ?? []).map((l) => l.line).join('\n') || 'Nothing yet.'}</pre>
           </Card>
         {/if}
@@ -109,31 +116,31 @@
         <div class="stack">
           <Card title="Details">
             <dl class="facts">
-              <dt>State</dt><dd><State state={task.state} /></dd>
               <dt>Project</dt><dd><a href="/projects/{project.id}">{project.name}</a></dd>
               {#if flow}
                 <dt>Flow</dt><dd><a href="/projects/{project.id}/flows/{encodeURIComponent(flow.name)}">{flow.name}</a>
                   {#if flow.step}<span class="quiet">at {flow.step}{(flow.visits[flow.step] ?? 0) > 1 ? `, round ${flow.visits[flow.step]}` : ''}</span>{:else if flow.ended}<span class="quiet">{flow.ended}</span>{/if}</dd>
-              {:else if task.lead}<dt>Led by</dt><dd>{task.lead}</dd>{/if}
+              {/if}
               <dt>Cost</dt><dd class="num">{money(cost, currency)}</dd>
             </dl>
           </Card>
 
-          <Card title="Runs" flush>
-            <ul class="list">
-              {#each runs as r (r.id)}
-                <RunItem run={r} picked={r.id === logRun} onlog={() => {
-                  picked = r.id
-                  view = 'log'
-                }} />
+          <Card title="Agents" flush>
+            <ul class="plain">
+              {#each agents as [name, rs] (name)}
+                <AgentItem runs={rs} persona={personaOf(name)} lead={agents.length > 1 && name === (thread.lead || project.persona)} asks={asking.has(rs[0].id)}
+                  picked={view === 'log' ? logRun : 0} onlog={(run) => {
+                    picked = run
+                    view = 'log'
+                  }} />
               {:else}
-                <li class="quiet">No runs.</li>
+                <li class="none quiet">No one has started yet.</li>
               {/each}
             </ul>
           </Card>
 
           {#if given.data?.length}
-            <Card title="Skills and knowledge" hint="run #{logRun}" flush>
+            <Card title="Skills and knowledge" hint={logName} flush>
               <ul class="list">
                 {#each given.data as g (g.path)}
                   <li title={g.description}>
@@ -147,7 +154,7 @@
           {/if}
 
           {#if servers.data?.length}
-            <Card title="MCP servers" hint="run #{logRun}" flush>
+            <Card title="MCP servers" hint={logName} flush>
               <ul class="list">
                 {#each servers.data as s (s.name)}
                   <li title={s.tools?.join(', ')}>
@@ -164,10 +171,13 @@
     {/if}
   </Page>
 {:else if detail.error}
-  <Page title="Task #{data.id}"><ErrorNote error={detail.error} /></Page>
+  <Page title="Thread #{data.id}"><ErrorNote error={detail.error} /></Page>
 {/if}
 
 <style>
+  .none {
+    padding: var(--wa-space-s) var(--uf-card-pad);
+  }
   .reply {
     display: flex;
     gap: var(--uf-space-sm);

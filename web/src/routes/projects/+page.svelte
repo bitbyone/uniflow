@@ -39,7 +39,7 @@
   }
 </script>
 
-<Page title="Projects" subtitle="A Slack channel, the repositories its tasks work on, and the team that works on them">
+<Page title="Projects" subtitle="A Slack channel, the repositories it is about, and the team that works on them">
   {#snippet actions()}<wa-button variant="brand" onclick={startNew}><wa-icon slot="start" name="plus"></wa-icon> New project</wa-button>{/snippet}
 
   {#if projects.isSuccess && !list.length}

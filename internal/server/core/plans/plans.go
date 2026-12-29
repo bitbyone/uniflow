@@ -15,7 +15,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // The kinds of a plan and of its steps.
@@ -24,7 +24,7 @@ const (
 	KindChannel = "uniflow.slack-channel/v1"
 	KindProject = "uniflow.project/v1"
 	KindRoom    = "uniflow.room/v1"
-	KindTask    = "uniflow.task/v1"
+	KindThread  = "uniflow.thread/v1"
 )
 
 // Spec is a plan as written: what it does in a line, what does not hold
@@ -60,8 +60,8 @@ type ProjectStep struct {
 	DefaultFlow  *string          `json:"default_flow,omitempty"`
 }
 
-// TaskStep is a task to start in a project, as a message in it would.
-type TaskStep struct {
+// ThreadStep is a thread to start in a project, as a message in it would.
+type ThreadStep struct {
 	Kind    string `json:"kind"`
 	Project string `json:"project"`
 	Text    string `json:"text"`
@@ -76,7 +76,7 @@ type Check struct {
 }
 
 // Change is what one step would do: add, change or leave an object, or
-// do something, such as starting a task.
+// do something, such as starting a thread.
 type Change struct {
 	Step   int     `json:"step"`
 	Kind   string  `json:"kind"`
@@ -107,10 +107,10 @@ type Plan struct {
 	Spec    Spec   `json:"spec"`
 	Summary string `json:"summary"`
 	State   State  `json:"state"`
-	// By is who proposed it: a persona or a person; TaskID and RunID the
-	// task and run of an agent's, and QuestionID the question it waits on.
+	// By is who proposed it: a persona or a person; ThreadID and RunID the
+	// thread and run of an agent's, and QuestionID the question it waits on.
 	By         string     `json:"by"`
-	TaskID     int64      `json:"task_id,omitempty"`
+	ThreadID   int64      `json:"thread_id,omitempty"`
 	RunID      int64      `json:"run_id,omitempty"`
 	QuestionID int64      `json:"question_id,omitempty"`
 	Results    []Result   `json:"results"`
@@ -135,7 +135,7 @@ type Result struct {
 	Name   string `json:"name"`
 	Action string `json:"action"`
 	Error  string `json:"error,omitempty"`
-	// ID is what it made or changed: a project's or a task's, a channel's.
+	// ID is what it made or changed: a project's or a thread's, a channel's.
 	ID string `json:"id,omitempty"`
 }
 
@@ -188,13 +188,13 @@ type Service struct {
 	config   *config.Service
 	projects *projects.Service
 	fleet    *fleet.Service
-	tasks    *tasks.Service
+	threads  *threads.Service
 	channels Channels
 	now      func() time.Time
 }
 
-func NewService(store Store, tx core.TxRunner, pub core.Publisher, c *config.Service, p *projects.Service, f *fleet.Service, t *tasks.Service) *Service {
-	return &Service{store: store, tx: tx, pub: pub, config: c, projects: p, fleet: f, tasks: t, now: time.Now}
+func NewService(store Store, tx core.TxRunner, pub core.Publisher, c *config.Service, p *projects.Service, f *fleet.Service, t *threads.Service) *Service {
+	return &Service{store: store, tx: tx, pub: pub, config: c, projects: p, fleet: f, threads: t, now: time.Now}
 }
 
 // SetChannels connects Slack, or disconnects it with nil.

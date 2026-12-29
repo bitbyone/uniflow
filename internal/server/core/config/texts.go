@@ -45,7 +45,7 @@ type Field struct {
 type TextKey string
 
 const (
-	TextTask     TextKey = "task"
+	TextAsked    TextKey = "asked"
 	TextThread   TextKey = "thread"
 	TextWork     TextKey = "work"
 	TextLead     TextKey = "team-lead"

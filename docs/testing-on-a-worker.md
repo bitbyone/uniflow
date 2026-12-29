@@ -14,7 +14,7 @@ started. Here the machine is the worker and the control plane at once.
     keychain entry, sbx's secret store or an auth file. unibox's
     AGENTS.md has the rule in full.
   - Changes go in through pull requests, as in the rest of the repo.
-  - Keep test tasks small: every agent runs on the person's
+  - Keep test threads small: every agent runs on the person's
     subscriptions.
 - **What the machine needs:**
   - Docker with sbx 0.51.0 or newer, signed in;
@@ -105,12 +105,12 @@ In the web UI:
      the kit's network policy allows.
 2. **Projects.** Create a project with env `personal`. Give it a
    repository you can throw changes at, and its base branch.
-3. **Personas.** The persona's agent decides which agent a task gets.
+3. **Personas.** The persona's agent decides which agent a thread gets.
    Make one persona per agent you test, or change one between tests.
 
 ## 4. The tests
 
-For each agent, start a task under **Tasks** with this text:
+For each agent, start a thread under **Threads** with this text:
 
 > This is a test of the pipeline, not real work: do not change anything.
 > Call update_status with "testing ACP", then ask_human whether to finish
@@ -121,7 +121,7 @@ Answer the question in the web UI. **Pass:**
 
 - the run's log shows `[tool] update_status`, `[tool] ask_human` and
   `[tool] finish`;
-- the task ends `DONE`;
+- the thread ends `DONE`;
 - the run shows its usage: turns, tokens and context. Cost appears only
   where the agent reports it; so far only Claude does.
 
@@ -136,14 +136,14 @@ Answer the question in the web UI. **Pass:**
 Then, with Claude:
 
 1. **Real work:** ask for a small change in the project's repository.
-   The run creates branch `uniflow/task-<id>`, commits and pushes it.
-2. **A message while it works:** write in the task while the agent is
+   The run creates branch `uniflow/thread-<id>`, commits and pushes it.
+2. **A message while it works:** write in the thread while the agent is
    on a turn. The message waits for the turn to end, then the agent
    calls `read_messages`.
-3. **A new run on the same branch:** write in a finished task. It
+3. **A new run on the same branch:** write in a finished thread. It
    reopens, and a fresh run continues on the same branch.
-4. **Closing a task:** close a running task. The session stops, and
-   `unibox task ls` no longer lists `uf-<task>-<run>`, unless it holds
+4. **Closing a thread:** close a running thread. The session stops, and
+   `unibox task ls` no longer lists `uf-<thread>-<run>`, unless it holds
    unpushed work.
 
 ## 5. Slack
@@ -151,19 +151,19 @@ Then, with Claude:
 1. In **Settings**, use *Create the Slack app*, install it, and enter
    both tokens ([slack.md](slack.md)).
 2. Invite the app to a channel and give the project that channel's ID.
-3. A message in the channel becomes a task in a thread. The agent's
+3. A message in the channel becomes a thread. The agent's
    question has buttons. A reply in the thread reaches the agent.
 
 ## When something fails
 
-- **Run log** on the task page. Lines prefixed `[unibox]` are unibox's
+- **Run log** on the thread page. Lines prefixed `[unibox]` are unibox's
   and the adapter's standard error. Lines prefixed `[acp]` are the
   worker's errors talking to the agent.
 - **Worker log:** wherever `uniworker start` writes.
 - **unibox:**
   - `unibox doctor -e personal` checks the env;
-  - `unibox task ls` lists the tasks;
-  - `unibox resume uf-<task>-<run>` opens a run's conversation at a
+  - `unibox task ls` lists the tasks, one for each run at work;
+  - `unibox resume uf-<thread>-<run>` opens a run's conversation at a
     terminal.
 - **Leftovers:** remove test tasks with `unibox task rm <task>`.
 

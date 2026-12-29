@@ -90,7 +90,7 @@ func (a *API) decide(answer string, direct func(r *http.Request, id int64, by st
 		if p.QuestionID == 0 {
 			return direct(r, id, by(in.By))
 		}
-		if err := a.Tasks.Answer(r.Context(), p.QuestionID, answer, by(in.By)); err != nil {
+		if err := a.Threads.Answer(r.Context(), p.QuestionID, answer, by(in.By)); err != nil {
 			return nil, fmt.Errorf("plan %d: %w", id, err)
 		}
 		return a.Plans.Get(r.Context(), id)

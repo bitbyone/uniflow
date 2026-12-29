@@ -11,43 +11,43 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
-// A project's team works a task: its lead, and the personas the lead
+// A project's team works in a thread: its lead, and the personas the lead
 // brings in, each in runs of its own (ADR 0017).
 
-// Addressee is the persona of the task's project a message starts by
+// Addressee is the persona of the thread's project a message starts by
 // naming.
-func (s *Service) Addressee(ctx context.Context, t tasks.Task, text string) (string, error) {
+func (s *Service) Addressee(ctx context.Context, t threads.Thread, text string) (string, error) {
 	p, err := s.Projects.Get(ctx, t.ProjectID)
 	if err != nil {
-		return "", fmt.Errorf("project of task %d: %w", t.ID, err)
+		return "", fmt.Errorf("project of thread %d: %w", t.ID, err)
 	}
 	name, _, err := s.Projects.Addressee(ctx, p, text)
 	return name, err
 }
 
-// team is a task with its project and the persona that leads it: the
-// persona of the flow's step at work, if the task runs a flow.
+// team is a thread with its project and the persona that leads it: the
+// persona of the flow's step at work, if the thread runs a flow.
 type team struct {
-	task    tasks.Task
+	thread  threads.Thread
 	project projects.Project
 	lead    string
 	flow    *flowState
 }
 
-func (s *Service) team(ctx context.Context, taskID int64) (team, error) {
-	t, err := s.Tasks.Get(ctx, taskID)
+func (s *Service) team(ctx context.Context, threadID int64) (team, error) {
+	t, err := s.Threads.Get(ctx, threadID)
 	if err != nil {
 		return team{}, err
 	}
 	p, err := s.Projects.Get(ctx, t.ProjectID)
 	if err != nil {
-		return team{}, fmt.Errorf("project of task %d: %w", t.ID, err)
+		return team{}, fmt.Errorf("project of thread %d: %w", t.ID, err)
 	}
-	tm := team{task: t, project: p, lead: cmp.Or(t.Lead, p.Persona)}
-	if tm.flow, err = s.flowOf(ctx, taskID); err != nil {
+	tm := team{thread: t, project: p, lead: cmp.Or(t.Lead, p.Persona)}
+	if tm.flow, err = s.flowOf(ctx, threadID); err != nil {
 		return tm, err
 	}
 	if tm.flow != nil && tm.flow.step.Persona != "" {
@@ -56,10 +56,10 @@ func (s *Service) team(ctx context.Context, taskID int64) (team, error) {
 	return tm, nil
 }
 
-// activeRunOf is the persona's run on the task that is still to do
+// activeRunOf is the persona's run on the thread that is still to do
 // something.
-func (s *Service) activeRunOf(ctx context.Context, taskID int64, persona string) (Run, bool, error) {
-	rs, err := s.Store.ListRuns(ctx, taskID)
+func (s *Service) activeRunOf(ctx context.Context, threadID int64, persona string) (Run, bool, error) {
+	rs, err := s.Store.ListRuns(ctx, threadID)
 	if err != nil {
 		return Run{}, false, err
 	}
@@ -71,30 +71,30 @@ func (s *Service) activeRunOf(ctx context.Context, taskID int64, persona string)
 	return Run{}, false, nil
 }
 
-// activeRuns are the task's runs still to do something.
-func (s *Service) activeRuns(ctx context.Context, taskID int64) ([]Run, error) {
-	rs, err := s.Store.ListRuns(ctx, taskID)
+// activeRuns are the thread's runs still to do something.
+func (s *Service) activeRuns(ctx context.Context, threadID int64) ([]Run, error) {
+	rs, err := s.Store.ListRuns(ctx, threadID)
 	return slices.DeleteFunc(rs, func(r Run) bool { return !r.State.Active() }), err
 }
 
-// queue puts a persona to work on the task in a run of its own, with the
+// queue puts a persona to work on the thread in a run of its own, with the
 // project's env, and the model and effort given over the persona's.
-func (s *Service) queue(ctx context.Context, taskID int64, env, persona, model, effort string) (Run, error) {
+func (s *Service) queue(ctx context.Context, threadID int64, env, persona, model, effort string) (Run, error) {
 	ps, err := s.Config.Persona(ctx, persona)
 	if err != nil {
 		return Run{}, fmt.Errorf("persona %s: %w", persona, err)
 	}
-	r := Run{TaskID: taskID, Persona: ps.Name, State: StateQueued, Agent: ps.Agent, Model: cmp.Or(model, ps.Model),
+	r := Run{ThreadID: threadID, Persona: ps.Name, State: StateQueued, Agent: ps.Agent, Model: cmp.Or(model, ps.Model),
 		Effort: cmp.Or(effort, ps.Effort), Env: env}
 	if err := s.Store.CreateRun(ctx, &r); err != nil {
 		return r, err
 	}
-	if err := s.Tasks.Record(ctx, tasks.Event{TaskID: taskID, RunID: r.ID, Kind: tasks.EventRunQueued, Actor: "uniflow", ActorKind: tasks.AuthorSystem,
-		Target: r.Persona, Summary: r.Persona + " queued", Data: tasks.EventData(map[string]any{"agent": r.Agent, "model": r.Model, "effort": r.Effort})}); err != nil {
+	if err := s.Threads.Record(ctx, threads.Event{ThreadID: threadID, RunID: r.ID, Kind: threads.EventRunQueued, Actor: "uniflow", ActorKind: threads.AuthorSystem,
+		Target: r.Persona, Summary: r.Persona + " queued", Data: threads.EventData(map[string]any{"agent": r.Agent, "model": r.Model, "effort": r.Effort})}); err != nil {
 		return r, err
 	}
 	out := core.OutboxFrom(ctx)
-	out.Publish(core.LiveEvent{Kind: core.LiveRunUpdated, TaskID: taskID, ID: r.ID})
+	out.Publish(core.LiveEvent{Kind: core.LiveRunUpdated, ThreadID: threadID, ID: r.ID})
 	out.After(s.Kick)
 	return r, nil
 }
@@ -103,12 +103,12 @@ func (s *Service) queue(ctx context.Context, taskID int64, env, persona, model, 
 // unread messages; a persona with none gets one, whose prompt holds the
 // thread.
 func (s *Service) reach(ctx context.Context, tm team, persona, from string) error {
-	r, ok, err := s.activeRunOf(ctx, tm.task.ID, persona)
+	r, ok, err := s.activeRunOf(ctx, tm.thread.ID, persona)
 	if err != nil {
 		return err
 	}
 	if !ok {
-		_, err := s.queue(ctx, tm.task.ID, tm.project.Env, persona, "", "")
+		_, err := s.queue(ctx, tm.thread.ID, tm.project.Env, persona, "", "")
 		return err
 	}
 	if r.State != StateRunning {
@@ -125,15 +125,15 @@ func (s *Service) reach(ctx context.Context, tm team, persona, from string) erro
 	if err := s.Store.AppendLogs(ctx, r.ID, []string{"[told] " + text}); err != nil {
 		return err
 	}
-	core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveRunLog, TaskID: r.TaskID, ID: r.ID})
+	core.OutboxFrom(ctx).Publish(core.LiveEvent{Kind: core.LiveRunLog, ThreadID: r.ThreadID, ID: r.ID})
 	d := protocol.DeliverMessage{RunID: r.ID, Unread: len(unread), From: from, Text: text}
 	s.after(ctx, "deliver", r, func(ctx context.Context) error { return s.Gateway.Deliver(ctx, r.WorkerID, d) })
 	return nil
 }
 
 // delegate is the lead handing work to a persona of the team.
-func (s *Service) delegate(ctx context.Context, r Run, from tasks.Author, a protocol.DelegateArgs) (string, error) {
-	tm, err := s.team(ctx, r.TaskID)
+func (s *Service) delegate(ctx context.Context, r Run, from threads.Author, a protocol.DelegateArgs) (string, error) {
+	tm, err := s.team(ctx, r.ThreadID)
 	if err != nil {
 		return "", err
 	}
@@ -151,7 +151,7 @@ func (s *Service) delegate(ctx context.Context, r Run, from tasks.Author, a prot
 		return "", fmt.Errorf("delegate needs a brief")
 	}
 	err = s.commit(ctx, func(ctx context.Context) error {
-		if _, err := s.Tasks.Note(ctx, r.TaskID, from, to, tasks.KindHandoff, a.Brief); err != nil {
+		if _, err := s.Threads.Note(ctx, r.ThreadID, from, to, threads.KindHandoff, a.Brief); err != nil {
 			return err
 		}
 		return s.reach(ctx, tm, to, from.DisplayName)
@@ -159,9 +159,9 @@ func (s *Service) delegate(ctx context.Context, r Run, from tasks.Author, a prot
 	return fmt.Sprintf("Handed to %s. What they do comes back to you as a message; end your turn when you have nothing else to do meanwhile.", to), err
 }
 
-// sendMessage is a persona writing to another at work on the task.
-func (s *Service) sendMessage(ctx context.Context, r Run, from tasks.Author, a protocol.SendMessageArgs) (string, error) {
-	tm, err := s.team(ctx, r.TaskID)
+// sendMessage is a persona writing to another at work on the thread.
+func (s *Service) sendMessage(ctx context.Context, r Run, from threads.Author, a protocol.SendMessageArgs) (string, error) {
+	tm, err := s.team(ctx, r.ThreadID)
 	if err != nil {
 		return "", err
 	}
@@ -176,14 +176,14 @@ func (s *Service) sendMessage(ctx context.Context, r Run, from tasks.Author, a p
 		return "", fmt.Errorf("send_message needs a text")
 	}
 	if to != tm.lead {
-		if _, ok, err := s.activeRunOf(ctx, r.TaskID, to); err != nil {
+		if _, ok, err := s.activeRunOf(ctx, r.ThreadID, to); err != nil {
 			return "", err
 		} else if !ok {
-			return "", fmt.Errorf("%s is not at work on the task; the lead brings personas in with delegate", a.To)
+			return "", fmt.Errorf("%s is not at work on the thread; the lead brings personas in with delegate", a.To)
 		}
 	}
 	err = s.commit(ctx, func(ctx context.Context) error {
-		if _, err := s.Tasks.Note(ctx, r.TaskID, from, to, tasks.KindNote, a.Text); err != nil {
+		if _, err := s.Threads.Note(ctx, r.ThreadID, from, to, threads.KindNote, a.Text); err != nil {
 			return err
 		}
 		return s.reach(ctx, tm, to, from.DisplayName)
@@ -193,8 +193,8 @@ func (s *Service) sendMessage(ctx context.Context, r Run, from tasks.Author, a p
 
 // handBack ends the run of a persona other than the lead and gives the
 // lead what came of it.
-func (s *Service) handBack(ctx context.Context, tm team, r Run, from tasks.Author, kind tasks.MessageKind, text string) error {
-	if _, err := s.Tasks.Note(ctx, r.TaskID, from, tm.lead, kind, text); err != nil {
+func (s *Service) handBack(ctx context.Context, tm team, r Run, from threads.Author, kind threads.MessageKind, text string) error {
+	if _, err := s.Threads.Note(ctx, r.ThreadID, from, tm.lead, kind, text); err != nil {
 		return err
 	}
 	return s.reach(ctx, tm, tm.lead, from.DisplayName)
@@ -203,7 +203,7 @@ func (s *Service) handBack(ctx context.Context, tm team, r Run, from tasks.Autho
 // othersAtWork are the personas other than r's with a run still to do
 // something.
 func (s *Service) othersAtWork(ctx context.Context, r Run) ([]string, error) {
-	active, err := s.activeRuns(ctx, r.TaskID)
+	active, err := s.activeRuns(ctx, r.ThreadID)
 	var out []string
 	for _, a := range active {
 		if a.Persona != r.Persona {
@@ -213,12 +213,12 @@ func (s *Service) othersAtWork(ctx context.Context, r Run) ([]string, error) {
 	return out, err
 }
 
-// branch is the branch a persona works the task on.
+// branch is the branch a persona works on.
 func branch(tm team, persona string) string {
 	if persona == tm.lead {
-		return fmt.Sprintf("uniflow/task-%d", tm.task.ID)
+		return tm.thread.WorksOn()
 	}
-	return fmt.Sprintf("uniflow/task-%d-%s", tm.task.ID, persona)
+	return tm.thread.WorksOn() + "-" + persona
 }
 
 // teamwork is what a persona of a team is told of it, and with which

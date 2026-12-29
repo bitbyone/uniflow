@@ -6,7 +6,7 @@
 </picture>
 
 A self-hosted software factory. You talk to AI agents in Slack: one
-project per channel, one task per thread. The agents work in
+project per channel, one thread for each thing to talk over or have done. The agents work in
 [unibox](https://github.com/bitbyone/unibox) sandboxes on your own
 machines, which are connected over Tailscale. They ask you when a decision
 is needed and tell you when they are done. A web control plane is used for
@@ -59,13 +59,13 @@ Then do the rest in the web UI:
 2. **Settings:** the Slack app, created from uniflow's manifest
    ([docs/slack.md](docs/slack.md)), its tokens, and the Kroki address
    (`make kroki-up` runs Kroki locally).
-3. **Projects:** each has a space of its own: an overview of its tasks,
-   costs and setup, its tasks, its team (a lead persona and the others it
+3. **Projects:** each has a space of its own: an overview of its threads,
+   costs and setup, its threads, its team (a lead persona and the others it
    hands work to) and its settings: a Slack channel, its repositories and
    one of the envs the workers have. **Personas:** the prompts, agents and
    models.
-4. Write a message in the project's channel, or start a task under
-   **Tasks**.
+4. Write a message in the project's channel, or start a thread under
+   **Threads**.
 
 Everything the web UI sets is in PostgreSQL. `~/.config/uniflow` holds
 only `uniflow.yaml` (address, database) and `token.key`, which seals the
@@ -81,7 +81,7 @@ make test-integration   # tests on real PostgreSQL (testcontainers)
 ```
 
 With `make dev`, approve the worker *local* under **Workers**, set its
-runner to `demo`, create a project, and start a task.
+runner to `demo`, create a project, and start a thread.
 
 To try real agents end to end on a machine with sbx and unibox, follow
 [docs/testing-on-a-worker.md](docs/testing-on-a-worker.md).

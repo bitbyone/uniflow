@@ -12,19 +12,19 @@ function invalidate(e: LiveEvent) {
     void queryClient.invalidateQueries({ queryKey: keys.blocks })
   }
   switch (e.kind) {
-    case 'task.updated':
+    case 'thread.updated':
     case 'message.created':
     case 'message.updated':
     case 'question.updated':
     case 'run.updated':
-      void exact(keys.tasks)
-      if (e.task_id) void exact(keys.task(e.task_id))
-      // Each project's tasks and overview: an event names a task, not its
+      void exact(keys.threads)
+      if (e.thread_id) void exact(keys.thread(e.thread_id))
+      // Each project's threads and overview: an event names a thread, not its
       // project.
       void queryClient.invalidateQueries({ queryKey: keys.projects, predicate: (q) => q.queryKey.length === 3 })
       break
-    case 'task.event':
-      if (e.task_id) void exact(keys.taskEvents(e.task_id))
+    case 'thread.event':
+      if (e.thread_id) void exact(keys.threadEvents(e.thread_id))
       break
     case 'plan.updated':
       void queryClient.invalidateQueries({ queryKey: keys.plans })

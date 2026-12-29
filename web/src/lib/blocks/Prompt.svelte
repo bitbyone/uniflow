@@ -48,9 +48,9 @@
     <div class="legend">{#each sums as [k, n] (k)}<span class="num"><i style="--c: var(--uf-level-{k})"></i>{name(k)} {about(n)}</span>{/each}</div>
     <p class="quiet tiny">
       {#if full}
-        The tools of its MCP servers count in{#if m}, and {preview.persona.agent} itself took {tokens(m.own)} more at the start of <a href="/tasks/{m.task_id}">task {m.task_id}</a>{/if}.
+        The tools of its MCP servers count in{#if m}, and {preview.persona.agent} itself took {tokens(m.own)} more at the start of <a href="/threads/{m.thread_id}">thread {m.thread_id}</a>{/if}.
       {:else}
-        What a level after this one adds comes after, then the task and how to work through uniflow.
+        What a level after this one adds comes after, then the thread and how to work through uniflow.
       {/if}
     </p>
   </div>

@@ -26,7 +26,7 @@ func TestAnAttachmentIsPutInTheRunsTask(t *testing.T) {
 	b.Machine = func(context.Context) protocol.Machine {
 		return protocol.Machine{Envs: []protocol.Env{{Name: "dev", Sandbox: "box"}}}
 	}
-	b.runs[7] = &run{spec: protocol.RunSpec{RunID: 7, TaskID: 3, Env: "dev"}}
+	b.runs[7] = &run{spec: protocol.RunSpec{RunID: 7, ThreadID: 3, Env: "dev"}}
 	wrote := map[string]string{}
 	b.Write = func(_ context.Context, sandbox, path string, data []byte) error {
 		wrote[sandbox+":"+path] = string(data)

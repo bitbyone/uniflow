@@ -8,7 +8,7 @@ import (
 
 	"github.com/bitbyone/uniflow/internal/protocol"
 	"github.com/bitbyone/uniflow/internal/server/core/config"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // teamFixture is a project led by the engineer, with an architect and a
@@ -44,11 +44,11 @@ func (f *fixture) callErr(runID int64, tool string, args any) string {
 
 func TestALeadHandsWorkToItsTeamAndGetsWhatCameOfIt(t *testing.T) {
 	f := teamFixture(t)
-	task := f.open("Build the login page")
+	thread := f.open("Build the login page")
 	lead := f.gw.lastStart(t)
-	branch := fmt.Sprintf("uniflow/task-%d", task.ID)
+	branch := fmt.Sprintf("uniflow/thread-%d", thread.ID)
 	if lead.Persona != "engineer" || lead.Repos[0].Branch.Name != branch ||
-		!strings.Contains(lead.Prompt, "You lead this task") || !strings.Contains(lead.Prompt, "- reviewer (Reviewer): the reviewer") {
+		!strings.Contains(lead.Prompt, "You lead this thread") || !strings.Contains(lead.Prompt, "- reviewer (Reviewer): the reviewer") {
 		t.Fatalf("lead's run: %s %+v\n%s", lead.Persona, lead.Repos[0].Branch, lead.Prompt)
 	}
 	f.started(lead.RunID)
@@ -60,7 +60,7 @@ func TestALeadHandsWorkToItsTeamAndGetsWhatCameOfIt(t *testing.T) {
 	if b := rev.Repos[0].Branch; rev.Persona != "reviewer" || b.Name != branch+"-reviewer" || b.From != branch || b.Base != "main" {
 		t.Fatalf("reviewer's run: %s %+v", rev.Persona, b)
 	}
-	if !strings.Contains(rev.Prompt, "engineer leads this task and brought you in") || !strings.Contains(rev.Prompt, "→ reviewer (handing work over): Review the login form") {
+	if !strings.Contains(rev.Prompt, "engineer leads this thread and brought you in") || !strings.Contains(rev.Prompt, "→ reviewer (handing work over): Review the login form") {
 		t.Fatalf("reviewer's prompt:\n%s", rev.Prompt)
 	}
 	f.must(f.d.Runs.RunStarted(f.ctx, "w1", protocol.RunStarted{RunID: rev.RunID}))
@@ -74,32 +74,32 @@ func TestALeadHandsWorkToItsTeamAndGetsWhatCameOfIt(t *testing.T) {
 	if d := f.gw.delivers[len(f.gw.delivers)-1]; d.RunID != lead.RunID || d.Unread != 1 || d.From != "Reviewer" {
 		t.Fatalf("delivered %+v", d)
 	}
-	f.expectState(task.ID, tasks.StateRunning)
+	f.expectState(thread.ID, threads.StateRunning)
 	if res := f.call(lead.RunID, protocol.ToolReadMessages, protocol.ReadMessagesArgs{}); !strings.Contains(res.Text, "Reviewer (agent) → engineer (what came of it): Looks good") {
 		t.Fatalf("lead read %q", res.Text)
 	}
 	f.call(lead.RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "Login page, reviewed"})
-	f.expectState(task.ID, tasks.StateDone)
+	f.expectState(thread.ID, threads.StateDone)
 }
 
 func TestTheFirstMessageNamesTheLead(t *testing.T) {
 	f := teamFixture(t)
 
-	task := f.open("architect: sketch the API")
+	thread := f.open("architect: sketch the API")
 
-	if s := f.gw.lastStart(t); s.Persona != "architect" || s.Repos[0].Branch.Name != fmt.Sprintf("uniflow/task-%d", task.ID) {
+	if s := f.gw.lastStart(t); s.Persona != "architect" || s.Repos[0].Branch.Name != fmt.Sprintf("uniflow/thread-%d", thread.ID) {
 		t.Fatalf("started %s on %+v", s.Persona, s.Repos[0].Branch)
 	}
-	got, _ := f.d.Tasks.Get(f.ctx, task.ID)
+	got, _ := f.d.Threads.Get(f.ctx, thread.ID)
 	if got.Lead != "architect" {
 		t.Fatalf("lead %q", got.Lead)
 	}
 }
 
-func TestATaskLedByWhomThePersonChose(t *testing.T) {
+func TestAThreadLedByWhomThePersonChose(t *testing.T) {
 	f := teamFixture(t)
 
-	_, err := f.d.Tasks.Open(f.ctx, tasks.NewTask{ProjectID: f.project.ID, Text: "Review #12", By: "jan", Lead: "reviewer"})
+	_, err := f.d.Threads.Open(f.ctx, threads.NewThread{ProjectID: f.project.ID, Text: "Review #12", By: "jan", Lead: "reviewer"})
 	f.must(err)
 	f.dispatch()
 
@@ -110,7 +110,7 @@ func TestATaskLedByWhomThePersonChose(t *testing.T) {
 
 func TestAMessageNamingAPersonaGoesToItAlone(t *testing.T) {
 	f := teamFixture(t)
-	task := f.open("Build the login page")
+	thread := f.open("Build the login page")
 	lead := f.gw.lastStart(t)
 	f.started(lead.RunID)
 	f.call(lead.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "reviewer", Brief: "Review it"})
@@ -118,7 +118,7 @@ func TestAMessageNamingAPersonaGoesToItAlone(t *testing.T) {
 	rev := f.gw.lastStart(t)
 	f.must(f.d.Runs.RunStarted(f.ctx, "w1", protocol.RunStarted{RunID: rev.RunID}))
 
-	_, err := f.d.Tasks.Post(f.ctx, task.ID, "reviewer: check the tests too", "jan", "")
+	_, err := f.d.Threads.Post(f.ctx, thread.ID, "reviewer: check the tests too", "jan", "")
 	f.must(err)
 
 	if d := f.gw.delivers[len(f.gw.delivers)-1]; d.RunID != rev.RunID {
@@ -157,9 +157,9 @@ func TestOnlyTheLeadHandsWorkOut(t *testing.T) {
 	}
 }
 
-func TestAPersonaWhoseSessionEndsTellsTheLeadNotTheTask(t *testing.T) {
+func TestAPersonaWhoseSessionEndsTellsTheLeadNotTheThread(t *testing.T) {
 	f := teamFixture(t)
-	task := f.open("Build the login page")
+	thread := f.open("Build the login page")
 	lead := f.gw.lastStart(t)
 	f.started(lead.RunID)
 	f.call(lead.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "reviewer", Brief: "Review it"})
@@ -169,15 +169,15 @@ func TestAPersonaWhoseSessionEndsTellsTheLeadNotTheTask(t *testing.T) {
 
 	f.must(f.d.Runs.RunFinished(f.ctx, "w1", protocol.RunFinished{RunID: rev.RunID, Error: "exit status 4"}))
 
-	f.expectState(task.ID, tasks.StateRunning)
+	f.expectState(thread.ID, threads.StateRunning)
 	if res := f.call(lead.RunID, protocol.ToolReadMessages, protocol.ReadMessagesArgs{}); !strings.Contains(res.Text, "reviewer's session ended before it finished") {
 		t.Fatalf("the lead read %q", res.Text)
 	}
 }
 
-func TestATaskWaitsWhileAnyPersonasQuestionIsOpen(t *testing.T) {
+func TestAThreadWaitsWhileAnyPersonasQuestionIsOpen(t *testing.T) {
 	f := teamFixture(t)
-	task := f.open("Build the login page")
+	thread := f.open("Build the login page")
 	lead := f.gw.lastStart(t)
 	f.started(lead.RunID)
 	f.call(lead.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "reviewer", Brief: "Review it"})
@@ -187,19 +187,19 @@ func TestATaskWaitsWhileAnyPersonasQuestionIsOpen(t *testing.T) {
 	f.call(lead.RunID, protocol.ToolAskHuman, protocol.AskHumanArgs{Question: "Dark mode?"})
 	f.call(rev.RunID, protocol.ToolAskHuman, protocol.AskHumanArgs{Question: "Strict lint?"})
 
-	_, err := f.d.Tasks.Post(f.ctx, task.ID, "reviewer: yes, strict", "jan", "")
+	_, err := f.d.Threads.Post(f.ctx, thread.ID, "reviewer: yes, strict", "jan", "")
 	f.must(err)
 
-	f.expectState(task.ID, tasks.StateWaitingHuman)
-	if q := f.openQuestion(task.ID); q.Text != "Dark mode?" {
+	f.expectState(thread.ID, threads.StateWaitingHuman)
+	if q := f.openQuestion(thread.ID); q.Text != "Dark mode?" {
 		t.Fatalf("open question %q", q.Text)
 	}
-	_, err = f.d.Tasks.Post(f.ctx, task.ID, "No", "jan", "")
+	_, err = f.d.Threads.Post(f.ctx, thread.ID, "No", "jan", "")
 	f.must(err)
-	f.expectState(task.ID, tasks.StateRunning)
+	f.expectState(thread.ID, threads.StateRunning)
 }
 
-func TestAProjectsOverviewSumsUpItsTasksAndWhatTheirRunsUsed(t *testing.T) {
+func TestAProjectsOverviewSumsUpItsThreadsAndWhatTheirRunsUsed(t *testing.T) {
 	f := teamFixture(t)
 	f.open("Build the login page")
 	lead := f.gw.lastStart(t)
@@ -215,7 +215,7 @@ func TestAProjectsOverviewSumsUpItsTasksAndWhatTheirRunsUsed(t *testing.T) {
 	o, err := f.d.Runs.ProjectOverview(f.ctx, f.project.ID)
 	f.must(err)
 
-	if o.Total.Tasks != 2 || o.Tasks[tasks.StateRunning] != 1 || o.Runs != 3 || o.ActiveRuns != 3 || o.Total.Cost != 0.75 || o.Week.InputTokens != 11 {
+	if o.Total.Threads != 2 || o.Threads[threads.StateRunning] != 1 || o.Runs != 3 || o.ActiveRuns != 3 || o.Total.Cost != 0.75 || o.Week.InputTokens != 11 {
 		t.Fatalf("overview %+v", o)
 	}
 	if len(o.ByPersona) != 2 || o.ByPersona[0].Persona != "engineer" || o.ByPersona[0].Runs != 2 || o.ByPersona[1].Cost != 0.25 {
@@ -223,9 +223,9 @@ func TestAProjectsOverviewSumsUpItsTasksAndWhatTheirRunsUsed(t *testing.T) {
 	}
 }
 
-func TestATasksEventsSayWhoDidWhatToWhom(t *testing.T) {
+func TestAThreadsEventsSayWhoDidWhatToWhom(t *testing.T) {
 	f := teamFixture(t)
-	task := f.open("Build the login page")
+	thread := f.open("Build the login page")
 	lead := f.gw.lastStart(t)
 	f.started(lead.RunID)
 	f.call(lead.RunID, protocol.ToolDelegate, protocol.DelegateArgs{To: "reviewer", Brief: "Review it"})
@@ -235,7 +235,7 @@ func TestATasksEventsSayWhoDidWhatToWhom(t *testing.T) {
 	f.must(f.d.Runs.RunUsage(f.ctx, "w1", protocol.RunUsage{RunID: rev.RunID, Usage: protocol.Usage{Turns: 1, InputTokens: 7, Cost: 0.1}}))
 	f.call(rev.RunID, protocol.ToolFinish, protocol.FinishArgs{Summary: "Looks good"})
 
-	es, err := f.d.Tasks.Events(f.ctx, task.ID, 0)
+	es, err := f.d.Threads.Events(f.ctx, thread.ID, 0)
 	f.must(err)
 
 	var got []string
@@ -246,19 +246,19 @@ func TestATasksEventsSayWhoDidWhatToWhom(t *testing.T) {
 		}
 	}
 	want := []string{
-		"task.state jan>", "message jan>", "run.queued uniflow>engineer", "run.assigned engineer>", "run.started engineer>",
-		"task.state uniflow>", "message engineer>reviewer", "run.queued uniflow>reviewer", "tool engineer>reviewer",
+		"thread.state jan>", "message jan>", "run.queued uniflow>engineer", "run.assigned engineer>", "run.started engineer>",
+		"thread.state uniflow>", "message engineer>reviewer", "run.queued uniflow>reviewer", "tool engineer>reviewer",
 		"run.assigned reviewer>", "run.started reviewer>", "turn reviewer>", "message reviewer>engineer", "run.ended reviewer>", "tool reviewer>",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("events:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if !strings.Contains(string(es[3].Data), "You lead this task") {
+	if !strings.Contains(string(es[3].Data), "You lead this thread") {
 		t.Fatalf("the assigned run keeps no prompt: %s", es[3].Data)
 	}
 }
 
-func TestAPersonaToldOnlyWhoItIsStillGetsTheTask(t *testing.T) {
+func TestAPersonaToldOnlyWhoItIsStillGetsTheThread(t *testing.T) {
 	f := teamFixture(t)
 	p := config.DefaultPersona()
 	p.Name, p.DisplayName = "architect", "Architect"
@@ -269,7 +269,7 @@ func TestAPersonaToldOnlyWhoItIsStillGetsTheTask(t *testing.T) {
 	f.open("architect: sketch the API")
 
 	s := f.gw.lastStart(t)
-	for _, want := range []string{"You are an architect, you only consult.", "# The task\narchitect: sketch the API",
+	for _, want := range []string{"You are an architect, you only consult.", "# What is asked\narchitect: sketch the API",
 		"# The conversation so far\njan (human): architect: sketch the API", "job_token: " + s.JobToken, "# Your team"} {
 		if !strings.Contains(s.Prompt, want) {
 			t.Fatalf("the prompt lacks %q:\n%s", want, s.Prompt)

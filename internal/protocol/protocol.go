@@ -298,10 +298,10 @@ func (m Machine) Ready(env, agent string) bool {
 	return false
 }
 
-// RunSpec is everything a worker needs to run one agent on one task.
+// RunSpec is everything a worker needs to run one agent in one thread.
 type RunSpec struct {
 	RunID    int64  `json:"run_id"`
-	TaskID   int64  `json:"task_id"`
+	ThreadID int64  `json:"thread_id"`
 	Persona  string `json:"persona"`
 	Agent    string `json:"agent"`
 	Model    string `json:"model"`

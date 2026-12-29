@@ -17,7 +17,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 	"github.com/bitbyone/uniflow/internal/server/store/postgres"
 )
 
@@ -108,13 +108,13 @@ func TestTheDatabaseRefusesWhatTheConfigurationDoesNotHave(t *testing.T) {
 		"a channel taken":            st.CreateProject(ctx, &projects.Project{Name: "c", Env: "dev", Persona: "engineer", SlackChannel: "C1"}),
 		"a default flow it lacks":    st.UpdateProject(ctx, projects.Project{ID: a.ID, Name: "a", Env: "dev", Persona: "engineer", DefaultFlow: "nope"}),
 		"a list of nobody":           st.PutList(ctx, blocks.List{Level: blocks.Level{Persona: "nobody"}, Blocks: []int64{b.ID}}),
-		"a task of no project":       st.CreateTask(ctx, &tasks.Task{ProjectID: 99, Title: "x", State: tasks.StateQueued}),
-		"a run of a persona not had": st.CreateRun(ctx, &runs.Run{TaskID: task(t, st, a.ID), Persona: "nobody", State: runs.StateQueued}),
+		"a thread of no project":     st.CreateThread(ctx, &threads.Thread{ProjectID: 99, Title: "x", State: threads.StateQueued}),
+		"a run of a persona not had": st.CreateRun(ctx, &runs.Run{ThreadID: thread(t, st, a.ID), Persona: "nobody", State: runs.StateQueued}),
 	} {
 		if err == nil {
 			t.Errorf("%s was kept", what)
 		}
-		if what != "a task of no project" && what != "a run of a persona not had" && !errors.Is(err, core.ErrConflict) && !errors.Is(err, core.ErrInvalid) {
+		if what != "a thread of no project" && what != "a run of a persona not had" && !errors.Is(err, core.ErrConflict) && !errors.Is(err, core.ErrInvalid) {
 			t.Errorf("%s: %v, neither conflict nor invalid", what, err)
 		}
 	}
@@ -168,10 +168,10 @@ func TestTheConfigurationOfFilesIsImportedUnderTheStateThatReferredToIt(t *testi
 		})
 	}})
 
-	ts, err := st.ListTasks(ctx, tasks.Filter{ProjectID: 3})
+	ts, err := st.ListThreads(ctx, threads.Filter{ProjectID: 3})
 	must(t, err)
 	if len(ts) != 1 || ts[0].Lead != "" {
-		t.Fatalf("tasks %+v", ts)
+		t.Fatalf("threads %+v", ts)
 	}
 	p, err := st.GetProject(ctx, 3)
 	must(t, err)
@@ -193,10 +193,10 @@ func TestTheConfigurationOfFilesIsImportedUnderTheStateThatReferredToIt(t *testi
 	}
 }
 
-func task(t *testing.T, st *postgres.Store, projectID int64) int64 {
+func thread(t *testing.T, st *postgres.Store, projectID int64) int64 {
 	t.Helper()
-	x := tasks.Task{ProjectID: projectID, Title: "x", State: tasks.StateQueued}
-	must(t, st.CreateTask(context.Background(), &x))
+	x := threads.Thread{ProjectID: projectID, Title: "x", State: threads.StateQueued}
+	must(t, st.CreateThread(context.Background(), &x))
 	return x.ID
 }
 
@@ -238,12 +238,12 @@ func TestTheDatabaseKeepsCompanyAgentsOutOfProjects(t *testing.T) {
 			t.Errorf("%s: %v", p.Name, err)
 		}
 	}
-	first := tasks.Task{ProjectID: room.ID, Title: "ask", State: tasks.StateQueued}
-	must(t, st.CreateTask(ctx, &first))
-	second := tasks.Task{ProjectID: room.ID, Title: "do", State: tasks.StateQueued, FromTask: first.ID}
-	must(t, st.CreateTask(ctx, &second))
-	if got, err := st.GetTask(ctx, second.ID); err != nil || got.FromTask != first.ID {
-		t.Fatalf("task %+v, %v", got, err)
+	first := threads.Thread{ProjectID: room.ID, Title: "ask", State: threads.StateQueued}
+	must(t, st.CreateThread(ctx, &first))
+	second := threads.Thread{ProjectID: room.ID, Title: "do", State: threads.StateQueued, FromThread: first.ID}
+	must(t, st.CreateThread(ctx, &second))
+	if got, err := st.GetThread(ctx, second.ID); err != nil || got.FromThread != first.ID {
+		t.Fatalf("thread %+v, %v", got, err)
 	}
 	must(t, st.SetApprovers(ctx, []config.Approver{{SlackUser: "U1", Name: "Jan"}}))
 	must(t, st.SetApprovers(ctx, []config.Approver{{SlackUser: "U2", Name: "Eva"}}))

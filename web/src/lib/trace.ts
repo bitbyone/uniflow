@@ -1,7 +1,7 @@
-// A task's events laid out as a sequence: a lane for the person, each
+// A thread's events laid out as a sequence: a lane for the person, each
 // persona and uniflow; a row for each step; an arrow for what went from
 // one to another, a dot for what one did alone, and a bar for each run.
-import type { TaskEvent } from '#lib/types.ts'
+import type { ThreadEvent } from '#lib/types.ts'
 
 export interface Lane {
   id: string
@@ -13,7 +13,7 @@ export interface Lane {
 }
 
 export interface Step {
-  event: TaskEvent
+  event: ThreadEvent
   row: number
   // An arrow between lanes, a dot on one, or a divider across all.
   shape: 'arrow' | 'dot' | 'divider'
@@ -56,14 +56,14 @@ const stateWords: Record<string, string> = {
   QUEUED: 'queued', RUNNING: 'at work', WAITING_HUMAN: 'waiting for you', DONE: 'done', FAILED: 'failed',
 }
 
-export function trace(events: TaskEvent[], lead: string, team: string[], shown: Shown) {
+export function trace(events: ThreadEvent[], lead: string, team: string[], shown: Shown) {
   const asker = new Map<number, string>()
   const steps: Step[] = []
   const used = new Set<string>()
   const runLane = new Map<number, string>()
   const bars = new Map<number, Bar>()
 
-  const laneOf = (e: TaskEvent) => (e.actor_kind === 'human' ? PERSON : e.actor_kind === 'system' ? UNIFLOW : e.actor)
+  const laneOf = (e: ThreadEvent) => (e.actor_kind === 'human' ? PERSON : e.actor_kind === 'system' ? UNIFLOW : e.actor)
   const push = (s: Omit<Step, 'row'>) => {
     used.add(s.from)
     if (s.to) used.add(s.to)
@@ -74,10 +74,10 @@ export function trace(events: TaskEvent[], lead: string, team: string[], shown: 
     const d = e.data ?? {}
     const from = laneOf(e)
     switch (e.kind) {
-      case 'task.state': {
+      case 'thread.state': {
         const to = String(d.to ?? '')
         const word = e.actor_kind === 'human' ? `opened by ${e.actor}` : stateWords[to] ?? to.toLowerCase()
-        push({ event: e, shape: 'divider', from: PERSON, verb: 'task', label: word })
+        push({ event: e, shape: 'divider', from: PERSON, verb: 'thread', label: word })
         break
       }
       case 'message': {

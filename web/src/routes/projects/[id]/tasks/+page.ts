@@ -1,6 +1,4 @@
-import { q, queryClient } from '#lib/queries.ts'
+import { redirect } from '@sveltejs/kit'
 
-export const load = async ({ parent }) => {
-  const { id } = await parent()
-  await queryClient.ensureQueryData(q.projectTasks(id))
-}
+// Tasks are called threads now; links to them are in Slack and elsewhere.
+export const load = ({ params }) => redirect(308, `/projects/${params.id}/threads`)

@@ -20,11 +20,11 @@ type Project struct {
 	SlackChannel string `json:"slack_channel" yaml:"slack_channel"`
 	Repos        []Repo `json:"repos" yaml:"repos"`
 	Env          string `json:"env" yaml:"env"`
-	// Persona leads its tasks unless one names another of its team.
+	// Persona leads its threads unless one names another of its team.
 	Persona string `json:"persona" yaml:"persona"`
-	// Team are the other personas that may take part in its tasks.
+	// Team are the other personas that may take part in its threads.
 	Team []string `json:"team" yaml:"team,omitempty"`
-	// Flows are how its tasks may go, step by step; a task runs
+	// Flows are how its threads may go, step by step; a thread runs
 	// DefaultFlow unless it names another, and none, "", leaves it to the
 	// lead.
 	Flows       []Flow `json:"flows" yaml:"flows,omitempty"`

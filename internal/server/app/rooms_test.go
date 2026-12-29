@@ -10,7 +10,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/knowledge"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 func TestCompanyAgentsWorkInRoomsAndTheOthersInProjects(t *testing.T) {
@@ -36,24 +36,24 @@ func TestCompanyAgentsWorkInRoomsAndTheOthersInProjects(t *testing.T) {
 	}
 }
 
-func TestACompanyAgentStartsATaskInAProjectAndHearsHowItEnds(t *testing.T) {
+func TestACompanyAgentStartsAThreadInAProjectAndHearsHowItEnds(t *testing.T) {
 	f, _ := roomFixture(t)
 	asked := f.open("Have a health endpoint added to demo")
 	chief := f.gw.lastStart(t).RunID
 	f.started(chief)
 
-	res := f.call(chief, protocol.ToolStartTask, protocol.StartTaskArgs{Project: "demo", Text: "Add a health endpoint"})
+	res := f.call(chief, protocol.ToolStartThread, protocol.StartThreadArgs{Project: "demo", Text: "Add a health endpoint"})
 	if !strings.Contains(res.Text, "is started in demo") {
-		t.Fatalf("start_task: %+v", res)
+		t.Fatalf("start_thread: %+v", res)
 	}
 	f.dispatch()
 	run := f.gw.lastStart(t)
-	made, err := f.d.Tasks.Get(f.ctx, run.TaskID)
+	made, err := f.d.Threads.Get(f.ctx, run.ThreadID)
 	f.must(err)
-	if made.FromTask != asked.ID || made.CreatedBy != "Chief" || made.Lead != "engineer" {
-		t.Fatalf("task %+v", made)
+	if made.FromThread != asked.ID || made.CreatedBy != "Chief" || made.Lead != "engineer" {
+		t.Fatalf("thread %+v", made)
 	}
-	if first := f.messages(made.ID)[0]; first.Author.Kind != tasks.AuthorAgent || first.Author.Name != "chief" {
+	if first := f.messages(made.ID)[0]; first.Author.Kind != threads.AuthorAgent || first.Author.Name != "chief" {
 		t.Fatalf("its first message %+v", first)
 	}
 	f.call(chief, protocol.ToolFinish, protocol.FinishArgs{Summary: "Started it"})
@@ -65,11 +65,11 @@ func TestACompanyAgentStartsATaskInAProjectAndHearsHowItEnds(t *testing.T) {
 
 	ms := f.messages(asked.ID)
 	last := ms[len(ms)-1]
-	if last.Kind != tasks.KindResult || last.To != "chief" || !strings.Contains(last.Text, "in demo, Add a health endpoint, is done:\nAdded in PR #7") {
+	if last.Kind != threads.KindResult || last.To != "chief" || !strings.Contains(last.Text, "in demo, Add a health endpoint, is done:\nAdded in PR #7") {
 		t.Fatalf("the room heard %+v", last)
 	}
 	// It is told, not woken: nothing is left to do.
-	f.expectState(asked.ID, tasks.StateDone)
+	f.expectState(asked.ID, threads.StateDone)
 	if len(f.gw.starts) != runs {
 		t.Fatal("the company agent was started again by the result")
 	}
@@ -80,7 +80,7 @@ func TestACompanyAgentAtWorkIsToldOfAResultAtOnce(t *testing.T) {
 	f.open("Have it added")
 	chief := f.gw.lastStart(t).RunID
 	f.started(chief)
-	f.call(chief, protocol.ToolStartTask, protocol.StartTaskArgs{Project: "demo", Text: "Add it"})
+	f.call(chief, protocol.ToolStartThread, protocol.StartThreadArgs{Project: "demo", Text: "Add it"})
 	f.dispatch()
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
@@ -95,7 +95,7 @@ func TestACompanyAgentAtWorkIsToldOfAResultAtOnce(t *testing.T) {
 func TestACompanyAgentSeesAllProjectsAndKnowledge(t *testing.T) {
 	f, _ := roomFixture(t)
 	ps, _ := f.d.Projects.List(f.ctx)
-	made, err := f.d.Tasks.Open(f.ctx, tasks.NewTask{ProjectID: ps[0].ID, Text: "Add dark mode", By: "jan"})
+	made, err := f.d.Threads.Open(f.ctx, threads.NewThread{ProjectID: ps[0].ID, Text: "Add dark mode", By: "jan"})
 	f.must(err)
 	doc, err := f.d.Knowledge.Write(f.ctx, knowledge.Item{Kind: knowledge.Doc, Name: "Billing", ProjectID: ps[0].ID}, "Monthly, in advance.")
 	f.must(err)
@@ -103,11 +103,11 @@ func TestACompanyAgentSeesAllProjectsAndKnowledge(t *testing.T) {
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 
-	if got := f.call(run, protocol.ToolListTasks, protocol.ListTasksArgs{Project: "demo"}).Text; !strings.Contains(got, "Add dark mode") || strings.Contains(got, "How do we stand?") {
-		t.Errorf("list_tasks: %s", got)
+	if got := f.call(run, protocol.ToolListThreads, protocol.ListThreadsArgs{Project: "demo"}).Text; !strings.Contains(got, "Add dark mode") || strings.Contains(got, "How do we stand?") {
+		t.Errorf("list_threads: %s", got)
 	}
-	if got := f.call(run, protocol.ToolReadTask, protocol.ReadTaskArgs{Task: made.ID}).Text; !strings.Contains(got, "of project demo") || !strings.Contains(got, "jan (human): Add dark mode") {
-		t.Errorf("read_task: %s", got)
+	if got := f.call(run, protocol.ToolReadThread, protocol.ReadThreadArgs{Thread: made.ID}).Text; !strings.Contains(got, "of project demo") || !strings.Contains(got, "jan (human): Add dark mode") {
+		t.Errorf("read_thread: %s", got)
 	}
 	if got := f.call(run, protocol.ToolReadKnowledge, protocol.ReadKnowledgeArgs{}).Text; !strings.Contains(got, "doc · Billing.md") {
 		t.Errorf("all knowledge: %s", got)
@@ -117,14 +117,14 @@ func TestACompanyAgentSeesAllProjectsAndKnowledge(t *testing.T) {
 	}
 }
 
-func TestARoomIsNoPlaceForAProjectsTask(t *testing.T) {
+func TestARoomIsNoPlaceForAProjectsThread(t *testing.T) {
 	f, _ := roomFixture(t)
 	f.open("Do it here")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 
-	if why := f.callErr(run, protocol.ToolStartTask, protocol.StartTaskArgs{Project: "all-hands", Text: "x"}); !strings.Contains(why, "is a room") {
-		t.Errorf("start_task in a room: %s", why)
+	if why := f.callErr(run, protocol.ToolStartThread, protocol.StartThreadArgs{Project: "all-hands", Text: "x"}); !strings.Contains(why, "is a room") {
+		t.Errorf("start_thread in a room: %s", why)
 	}
 	why := f.callErr(run, protocol.ToolProposePlan, planArgs(t, `{"kind": "uniflow.plan/v1", "summary": "x", "steps": [
 		{"kind": "uniflow.room/v1", "name": "product", "env": "dev", "lead": "engineer"},
@@ -142,12 +142,12 @@ func TestAPlanMakesARoom(t *testing.T) {
 	spec := planArgs(t, `{"kind": "uniflow.plan/v1", "summary": "x", "steps": [
 		{"kind": "uniflow.slack-channel/v1", "name": "product"},
 		{"kind": "uniflow.room/v1", "name": "product", "env": "dev", "slack_channel": "#product", "lead": "chief"}]}`)
-	task := f.open("Make a room for product")
+	thread := f.open("Make a room for product")
 	run := f.gw.lastStart(t).RunID
 	f.started(run)
 	f.call(run, protocol.ToolProposePlan, spec)
 
-	f.must(f.d.Tasks.Answer(f.ctx, f.openQuestion(task.ID).ID, "Apply", "jan"))
+	f.must(f.d.Threads.Answer(f.ctx, f.openQuestion(thread.ID).ID, "Apply", "jan"))
 
 	p, err := f.d.Projects.BySlackChannel(f.ctx, "CPRODUCT")
 	f.must(err)

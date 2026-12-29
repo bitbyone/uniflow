@@ -90,11 +90,11 @@ func (s *demoSession) log(line string) {
 // script is what the demo agent does: look, draw, ask, work while
 // listening, finish.
 func (s *demoSession) script(ctx context.Context) error {
-	s.log("demo agent starting on task " + fmt.Sprint(s.spec.TaskID))
-	if _, err := s.call(ctx, protocol.ToolUpdateStatus, map[string]any{"text": "Reading the task"}); err != nil {
+	s.log("demo agent starting in thread " + fmt.Sprint(s.spec.ThreadID))
+	if _, err := s.call(ctx, protocol.ToolUpdateStatus, map[string]any{"text": "Reading what is asked"}); err != nil {
 		return err
 	}
-	plan := "flowchart LR\n  A[Read the task] --> B[Ask the person] --> C[Work] --> D[Finish]"
+	plan := "flowchart LR\n  A[Read what is asked] --> B[Ask the person] --> C[Work] --> D[Finish]"
 	if _, err := s.call(ctx, protocol.ToolRenderDiagram, map[string]any{"mermaid": plan, "title": "How the demo agent works"}); err != nil {
 		return err
 	}

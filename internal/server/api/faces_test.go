@@ -27,7 +27,7 @@ func TestOnlyPicturesAreUnderAvatars(t *testing.T) {
 
 	for path, want := range map[string]int{
 		face + ".png": http.StatusOK, "": http.StatusNotFound, "x": http.StatusNotFound,
-		"%2fapi/tasks": http.StatusNotFound, "api/tasks": http.StatusNotFound,
+		"%2fapi/threads": http.StatusNotFound, "api/threads": http.StatusNotFound,
 	} {
 		res, err := http.Get(srv.URL + "/avatars/" + path)
 		if err != nil {

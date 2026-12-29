@@ -23,7 +23,7 @@ func TestThePreviewIsWhatARunIsGiven(t *testing.T) {
 	var err error
 	f.project, err = f.d.Projects.Save(f.ctx, f.project)
 	f.must(err)
-	f.tell(me, f.project.ID, "Here", "Never touch {{.Task}} by hand.\n")
+	f.tell(me, f.project.ID, "Here", "Never touch {{.Thread}} by hand.\n")
 	f.give(f.write(knowledge.Skill, 0, "", skillText("review", "Reviews")), me, 0)
 	f.give(f.write(knowledge.Doc, 0, "style.md", "Use tabs."), me, f.project.ID)
 	f.give(f.write(knowledge.Doc, 0, "map.md", "# The map"), "", f.project.ID)
@@ -34,7 +34,7 @@ func TestThePreviewIsWhatARunIsGiven(t *testing.T) {
 
 	p := f.preview(me)
 	f.worker("w1", 1)
-	task := f.open("Do it")
+	thread := f.open("Do it")
 	got := f.gw.lastStart(t)
 
 	text := ""
@@ -48,15 +48,15 @@ func TestThePreviewIsWhatARunIsGiven(t *testing.T) {
 	// The default persona's role, its own text, and what it is told only
 	// here.
 	if want := []runs.PartKind{runs.PartBlock, runs.PartBlock, runs.PartBlock, runs.PartSkills, runs.PartDocs, runs.PartMCP,
-		runs.PartTask, runs.PartThread, runs.PartWork, runs.PartTeam}; !slices.Equal(kinds, want) {
+		runs.PartAsked, runs.PartThread, runs.PartWork, runs.PartTeam}; !slices.Equal(kinds, want) {
 		t.Fatalf("parts %v", kinds)
 	}
-	text = strings.NewReplacer("#<task>", "#"+strconv.FormatInt(task.ID, 10), "task-<task>", "task-"+strconv.FormatInt(task.ID, 10),
-		"<the task>", "Do it", "<the conversation>", "jan (human): Do it", "<job token>", got.JobToken).Replace(text)
+	text = strings.NewReplacer("#<thread>", "#"+strconv.FormatInt(thread.ID, 10), "thread-<thread>", "thread-"+strconv.FormatInt(thread.ID, 10),
+		"<the thread>", "Do it", "<the conversation>", "jan (human): Do it", "<job token>", got.JobToken).Replace(text)
 	if text != got.Prompt {
 		t.Fatalf("preview\n%s\n\nrun\n%s", text, got.Prompt)
 	}
-	if !strings.Contains(got.Prompt, "Work well.\n\nNever touch {{.Task}} by hand.\n\n# Your skills") {
+	if !strings.Contains(got.Prompt, "Work well.\n\nNever touch {{.Thread}} by hand.\n\n# Your skills") {
 		t.Fatalf("prompt %s", got.Prompt)
 	}
 	if p.MCPTokens == 0 || p.Tokens != sum || !p.Lead || p.Measured != nil {

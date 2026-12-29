@@ -24,31 +24,31 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/fleet"
 	"github.com/bitbyone/uniflow/internal/server/core/mcps"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 	"github.com/bitbyone/uniflow/internal/server/store/memstore"
 	"github.com/bitbyone/uniflow/internal/worker/bridge"
 )
 
-func TestATaskGoesFromTheFirstMessageToDone(t *testing.T) {
+func TestAThreadGoesFromTheFirstMessageToDone(t *testing.T) {
 	sys := start(t)
-	task, err := sys.d.Tasks.Open(sys.ctx, tasks.NewTask{ProjectID: sys.project.ID, Text: "Build a demo", By: "jan"})
+	thread, err := sys.d.Threads.Open(sys.ctx, threads.NewThread{ProjectID: sys.project.ID, Text: "Build a demo", By: "jan"})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// The demo agent asks before it works.
-	sys.waitFor(t, "the agent's question", func() bool { return sys.state(task.ID) == tasks.StateWaitingHuman })
-	q := sys.openQuestion(t, task.ID)
-	if err := sys.d.Tasks.Answer(sys.ctx, q.ID, "Go ahead", "jan"); err != nil {
+	sys.waitFor(t, "the agent's question", func() bool { return sys.state(thread.ID) == threads.StateWaitingHuman })
+	q := sys.openQuestion(t, thread.ID)
+	if err := sys.d.Threads.Answer(sys.ctx, q.ID, "Go ahead", "jan"); err != nil {
 		t.Fatal(err)
 	}
 	// While it works, a message from the person reaches it.
-	if _, err := sys.d.Tasks.Post(sys.ctx, task.ID, "Mind the tests", "jan", ""); err != nil {
+	if _, err := sys.d.Threads.Post(sys.ctx, thread.ID, "Mind the tests", "jan", ""); err != nil {
 		t.Fatal(err)
 	}
 
-	sys.waitFor(t, "the task to be done", func() bool { return sys.state(task.ID) == tasks.StateDone })
-	ms, _ := sys.d.Tasks.Messages(sys.ctx, task.ID, 0)
+	sys.waitFor(t, "the thread to be done", func() bool { return sys.state(thread.ID) == threads.StateDone })
+	ms, _ := sys.d.Threads.Messages(sys.ctx, thread.ID, 0)
 	summary := ms[len(ms)-1].Text
 	if !strings.Contains(summary, "Go ahead") || !strings.Contains(summary, "Mind the tests") {
 		t.Fatalf("summary %q lacks the answer or the message", summary)
@@ -94,27 +94,27 @@ func TestAnAgentCallsAnMCPServerWithASecretItNeverSees(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	task, err := sys.d.Tasks.Open(sys.ctx, tasks.NewTask{ProjectID: sys.project.ID, Text: "Look at the issues", By: "jan"})
+	thread, err := sys.d.Threads.Open(sys.ctx, threads.NewThread{ProjectID: sys.project.ID, Text: "Look at the issues", By: "jan"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	sys.waitFor(t, "the agent's question", func() bool { return sys.state(task.ID) == tasks.StateWaitingHuman })
-	if err := sys.d.Tasks.Answer(sys.ctx, sys.openQuestion(t, task.ID).ID, "Go ahead", "jan"); err != nil {
+	sys.waitFor(t, "the agent's question", func() bool { return sys.state(thread.ID) == threads.StateWaitingHuman })
+	if err := sys.d.Threads.Answer(sys.ctx, sys.openQuestion(t, thread.ID).ID, "Go ahead", "jan"); err != nil {
 		t.Fatal(err)
 	}
-	sys.waitFor(t, "the task to be done", func() bool { return sys.state(task.ID) == tasks.StateDone })
+	sys.waitFor(t, "the thread to be done", func() bool { return sys.state(thread.ID) == threads.StateDone })
 
 	if !slices.Equal(seen, []string{"list_issues the token"}) {
 		t.Fatalf("the server saw %q", seen)
 	}
-	es, err := sys.d.Tasks.Events(sys.ctx, task.ID, 0)
+	es, err := sys.d.Threads.Events(sys.ctx, thread.ID, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(es, func(e tasks.Event) bool {
+	if !slices.ContainsFunc(es, func(e threads.Event) bool {
 		return strings.HasPrefix(e.Summary, "tracker/list_issues") && strings.Contains(string(e.Data), "three issues")
 	}) {
-		t.Fatalf("the call is not in the task's log: %+v", es)
+		t.Fatalf("the call is not in the thread's log: %+v", es)
 	}
 }
 
@@ -164,21 +164,21 @@ func start(t *testing.T) *system {
 	return &system{ctx: ctx, d: srv.Domain, project: p}
 }
 
-func (s *system) state(id int64) tasks.State {
-	t, _ := s.d.Tasks.Get(s.ctx, id)
+func (s *system) state(id int64) threads.State {
+	t, _ := s.d.Threads.Get(s.ctx, id)
 	return t.State
 }
 
-func (s *system) openQuestion(t *testing.T, taskID int64) tasks.Question {
+func (s *system) openQuestion(t *testing.T, threadID int64) threads.Question {
 	t.Helper()
-	qs, _ := s.d.Tasks.Questions(s.ctx, taskID)
+	qs, _ := s.d.Threads.Questions(s.ctx, threadID)
 	for _, q := range qs {
 		if q.Open() {
 			return q
 		}
 	}
 	t.Fatal("no open question")
-	return tasks.Question{}
+	return threads.Question{}
 }
 
 func (s *system) waitFor(t *testing.T, what string, ok func() bool) {

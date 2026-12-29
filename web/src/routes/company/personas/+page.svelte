@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The personas: who works on tasks, each an agent with a role of its own.
+  // The personas: who does the work, each an agent with a role of its own.
   // One opens to its blocks.
   import { goto } from '$app/navigation'
   import { createQuery } from '@tanstack/svelte-query'
@@ -19,13 +19,13 @@
   const problems = (p: Persona) => unoffered(p, offers).map((problem) => `${problem}: runs take the agent's default`)
   let editing = $state<{ persona?: Persona; company?: boolean } | null>(null)
   const kinds = $derived([
-    { title: 'In projects', about: 'Work on the tasks of the projects they are on the team of.', company: false },
+    { title: 'In projects', about: 'Work in the threads of the projects they are on the team of.', company: false },
     { title: 'For the company', about: 'Answer in rooms, see every project, hand work out and plan uniflow; never on a project\'s team.', company: true },
   ].map((k) => ({ ...k, of: (personas.data ?? []).filter((p) => p.company === k.company) })))
   const href = (p: Persona) => `/company/personas/${encodeURIComponent(p.name)}`
 </script>
 
-<Page title="Company" name="Personas" subtitle="Who works on tasks: each an agent with a role of its own" tabs={companyTabs} tabbed>
+<Page title="Company" name="Personas" subtitle="Who does the work: each an agent with a role of its own" tabs={companyTabs} tabbed>
   {#snippet actions()}
     <Actions actions={[
       { label: 'New persona', icon: 'plus', brand: true, onclick: () => (editing = {}) },

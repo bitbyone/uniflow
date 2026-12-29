@@ -20,7 +20,7 @@
 
   const projects = createQuery(() => q.projects())
   const workers = createQuery(() => q.workers())
-  const tasks = createQuery(() => q.tasks())
+  const threads = createQuery(() => q.threads())
   const plans = createQuery(() => q.plans())
 
   const list = $derived(onlyProjects(projects.data))
@@ -29,7 +29,7 @@
   const project = $derived(list.find((p) => p.id === prefs.project))
   const env = $derived(project ? envStatus(workers.data ?? [], project.env) : undefined)
   const online = $derived((workers.data ?? []).filter((w) => w.approved && w.status?.online))
-  const waiting = $derived((tasks.data ?? []).filter((t) => t.state === 'WAITING_HUMAN' && (!project || t.project_id === project.id)).length)
+  const waiting = $derived((threads.data ?? []).filter((t) => t.state === 'WAITING_HUMAN' && (!project || t.project_id === project.id)).length)
   const proposed = $derived((plans.data ?? []).filter((p) => p.state === 'proposed').length)
   const unapproved = $derived((workers.data ?? []).filter((w) => !w.approved).length)
 
@@ -46,12 +46,12 @@
   const work = $derived<Item[]>(
     project
       ? [
-          { href: `/projects/${project.id}`, label: 'Project', icon: 'folder', has: (p) => under(p, `/projects/${project.id}`) && !under(p, `/projects/${project.id}/tasks`) },
-          { href: `/projects/${project.id}/tasks`, label: 'Tasks', icon: 'list-check', count: waiting, has: (p) => under(p, `/projects/${project.id}/tasks`) || under(p, '/tasks') },
+          { href: `/projects/${project.id}`, label: 'Project', icon: 'folder', has: (p) => under(p, `/projects/${project.id}`) && !under(p, `/projects/${project.id}/threads`) },
+          { href: `/projects/${project.id}/threads`, label: 'Threads', icon: 'message', count: waiting, has: (p) => under(p, `/projects/${project.id}/threads`) || under(p, '/threads') },
           { href: '/plans', label: 'Plans', icon: 'clipboard-list', count: proposed },
         ]
       : [
-          { href: '/tasks', label: 'Tasks', icon: 'list-check', count: waiting },
+          { href: '/threads', label: 'Threads', icon: 'message', count: waiting },
           { href: '/plans', label: 'Plans', icon: 'clipboard-list', count: proposed },
         ],
   )
@@ -69,7 +69,7 @@
     const id = Number(e.detail.item.value)
     setProject(id)
     open = false
-    void goto(id ? `/projects/${id}` : '/tasks')
+    void goto(id ? `/projects/${id}` : '/threads')
   }
 
   const themes: [Theme, string, string][] = [['system', 'As the system', 'circle-half-stroke'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']]

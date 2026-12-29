@@ -1,20 +1,20 @@
 // Shapes of the server's JSON, as internal/server/api returns them.
 
-export type TaskState = 'QUEUED' | 'RUNNING' | 'WAITING_HUMAN' | 'DONE' | 'FAILED'
+export type ThreadState = 'QUEUED' | 'RUNNING' | 'WAITING_HUMAN' | 'DONE' | 'FAILED'
 
-export interface Task {
+export interface Thread {
   id: number
   project_id: number
   title: string
-  state: TaskState
+  state: ThreadState
   status_text: string
   // The persona that leads it, and the flow it runs: 'free' when its
   // lead decides.
   lead: string
   flow: string
   created_by: string
-  // The room's task a company agent started it from, 0 for none.
-  from_task: number
+  // The room's thread a company agent started it from, 0 for none.
+  from_thread: number
   slack_channel: string
   slack_thread_ts: string
   created_at: string
@@ -30,7 +30,7 @@ export interface Author {
 
 export interface Message {
   id: number
-  task_id: number
+  thread_id: number
   author: Author
   text: string
   attachments: Attachment[] | null
@@ -52,6 +52,8 @@ export interface Attachment {
 
 export interface Question {
   id: number
+  // The start of the agent that asks, 0 for a flow.
+  run_id: number
   text: string
   options: QuestionOption[] | null
   answer: string
@@ -82,7 +84,9 @@ export interface Usage {
 
 export interface Run {
   id: number
-  task_id: number
+  thread_id: number
+  // The start of the agent that asks, 0 for a flow.
+  run_id: number
   persona: string
   state: string
   worker_id: string
@@ -115,10 +119,10 @@ export interface Project {
   slack_channel: string
   repos: Repo[] | null
   env: string
-  // The lead, and the other personas that may take part in its tasks.
+  // The lead, and the other personas that may take part in its threads.
   persona: string
   team: string[] | null
-  // How its tasks may go, step by step; a task runs default_flow unless
+  // How its threads may go, step by step; a thread runs default_flow unless
   // it names another, and none leaves it to the lead.
   flows: ProjectFlow[] | null
   default_flow: string
@@ -154,7 +158,7 @@ export interface Plan {
   summary: string
   state: 'proposed' | 'applied' | 'rejected' | 'failed'
   by: string
-  task_id?: number
+  thread_id?: number
   run_id?: number
   question_id?: number
   results: { step: number; kind: string; name: string; action: string; error?: string; id?: string }[] | null
@@ -168,7 +172,7 @@ export interface ProjectFlow {
   source: string
 }
 
-// Where a task's flow is: the step at work, how often each ran, what each
+// Where a thread's flow is: the step at work, how often each ran, what each
 // handed on.
 export interface FlowRun {
   name: string
@@ -179,13 +183,13 @@ export interface FlowRun {
   outputs: Record<string, { summary: string; outcome: string; round: number; by: string }>
 }
 
-// One step of a task as it went: who did what, to whom, when.
-export interface TaskEvent {
+// One step of a thread as it went: who did what, to whom, when.
+export interface ThreadEvent {
   id: number
-  task_id: number
+  thread_id: number
   run_id?: number
   at: string
-  kind: 'task.state' | 'message' | 'run.queued' | 'run.assigned' | 'run.started' | 'run.ended' | 'tool' | 'turn' | 'flow.step' | 'flow.ended' | 'plan'
+  kind: 'thread.state' | 'message' | 'run.queued' | 'run.assigned' | 'run.started' | 'run.ended' | 'tool' | 'turn' | 'flow.step' | 'flow.ended' | 'plan'
   actor: string
   actor_kind: 'agent' | 'human' | 'system'
   // Whom it was for: a persona, or '' for the thread.
@@ -194,25 +198,25 @@ export interface TaskEvent {
   data?: Record<string, unknown>
 }
 
-// How a project's work goes: its tasks by state and what its runs used.
+// How a project's work goes: its threads by state and what its runs used.
 export interface Overview {
   project_id: number
-  tasks: Partial<Record<TaskState, number>>
+  threads: Partial<Record<ThreadState, number>>
   runs: number
   active_runs: number
   total: Spent
   week: Spent
   by_persona: (Spent & { persona: string })[]
   last_activity: string | null
-  latest: Task | null
+  latest: Thread | null
   // What goes on, what waits for a person first.
-  now: { task_id: number; persona: string; question: boolean; text: string; since: string }[]
-  // The tasks opened each of the last days, today the last.
-  days: { date: string; tasks: number }[]
+  now: { thread_id: number; persona: string; question: boolean; text: string; since: string }[]
+  // The threads opened each of the last days, today the last.
+  days: { date: string; threads: number }[]
 }
 
 export interface Spent {
-  tasks: number
+  threads: number
   runs: number
   input_tokens: number
   output_tokens: number
@@ -417,8 +421,8 @@ export interface SettingsChange {
   public_url: string
 }
 
-export interface TaskDetail {
-  task: Task
+export interface ThreadDetail {
+  thread: Thread
   project: Project
   messages: Message[] | null
   questions: Question[] | null
@@ -564,7 +568,7 @@ export interface MCPGiven {
 
 export interface LiveEvent {
   kind: string
-  task_id?: number
+  thread_id?: number
   worker_id?: string
   id?: number
 }
@@ -653,7 +657,7 @@ export interface PersonaPreview {
   mcp_tokens: number
   // What the last run of its agent and model said of its context, null
   // when none did.
-  measured: { task_id: number; persona: string; at: string; start: number; size: number; own: number } | null
+  measured: { thread_id: number; persona: string; at: string; start: number; size: number; own: number } | null
 }
 // A mention or a link that leads to what a persona does not get: from a
 // text (block), or from a document (from) a block gives.
@@ -679,7 +683,7 @@ export interface BlockAgent {
   servers: number[]
   links: MissingLink[]
 }
-export type PartKind = 'block' | 'skills' | 'docs' | 'mcp' | 'task' | 'thread' | 'work' | 'team' | 'company' | 'step'
+export type PartKind = 'block' | 'skills' | 'docs' | 'mcp' | 'asked' | 'thread' | 'work' | 'team' | 'company' | 'step'
 export interface PromptPart {
   kind: PartKind
   // The text of uniflow's it was made with, '' for a block.

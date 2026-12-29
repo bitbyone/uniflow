@@ -21,8 +21,8 @@ control plane needs no public URL. Its manifest is
 *Open in Slack* in the web UI goes straight to Slack's app on a phone,
 and to Slack's page on a computer or without the app.
 
-A top-level message in the channel opens a task, and replies in its thread
-go to the task's agent. An agent's question offers its answers as buttons,
+A top-level message in the channel opens a thread, and replies in it
+go to its agents. An agent's question offers its answers as buttons,
 listed above them with what each means where the agent says; a reply in
 the thread answers it as well.
 
@@ -82,7 +82,7 @@ plan.
 | Scope | For |
 | --- | --- |
 | `channels:history`, `groups:history` | messages in a project's public or private channel |
-| `chat:write` | task threads, status messages, questions |
+| `chat:write` | threads, status messages, questions |
 | `chat:write.customize` | posts under a persona's name and icon |
 | `files:write` | diagrams and the agents' pictures |
 | `files:read` | the files people send |

@@ -2,7 +2,7 @@
   "id": "/",
   "name": "uniflow",
   "short_name": "uniflow",
-  "description": "A team of AI agents, its tasks and what waits for you",
+  "description": "A team of AI agents, its threads and what waits for you",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -14,7 +14,7 @@
     { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Tasks", "url": "/tasks" },
+    { "name": "Threads", "url": "/threads" },
     { "name": "Projects", "url": "/projects" }
   ]
 }

@@ -1,5 +1,5 @@
 // The only place the web UI talks HTTP.
-import type { AgentText, AgentTool, Approver, Approvers, BlockAgent, BlockChange, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, Layout, LiveEvent, LogLine, Look, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Placeholder, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, SlackApp, SlackChannel, Source, Task, TaskDetail, TaskEvent, Token, Worker, WorkerSettings } from './types'
+import type { AgentText, AgentTool, Approver, Approvers, BlockAgent, BlockChange, Given, Item, ItemDetail, KnowledgeChange, KnowledgeKind, Layout, LiveEvent, LogLine, Look, MCPFound, MCPGiven, MCPRegistry, MCPServer, MCPServerChange, Overview, Persona, PersonaPreview, Placeholder, Plan, PlanCheck, PlanSpec, Project, Registry, Settings, SettingsChange, SignIn, SlackApp, SlackChannel, Source, Thread, ThreadDetail, ThreadEvent, Token, Worker, WorkerSettings } from './types'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const file = body instanceof Blob
@@ -16,12 +16,12 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const api = {
-  tasks: (project?: number) => call<Task[] | null>('GET', `/api/tasks${project ? `?project=${project}` : ''}`),
-  task: (id: number) => call<TaskDetail>('GET', `/api/tasks/${id}`),
-  taskEvents: (id: number) => call<TaskEvent[] | null>('GET', `/api/tasks/${id}/events`),
-  openTask: (project_id: number, text: string, lead = '', flow = '') => call<Task>('POST', '/api/tasks', { project_id, text, lead, flow }),
-  post: (id: number, text: string) => call<unknown>('POST', `/api/tasks/${id}/messages`, { text }),
-  close: (id: number) => call<void>('POST', `/api/tasks/${id}/close`, {}),
+  threads: (project?: number) => call<Thread[] | null>('GET', `/api/threads${project ? `?project=${project}` : ''}`),
+  thread: (id: number) => call<ThreadDetail>('GET', `/api/threads/${id}`),
+  threadEvents: (id: number) => call<ThreadEvent[] | null>('GET', `/api/threads/${id}/events`),
+  openThread: (project_id: number, text: string, lead = '', flow = '') => call<Thread>('POST', '/api/threads', { project_id, text, lead, flow }),
+  post: (id: number, text: string) => call<unknown>('POST', `/api/threads/${id}/messages`, { text }),
+  close: (id: number) => call<void>('POST', `/api/threads/${id}/close`, {}),
   answer: (questionID: number, answer: string) => call<void>('POST', `/api/questions/${questionID}/answer`, { answer }),
   logs: (runID: number, after = 0) => call<LogLine[] | null>('GET', `/api/runs/${runID}/logs?after=${after}`),
   attachmentURL: (id: number) => `/api/attachments/${id}`,

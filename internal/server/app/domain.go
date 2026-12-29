@@ -15,7 +15,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/plans"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
 	"github.com/bitbyone/uniflow/internal/server/core/runs"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 // Store holds uniflow's configuration and state in one database, so that
@@ -26,7 +26,7 @@ type Store interface {
 	projects.Store
 	fleet.Store
 	fleet.TokenStore
-	tasks.Store
+	threads.Store
 	runs.Store
 	plans.Store
 	knowledge.Store
@@ -39,7 +39,7 @@ type Domain struct {
 	Config    *config.Service
 	Projects  *projects.Service
 	Fleet     *fleet.Service
-	Tasks     *tasks.Service
+	Threads   *threads.Service
 	Plans     *plans.Service
 	Knowledge *knowledge.Service
 	MCPs      *mcps.Service
@@ -57,19 +57,19 @@ func NewDomain(st Store, pub core.Publisher, w Workers, r runs.Renderer, repos k
 	d := &Domain{
 		Config:    config.NewService(st, st, pub),
 		Fleet:     fleet.NewService(st, st, st, pub, w),
-		Tasks:     tasks.NewService(st, st, pub),
+		Threads:   threads.NewService(st, st, pub),
 		Knowledge: knowledge.NewService(st, st, pub, repos, log),
 		MCPs:      mcps.NewService(st, st, pub, servers, log),
 	}
 	d.Projects = projects.NewService(st, st, pub, d.Config)
 	d.Blocks = blocks.NewService(blocks.Deps{Store: st, Tx: st, Pub: pub, Config: d.Config, Projects: d.Projects, Knowledge: d.Knowledge, MCPs: d.MCPs})
 	d.Knowledge.SetMentions(d.Blocks)
-	d.Plans = plans.NewService(st, st, pub, d.Config, d.Projects, d.Fleet, d.Tasks)
+	d.Plans = plans.NewService(st, st, pub, d.Config, d.Projects, d.Fleet, d.Threads)
 	d.Runs = runs.NewService(runs.Deps{
 		Store: st, Tx: st, Pub: pub, Gateway: w, Renderer: r,
-		Tasks: d.Tasks, Projects: d.Projects, Config: d.Config, Fleet: d.Fleet, Plans: d.Plans, Knowledge: d.Knowledge, MCPs: d.MCPs, Blocks: d.Blocks, Log: log,
+		Threads: d.Threads, Projects: d.Projects, Config: d.Config, Fleet: d.Fleet, Plans: d.Plans, Knowledge: d.Knowledge, MCPs: d.MCPs, Blocks: d.Blocks, Log: log,
 	})
-	d.Tasks.SetHooks(d.Runs)
+	d.Threads.SetHooks(d.Runs)
 	return d
 }
 

@@ -13,7 +13,7 @@ func TestTheFilesOfAnEarlierUniflowAreReadToImport(t *testing.T) {
 	dir := t.TempDir()
 	box, err := sealed.Load(dir)
 	must(t, err)
-	write(t, dir, "personas.yaml", "- name: engineer\n  display_name: Engineer\n  agent: claude\n  prompt_template: \"{{.Task}}\"\n")
+	write(t, dir, "personas.yaml", "- name: engineer\n  display_name: Engineer\n  agent: claude\n  prompt_template: \"{{.Thread}}\"\n")
 	write(t, dir, "projects.yaml", "next_id: 4\nprojects:\n  - id: 3\n    name: web\n    env: dev\n    persona: engineer\n"+
 		"    team: [architect]\n    flows:\n      - name: review\n        source: \"name: review\\n\"\n    default_flow: review\n")
 	write(t, dir, "workers.yaml", "- id: box\n  approved: true\n  secret_hash: h\n  settings:\n    runner: unibox\n    slots: 2\n")
@@ -23,7 +23,7 @@ func TestTheFilesOfAnEarlierUniflowAreReadToImport(t *testing.T) {
 	c, ok, err := files.Read(dir, box)
 	must(t, err)
 
-	if !ok || len(c.Personas) != 1 || c.Personas[0].PromptTemplate != "{{.Task}}" || c.Personas[0].Agent != "claude" {
+	if !ok || len(c.Personas) != 1 || c.Personas[0].PromptTemplate != "{{.Thread}}" || c.Personas[0].Agent != "claude" {
 		t.Fatalf("personas %+v", c.Personas)
 	}
 	p := c.Projects[0]

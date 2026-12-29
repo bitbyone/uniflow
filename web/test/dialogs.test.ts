@@ -55,7 +55,7 @@ test('the search moves nothing as it opens', async ({ page }) => {
   const search = page.locator('button.open').filter({ visible: true }).first()
   const before = await search.boundingBox()
   await search.click()
-  await expect(page.getByPlaceholder('A task, a project or a page').filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByPlaceholder('A thread, a project or a page').filter({ visible: true }).first()).toBeVisible()
   expect(await search.boundingBox()).toEqual(before)
 })
 

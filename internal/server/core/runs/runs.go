@@ -1,4 +1,4 @@
-// Package runs puts agents to work on tasks: it queues a run, dispatches it
+// Package runs puts agents to work on threads: it queues a run, dispatches it
 // to a worker, renders its prompt, serves its tool calls and gets the
 // person's messages to it.
 package runs
@@ -29,7 +29,7 @@ func (s State) OnWorker() bool { return s == StateAssigned || s == StateRunning 
 
 type Run struct {
 	ID            int64  `json:"id"`
-	TaskID        int64  `json:"task_id"`
+	ThreadID      int64  `json:"thread_id"`
 	Persona       string `json:"persona"`
 	State         State  `json:"state"`
 	WorkerID      string `json:"worker_id"`
@@ -65,7 +65,7 @@ type Store interface {
 	GetRun(ctx context.Context, id int64) (Run, error)
 	LockRun(ctx context.Context, id int64) (Run, error)
 	UpdateRun(ctx context.Context, r Run) error
-	ListRuns(ctx context.Context, taskID int64) ([]Run, error)
+	ListRuns(ctx context.Context, threadID int64) ([]Run, error)
 	// LockQueuedRuns locks up to limit queued runs, oldest first, skipping
 	// those another transaction holds.
 	LockQueuedRuns(ctx context.Context, limit int) ([]Run, error)

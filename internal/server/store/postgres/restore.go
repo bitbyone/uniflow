@@ -16,7 +16,7 @@ type Configuration struct {
 	// Instructions are the template each persona was told, by its name,
 	// which a later migration makes a block (ADR 0028).
 	Instructions map[string]string
-	// Projects keep their ids, which tasks refer to; NextProjectID is the
+	// Projects keep their ids, which threads refer to; NextProjectID is the
 	// least a new one may take, so that none is used again.
 	Projects      []projects.Project
 	NextProjectID int64

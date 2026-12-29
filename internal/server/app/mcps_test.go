@@ -15,7 +15,7 @@ import (
 	"github.com/bitbyone/uniflow/internal/server/core/config"
 	"github.com/bitbyone/uniflow/internal/server/core/mcps"
 	"github.com/bitbyone/uniflow/internal/server/core/projects"
-	"github.com/bitbyone/uniflow/internal/server/core/tasks"
+	"github.com/bitbyone/uniflow/internal/server/core/threads"
 )
 
 const trackerURL = "https://tracker.example.com/mcp"
@@ -129,7 +129,7 @@ func TestARunCallsOnlyTheToolsThePersonAllows(t *testing.T) {
 	f.allow(srv, "search")
 	f.assign(srv, "", f.project.ID)
 	f.worker("w1", 1)
-	task := f.open("Do it")
+	thread := f.open("Do it")
 	run := f.gw.lastStart(t)
 
 	res, err := f.d.Runs.MCPCall(f.ctx, "w1", run.RunID, "tracker", "search", json.RawMessage(`{"q":"bug"}`))
@@ -137,12 +137,12 @@ func TestARunCallsOnlyTheToolsThePersonAllows(t *testing.T) {
 	if res.Text != `search {"q":"bug"}` || f.mcp.last.Secret != "the token" || f.mcp.last.Header != "Authorization" {
 		t.Fatalf("result %+v with %+v", res, f.mcp.last)
 	}
-	es, err := f.d.Tasks.Events(f.ctx, task.ID, 0)
+	es, err := f.d.Threads.Events(f.ctx, thread.ID, 0)
 	f.must(err)
-	if !slices.ContainsFunc(es, func(e tasks.Event) bool {
-		return e.Kind == tasks.EventTool && strings.HasPrefix(e.Summary, "tracker/search") && strings.Contains(string(e.Data), "bug") && !strings.Contains(string(e.Data), "the token")
+	if !slices.ContainsFunc(es, func(e threads.Event) bool {
+		return e.Kind == threads.EventTool && strings.HasPrefix(e.Summary, "tracker/search") && strings.Contains(string(e.Data), "bug") && !strings.Contains(string(e.Data), "the token")
 	}) {
-		t.Fatalf("the call is not in the task's events: %+v", es)
+		t.Fatalf("the call is not in the thread's events: %+v", es)
 	}
 	calls := f.mcp.calls
 

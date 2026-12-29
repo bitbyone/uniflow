@@ -23,20 +23,20 @@ type TxRunner interface {
 // is committed.
 type LiveEvent struct {
 	Kind     string `json:"kind"`
-	TaskID   int64  `json:"task_id,omitempty"`
+	ThreadID int64  `json:"thread_id,omitempty"`
 	WorkerID string `json:"worker_id,omitempty"`
 	ID       int64  `json:"id,omitempty"`
 }
 
 // Live event kinds. Each names what to refetch.
 const (
-	LiveTaskUpdated     = "task.updated"
+	LiveThreadUpdated   = "thread.updated"
 	LiveMessageCreated  = "message.created"
 	LiveMessageUpdated  = "message.updated"
 	LiveQuestionUpdated = "question.updated"
 	LiveRunUpdated      = "run.updated"
 	LiveRunLog          = "run.log"
-	LiveTaskEvent       = "task.event"
+	LiveThreadEvent     = "thread.event"
 	LivePlanUpdated     = "plan.updated"
 	LiveWorkerUpdated   = "worker.updated"
 	LiveConfigUpdated   = "config.updated"

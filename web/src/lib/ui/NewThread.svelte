@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The button that starts a task, and its dialog: what to do, in which
+  // The button that starts a thread, and its dialog: what to do, in which
   // project, by which flow or led by whom.
   import { goto } from '$app/navigation'
   import { createMutation, createQuery } from '@tanstack/svelte-query'
@@ -37,24 +37,24 @@
   const team = $derived(project ? members(project, personas.data ?? []) : [])
 
   const open = createMutation(() => ({
-    mutationFn: () => api.openTask(project!.id, text, lead, flow),
+    mutationFn: () => api.openThread(project!.id, text, lead, flow),
     onSuccess: (t) => {
       shown = false
       text = ''
       lead = ''
       flow = ''
-      void goto(`/tasks/${t.id}`)
+      void goto(`/threads/${t.id}`)
     },
   }))
 </script>
 
-<Actions actions={[{ label: 'New task', icon: 'plus', brand: true, onclick: () => (mounted = shown = true) }, ...more]} />
+<Actions actions={[{ label: 'New thread', icon: 'plus', brand: true, onclick: () => (mounted = shown = true) }, ...more]} />
 
 {#if mounted}
-<Dialog title="New task" bind:open={shown} fresh onclose={() => (mounted = false)} label="Start task" busy={open.isPending} disabled={!text.trim() || !project} error={open.error}
+<Dialog title="New thread" bind:open={shown} fresh onclose={() => (mounted = false)} label="Start thread" busy={open.isPending} disabled={!text.trim() || !project} error={open.error}
   onsubmit={!here && !list.length ? undefined : () => open.mutate()}>
   {#if !here && !list.length}
-    <p class="quiet">No project yet. <a href="/projects">Create one</a> to start tasks.</p>
+    <p class="quiet">No project yet. <a href="/projects">Create one</a> to start threads.</p>
   {:else}
       <wa-textarea rows="4" resize="auto" label={project?.room ? 'What do you want to know or have done?' : 'What should the team do?'} hint="A message that starts with a persona's name goes to it."
         value={text} oninput={(e: Event) => (text = value(e))}></wa-textarea>

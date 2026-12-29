@@ -9,7 +9,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// A flow is how a project's task goes, step by step, when the person sets
+// A flow is how a project's thread goes, step by step, when the person sets
 // it rather than leaving it to the lead (ADR 0019). It is kept as the
 // YAML the person writes, and read into a FlowDef to run.
 
@@ -34,7 +34,7 @@ type Step struct {
 	// the team.
 	Persona string `yaml:"persona,omitempty" json:"persona,omitempty"`
 	Free    bool   `yaml:"free,omitempty" json:"free,omitempty"`
-	// Do is what the persona is to do: a Go template of .Task, .Steps (each
+	// Do is what the persona is to do: a Go template of .Thread, .Steps (each
 	// step's .Summary and .Outcome) and .Round.
 	Do string `yaml:"do,omitempty" json:"do,omitempty"`
 	// Ask makes it the person's step: the question, and Options its answers.
@@ -45,8 +45,8 @@ type Step struct {
 	On       map[string]string `yaml:"on,omitempty" json:"on,omitempty"`
 	// Next is where it goes otherwise; done when not said.
 	Next string `yaml:"next,omitempty" json:"next,omitempty"`
-	// MaxVisits is how many times it may run in a task, which bounds a
-	// loop; OnMax where the task goes then: a step, ask or fail.
+	// MaxVisits is how many times it may run in a thread, which bounds a
+	// loop; OnMax where the thread goes then: a step, ask or fail.
 	MaxVisits int    `yaml:"max_visits,omitempty" json:"max_visits,omitempty"`
 	OnMax     string `yaml:"on_max,omitempty" json:"on_max,omitempty"`
 	// Model and Effort override the persona's for the step.
@@ -107,7 +107,7 @@ func (s *Step) sortedOn() []string {
 	return keys
 }
 
-// ReadFlow reads a flow as it is, checking nothing: a task runs the flow
+// ReadFlow reads a flow as it is, checking nothing: a thread runs the flow
 // it started with, whatever its project's team is now.
 func ReadFlow(source string) (*FlowDef, error) {
 	var f FlowDef
@@ -254,12 +254,12 @@ steps:
   build:
     persona: engineer
     do: |
-      Do the task on your branch, push it, and open a pull request.
+      Do the thread on your branch, push it, and open a pull request.
       {{if .Steps.review}}The reviewer asked for changes: {{.Steps.review.Summary}}{{end}}
     next: review
   review:
     persona: reviewer
-    do: Review the pull request of the task's branch. Approve it, or say what to change.
+    do: Review the pull request of the thread's branch. Approve it, or say what to change.
     outcomes: [approved, changes]
     on:
       approved: done
