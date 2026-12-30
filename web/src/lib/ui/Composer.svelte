@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The frame a field's text is written in on a phone: one line that grows
-  // as it needs, or for a text area all there is above the keyboard. It zooms
+  // The frame a field's text is written in on a phone or a tablet: one line
+  // that grows as it needs, or for a text area all there is above the keyboard. It zooms
   // out of the field, and back into it.
   import { untrack } from 'svelte'
   import { keepFocus, writing, type Field } from './compose.svelte.ts'
@@ -177,6 +177,20 @@
   }
   .long textarea {
     max-height: none;
+  }
+  /* A tablet has room around it. */
+  @media (min-width: 701px) {
+    .sheet {
+      padding-inline: max(var(--wa-space-xl), calc((100% - var(--uf-form-max)) / 2));
+    }
+    .long .sheet {
+      gap: var(--uf-space-sm);
+      padding-top: calc(var(--wa-space-l) + env(safe-area-inset-top));
+    }
+    .long textarea {
+      padding: var(--wa-space-m) var(--wa-space-l);
+      font-size: var(--wa-font-size-l);
+    }
   }
   textarea.code {
     font-family: var(--wa-font-family-code);

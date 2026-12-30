@@ -1,10 +1,11 @@
 <script lang="ts">
-  // The frame of the editor of a long text. On a phone, writing in it takes
-  // the whole screen, as much of it as the keyboard leaves. Plain fields
+  // The frame of the editor of a long text. On a phone or a tablet,
+  // writing in it takes the whole screen, as much of it as the keyboard
+  // leaves. Plain fields
   // have the composer for that.
   import { tick, type Snippet } from 'svelte'
   import { awaitKeyboard } from '#lib/keyboard.ts'
-  import { keepFocus, onPhone } from './compose.svelte.ts'
+  import { keepFocus, onTouch } from './compose.svelte.ts'
   import { morph } from './morph.ts'
 
   let { label, hint, off = false, tools, foot, onsettled, children }: {
@@ -41,7 +42,7 @@
   // Once the finger is up, wherever the page has scrolled to by then. A
   // badge has taps of its own.
   function write(e: MouseEvent) {
-    if (off || (e.target as Element).closest('.uf-placeholder') || !onPhone()) return
+    if (off || (e.target as Element).closest('.uf-placeholder') || !onTouch()) return
     addEventListener('mouseup', () => {
       if (full || !field?.contains(document.activeElement)) return
       awaitKeyboard()
@@ -110,8 +111,6 @@
     align-content: stretch;
     padding: calc(var(--wa-space-s) + env(safe-area-inset-top)) var(--wa-space-s) var(--wa-space-s);
     background: var(--uf-card);
-    /* Under the keyboard too, as it comes and goes. */
-    box-shadow: 0 100vh 0 var(--uf-card);
 
     > .row {
       flex-wrap: nowrap;
@@ -119,8 +118,24 @@
     > .hint {
       display: none;
     }
+    /* Under the keyboard too, as it comes and goes. */
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 100% 0 auto;
+      height: 100vh;
+      background: inherit;
+    }
   }
   :global(:root:not([data-keyboard])) .full {
     padding-bottom: calc(var(--wa-space-s) + env(safe-area-inset-bottom));
+  }
+  /* A tablet has room around it. */
+  @media (min-width: 701px) {
+    .full {
+      gap: var(--uf-space-sm);
+      padding-inline: max(var(--wa-space-xl), calc((100% - var(--uf-form-max)) / 2));
+      padding-top: calc(var(--wa-space-l) + env(safe-area-inset-top));
+    }
   }
 </style>

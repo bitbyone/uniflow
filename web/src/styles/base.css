@@ -504,7 +504,7 @@ wa-switch {
   border-color: var(--uf-control-line);
 }
 
-/* What a phone's text is written in: the text, and what one does with it
+/* What a phone's or a tablet's text is written in: the text, and what one does with it
    at the bottom. */
 .frame {
   display: flex;

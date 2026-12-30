@@ -2,6 +2,9 @@
   // The frame of every page: where it is, its name with what one can do,
   // its tabs, and its body.
   import type { Snippet } from 'svelte'
+  import { prefs } from '#lib/prefs.svelte.ts'
+  import IconButton from './IconButton.svelte'
+  import { menu, phone } from './menu.svelte.ts'
   import Search from './Search.svelte'
   import Tabs, { type Tab } from './Tabs.svelte'
 
@@ -28,6 +31,7 @@
 <svelte:head><title>{name} · uniflow</title></svelte:head>
 
 <nav class="crumbs">
+  {#if prefs.menu === 'hidden' && !phone.current}<IconButton icon="bars" label="Open the menu" onclick={() => (menu.open = true)} />{/if}
   {#each crumbs as c (c.href)}
     <a href={c.href} class="cut">{c.label}</a><wa-icon name="chevron-right"></wa-icon>
   {/each}
