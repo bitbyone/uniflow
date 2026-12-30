@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -150,30 +151,6 @@ func TestAPictureIsPostedInTheThreadWithWhoseItIs(t *testing.T) {
 	}
 }
 
-func TestTheStatusIsOneMessageEditedInPlace(t *testing.T) {
-	f := newFixture(t)
-	f.must(f.slack.HandleMessage(f.ctx, slack.Incoming{Channel: "C1", User: "U1", Text: "Go", TS: "100.1"}))
-	thread, _ := f.d.Threads.BySlack(f.ctx, "C1", "100.1")
-	run := f.startRun(thread.ID)
-
-	for _, s := range []string{"Reading", "Testing"} {
-		_, err := f.d.Runs.ToolCall(f.ctx, "w1", protocol.ToolCall{CallID: s, RunID: run, Tool: protocol.ToolUpdateStatus,
-			Args: json.RawMessage(`{"text":"` + s + `"}`)})
-		f.must(err)
-		f.must(f.slack.Sync(f.ctx, core.LiveEvent{Kind: core.LiveThreadUpdated, ThreadID: thread.ID}))
-	}
-
-	statusPosts := 0
-	for _, p := range f.api.posts {
-		if strings.Contains(p.Get("text"), "working") {
-			statusPosts++
-		}
-	}
-	if statusPosts != 1 || len(f.api.updates) != 1 || !strings.Contains(f.api.updates[0].Get("text"), "Testing") {
-		t.Fatalf("status posts %d, updates %v", statusPosts, f.api.updates)
-	}
-}
-
 // fixture
 
 type fixture struct {
@@ -245,6 +222,9 @@ type fakeSlack struct {
 	posts, updates []url.Values
 	files          []url.Values
 	whispers       []url.Values
+	reactions      map[string][]string // uniflow's, by message
+	deleted        []string
+	moving         bool     // the workspace has the emoji that moves
 	joined         []string // channels the app joined
 	noJoin         bool     // the app may not join
 	infos          int      // how often a channel was asked about
@@ -275,7 +255,7 @@ func (f *fakeSlack) inThread() string {
 }
 
 func newFakeSlack(t *testing.T) *fakeSlack {
-	f := &fakeSlack{}
+	f := &fakeSlack{reactions: map[string][]string{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseMultipartForm(1 << 20)
 		token := cmp.Or(r.Form.Get("token"), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
@@ -311,6 +291,11 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		case "/chat.update":
 			f.updates = append(f.updates, r.Form)
 			fmt.Fprintf(w, `{"ok":true,"channel":%q,"ts":%q}`, r.Form.Get("channel"), r.Form.Get("ts"))
+		case "/chat.delete":
+			f.deleted = append(f.deleted, r.Form.Get("ts"))
+			fmt.Fprint(w, `{"ok":true}`)
+		case "/reactions.add", "/reactions.remove":
+			fmt.Fprint(w, f.react(r.URL.Path == "/reactions.add", r.Form.Get("name"), r.Form.Get("timestamp")))
 		case "/chat.postEphemeral":
 			f.whispers = append(f.whispers, r.Form)
 			fmt.Fprint(w, `{"ok":true,"message_ts":"300.1"}`)
@@ -355,6 +340,23 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 	}))
 	t.Cleanup(f.srv.Close)
 	return f
+}
+
+func (f *fakeSlack) react(add bool, name, ts string) string {
+	at := slices.Index(f.reactions[ts], name)
+	switch {
+	case name == "uniflow-working" && !f.moving:
+		return `{"ok":false,"error":"invalid_name"}`
+	case add && at >= 0:
+		return `{"ok":false,"error":"already_reacted"}`
+	case add:
+		f.reactions[ts] = append(f.reactions[ts], name)
+	case at < 0:
+		return `{"ok":false,"error":"no_reaction"}`
+	default:
+		f.reactions[ts] = slices.Delete(f.reactions[ts], at, at+1)
+	}
+	return `{"ok":true}`
 }
 
 func (f *fakeSlack) client(token string) *goslack.Client {

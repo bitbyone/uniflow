@@ -56,6 +56,10 @@ func (s *Service) Message(ctx context.Context, id int64) (Message, error) {
 	return s.store.GetMessage(ctx, id)
 }
 
+func (s *Service) MessageBySlack(ctx context.Context, channel, ts string) (Message, error) {
+	return s.store.MessageBySlack(ctx, channel, ts)
+}
+
 func (s *Service) Questions(ctx context.Context, threadID int64) ([]Question, error) {
 	return s.store.ListQuestions(ctx, threadID)
 }
@@ -238,7 +242,7 @@ func (s *Service) Close(ctx context.Context, threadID int64, by string) error {
 		if err := s.setState(ctx, &t, StateDone); err != nil {
 			return err
 		}
-		m := Message{ThreadID: t.ID, Author: system, Text: "Closed by " + by + "."}
+		m := Message{ThreadID: t.ID, Author: system, Kind: KindNotice, Text: "Closed by " + by + "."}
 		if err := s.addMessage(ctx, &m); err != nil {
 			return err
 		}
@@ -270,7 +274,7 @@ func (s *Service) Requeued(ctx context.Context, threadID int64, why string) erro
 		if err := s.setState(ctx, t, StateQueued); err != nil {
 			return err
 		}
-		return s.addMessage(ctx, &Message{ThreadID: t.ID, Author: system, Text: why})
+		return s.addMessage(ctx, &Message{ThreadID: t.ID, Author: system, Kind: KindNotice, Text: why})
 	})
 }
 

@@ -26,6 +26,25 @@ go to its agents. An agent's question offers its answers as buttons,
 listed above them with what each means where the agent says; a reply in
 the thread answers it as well.
 
+How a thread stands is a reaction, on its first message and on the last one
+a person wrote ([ADR 0038](adr/0038-in-slack-a-threads-state-is-a-reaction.md)):
+
+| Reaction | The thread |
+| --- | --- |
+| :eyes: `eyes` | waits for a worker |
+| `uniflow-working`, else :gear: `gear` | is worked on |
+| :raising_hand: `raising_hand` | waits for you |
+| :white_check_mark: `white_check_mark` | is done |
+| :warning: `warning` | failed; a message in it says why |
+
+React with :x: to the first message or to one a person wrote to end the
+thread. A message in it opens it again.
+
+Slack's own emoji do not move. For one that does, add
+[`docs/slack/uniflow-working.gif`](slack/uniflow-working.gif) to the
+workspace as `:uniflow-working:` (*Add emoji* in the emoji picker); uniflow
+takes it from then on.
+
 Files sent with a message go to the agent as well, up to ten of 25 MB
 each: screenshots, documents, logs. When uniflow is called into a thread,
 those sent there before come too
@@ -82,7 +101,9 @@ plan.
 | Scope | For |
 | --- | --- |
 | `channels:history`, `groups:history` | messages in a project's public or private channel |
-| `chat:write` | threads, status messages, questions |
+| `chat:write` | threads, questions |
+| `reactions:write` | how a thread stands |
+| `reactions:read` | a cross that ends a thread |
 | `chat:write.customize` | posts under a persona's name and icon |
 | `files:write` | diagrams and the agents' pictures |
 | `files:read` | the files people send |

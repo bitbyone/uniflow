@@ -94,8 +94,9 @@ type Message struct {
 }
 
 // MessageKind is what a message between personas is: a persona brought
-// in, what one did, or a note from one to another. Slack shows the first
-// two; notes only the web UI does.
+// in, what one did, or a note from one to another; or uniflow's own notice
+// of what became of the thread. Slack shows the first two; notes and notices
+// only the web UI does.
 type MessageKind string
 
 const (
@@ -103,7 +104,11 @@ const (
 	KindHandoff MessageKind = "handoff"
 	KindResult  MessageKind = "result"
 	KindNote    MessageKind = "note"
+	KindNotice  MessageKind = "notice"
 )
+
+// OnlyInWeb reports whether Slack does not show it.
+func (k MessageKind) OnlyInWeb() bool { return k == KindNote || k == KindNotice }
 
 // Question is an agent's ask_human, open until the person answers.
 type Question struct {
@@ -187,6 +192,8 @@ type Store interface {
 
 	CreateMessage(ctx context.Context, m *Message) error
 	GetMessage(ctx context.Context, id int64) (Message, error)
+	// MessageBySlack is the message a thread has as this one of Slack's.
+	MessageBySlack(ctx context.Context, channel, ts string) (Message, error)
 	UpdateMessage(ctx context.Context, m Message) error
 	// ListMessages lists a thread's messages with an ID above afterID.
 	ListMessages(ctx context.Context, threadID, afterID int64) ([]Message, error)

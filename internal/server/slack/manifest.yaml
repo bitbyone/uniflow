@@ -15,8 +15,10 @@ oauth_config:
     bot:
       - channels:history     # messages in a project's public channel
       - groups:history       # and in a private one
-      - chat:write           # threads, status messages, questions
+      - chat:write           # threads, questions
       - chat:write.customize # posts under a persona's name and icon
+      - reactions:write      # how a thread stands, on the person's message
+      - reactions:read       # a cross that ends it
       - files:write          # diagrams and the agents' pictures
       - files:read           # the files people send
       - users:read           # the names of who wrote, and whom a plan invites
@@ -34,8 +36,9 @@ settings:
     bot_events:
       - message.channels
       - message.groups
+      - reaction_added
   interactivity:
-    is_enabled: true         # answer and close buttons
+    is_enabled: true         # answer buttons
   org_deploy_enabled: false
   socket_mode_enabled: true  # no public URL: uniflow dials Slack
   token_rotation_enabled: false
