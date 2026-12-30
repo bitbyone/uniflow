@@ -1,18 +1,30 @@
 <script lang="ts">
   // The app's own navigation: the project one is in and its pages, then
-  // what all projects share, and who works. A phone opens it from its tab
-  // bar.
+  // what all projects share, and who works. It is beside the page whole or
+  // as icons, or hidden; then, and on a phone, it opens over the page and
+  // goes by itself.
+  import { onMount } from 'svelte'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
   import { createQuery } from '@tanstack/svelte-query'
   import { envStatus, onlyProjects } from '#lib/project.ts'
-  import { prefs, setProject, setTheme, toggleDevtools, type Theme } from '#lib/prefs.svelte.ts'
+  import { prefs, setMenu, setProject, setTheme, toggleDevtools, type Menu, type Theme } from '#lib/prefs.svelte.ts'
   import { q } from '#lib/queries.ts'
   import { waiting as waitsForYou } from '#lib/waiting.ts'
   import Lens from '#lib/ui/Lens.svelte'
+  import IconButton from '#lib/ui/IconButton.svelte'
   import Logo from '#lib/ui/Logo.svelte'
+  import { isOver, menu, phone, swipes } from '#lib/ui/menu.svelte.ts'
 
-  let { open = $bindable(false) }: { open?: boolean } = $props()
+  const over = $derived(isOver())
+  const rail = $derived(!over && prefs.menu === 'icons')
+  const close = () => (menu.open = false)
+  const smaller = () => setMenu(prefs.menu === 'full' ? 'icons' : 'hidden')
+  function keep(m: Menu) {
+    setMenu(m)
+    close()
+  }
+  onMount(() => swipes(smaller))
 
   // Safari takes a filter of one's own behind an element and draws nothing.
   const chromium = navigator.userAgent.includes('Chrome/')
@@ -75,33 +87,42 @@
   function pick(e: CustomEvent<{ item: { value: string } }>) {
     const id = Number(e.detail.item.value)
     setProject(id)
-    open = false
+    close()
     void goto(id ? `/projects/${id}` : '/threads')
   }
 
+  const menus: [Menu, string, string][] = [['full', 'Whole menu', 'bars'], ['icons', 'Only its icons', 'ellipsis'], ['hidden', 'Hidden menu', 'eye-slash']]
   const themes: [Theme, string, string][] = [['system', 'As the system', 'circle-half-stroke'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']]
   function setting(e: CustomEvent<{ item: { value: string } }>) {
     const v = e.detail.item.value
     if (v === 'devtools') toggleDevtools()
+    else if (menus.some(([m]) => m === v)) keep(v as Menu)
     else setTheme(v as Theme)
   }
 </script>
 
+<svelte:window onkeydown={(e) => e.key === 'Escape' && close()} />
+
 {#snippet item(i: Item)}
-  <a href={i.href} class="item" class:on={on(i)} aria-current={on(i) ? 'page' : undefined} onclick={() => (open = false)}>
-    <wa-icon name={i.icon}></wa-icon>{i.label}{#if i.count}<span class="count">{i.count}</span>{/if}
+  <a href={i.href} class="item" class:on={on(i)} aria-current={on(i) ? 'page' : undefined} title={rail ? i.label : undefined} onclick={close}>
+    <wa-icon name={i.icon}></wa-icon><span class="word">{i.label}</span>{#if i.count}<span class="count">{i.count}</span>{/if}
   </a>
 {/snippet}
 
-{#if open}<button type="button" class="shade" aria-label="Close the menu" onclick={() => (open = false)}></button>{/if}
+{#if menu.open}<button type="button" class="shade" aria-label="Close the menu" onclick={close}></button>{/if}
 
-<aside class:open>
-  <a class="logo" href="/" onclick={() => (open = false)}><Logo /></a>
+<aside data-menu class={{ over, rail, open: menu.open }}>
+  <div class="head">
+    <a class="logo" href="/" onclick={close}><Logo /></a>
+    {#if rail}<IconButton icon="bars" label="Open the menu" onclick={() => (menu.open = true)} />
+    {:else if !over}<IconButton icon="chevron-left" label="Only the menu's icons" onclick={smaller} />
+    {:else if !phone.current}<IconButton icon="thumbtack" label="Keep the menu open" onclick={() => keep('full')} />{/if}
+  </div>
 
   <wa-dropdown class="projects" onwa-select={pick}>
-    <button type="button" slot="trigger" class="switch">
+    <button type="button" slot="trigger" class="switch" title={rail ? (project?.name ?? 'All projects') : undefined}>
       <span class="mark"><wa-icon name={project ? 'folder' : 'cubes'}></wa-icon></span>
-      <span class="grow">
+      <span class="grow word">
         <b class="cut">{project?.name ?? 'All projects'}</b>
         <small class="cut">{project && env ? `${project.env} · ${env.ok ? env.online.join(', ') : 'not ready'}` : list.length === 1 ? 'one project' : `${list.length} projects`}</small>
       </span>
@@ -116,13 +137,13 @@
 
   <nav>
     {#each work as i (i.href)}{@render item(i)}{/each}
-    <span class="section">All projects</span>
+    <span class="section"><span class="word">All projects</span></span>
     {#each shared as i (i.href)}{@render item(i)}{/each}
   </nav>
 
   <div class="foot">
     <span class={['dot', { online: online.length }]}></span>
-    <span class="grow">
+    <span class="grow word">
       <b class="cut">{online.length ? online.map((w) => w.id).join(', ') : 'No worker'}</b>
       <small class="cut">{online.length ? `online · ${online.reduce((n, w) => n + (w.status.running?.length ?? 0), 0)} at work` : 'nothing runs until one is online'}</small>
     </span>
@@ -132,28 +153,40 @@
         <wa-dropdown-item value={t}><wa-icon slot="icon" name={prefs.theme === t ? 'check' : icon}></wa-icon>{label}</wa-dropdown-item>
       {/each}
       <wa-divider></wa-divider>
+      {#if !phone.current}
+        {#each menus as [m, label, icon] (m)}
+          <wa-dropdown-item value={m}><wa-icon slot="icon" name={prefs.menu === m ? 'check' : icon}></wa-icon>{label}</wa-dropdown-item>
+        {/each}
+        <wa-divider></wa-divider>
+      {/if}
       <wa-dropdown-item value="devtools"><wa-icon slot="icon" name={prefs.devtools ? 'check' : 'bug'}></wa-icon>Query devtools</wa-dropdown-item>
     </wa-dropdown>
+    {#if rail}<IconButton icon="chevron-left" label="Hide the menu" onclick={smaller} />{/if}
   </div>
 </aside>
 
 {#if chromium}<Lens id="tabbar-lens" width={barWidth} height={barHeight} />{/if}
 <div class="tabbar" bind:clientWidth={barWidth} bind:clientHeight={barHeight} style:backdrop-filter={chromium && barWidth ? 'blur(4px) saturate(1.5) url(#tabbar-lens)' : undefined}>
   {#each work as i (i.href)}
-    <a href={i.href} class:on={on(i) && !open} onclick={() => (open = false)}><wa-icon name={i.icon}></wa-icon>{i.label}{#if i.count}<span class="count">{i.count}</span>{/if}</a>
+    <a href={i.href} class:on={on(i) && !menu.open} onclick={close}><wa-icon name={i.icon}></wa-icon>{i.label}{#if i.count}<span class="count">{i.count}</span>{/if}</a>
   {/each}
-  <button type="button" class:on={open} onclick={() => (open = !open)}><wa-icon name="bars"></wa-icon>Menu</button>
+  <button type="button" class:on={menu.open} onclick={() => (menu.open = !menu.open)}><wa-icon name="bars"></wa-icon>Menu</button>
 </div>
 
 <style>
   aside {
     position: sticky;
     top: 0;
+    /* Over the page's melting top. */
+    z-index: 20;
     display: flex;
     flex-direction: column;
     gap: var(--wa-space-3xs);
+    width: var(--uf-sidebar-width);
     height: 100dvh;
-    padding: var(--wa-space-s);
+    padding: calc(var(--wa-space-s) + env(safe-area-inset-top)) var(--wa-space-s) calc(var(--wa-space-s) + env(safe-area-inset-bottom));
+    overflow-x: hidden;
+    transition: width 0.2s;
     overflow-y: auto;
     scrollbar-width: none;
   }
@@ -177,12 +210,19 @@
     font-size: var(--wa-font-size-xs);
     font-weight: var(--wa-font-weight-normal);
   }
+  .head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--wa-space-2xs);
+    margin-bottom: var(--wa-space-s);
+  }
   .logo {
     display: flex;
     flex: none;
     align-items: center;
     height: 36px;
-    margin-bottom: var(--wa-space-s);
     padding: 0 var(--uf-space-sm);
     color: var(--wa-color-text-normal);
   }
@@ -283,26 +323,80 @@
   .dot.online {
     background: var(--uf-done-dot);
   }
-  .tabbar,
-  .shade {
+  .tabbar {
     display: none;
   }
 
-  /* A phone: the work's pages in reach of a thumb, the rest behind Menu. */
-  @media (max-width: 700px) {
-    aside {
-      position: fixed;
-      inset: 0 auto 0 0;
-      z-index: 30;
-      width: calc(var(--uf-sidebar-width) + 24px);
-      padding: calc(var(--wa-space-s) + env(safe-area-inset-top)) var(--wa-space-s) calc(var(--uf-tabbar) + var(--wa-space-s) + env(safe-area-inset-bottom));
-      background: var(--uf-panel);
-      box-shadow: var(--uf-shadow-pop);
-      transform: translateX(-110%);
-      visibility: hidden;
-      transition: transform 0.2s, visibility 0.2s;
+  /* Only the icons: the words are there for who does not see them. */
+  .rail {
+    width: var(--uf-sidebar-rail);
+
+    .word {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
-    aside.open {
+    .head,
+    .foot {
+      flex-direction: column;
+    }
+    .foot {
+      padding-inline: 0;
+    }
+    .logo {
+      width: var(--uf-logo);
+      padding: 0;
+      overflow: hidden;
+    }
+    /* Its tile, without the name. */
+    .logo :global(svg) {
+      flex: none;
+      max-width: none;
+    }
+    .switch {
+      justify-content: center;
+      width: 100%;
+      padding: var(--wa-space-2xs);
+    }
+    .switch > wa-icon {
+      display: none;
+    }
+    .section {
+      margin: var(--uf-space-sm) var(--wa-space-2xs);
+      padding: 0;
+      border-top: 1px solid var(--uf-line);
+    }
+    .item {
+      position: relative;
+      justify-content: center;
+      height: 36px;
+      padding: 0;
+    }
+    .count {
+      position: absolute;
+      top: 0;
+      right: 0;
+      min-width: 14px;
+      line-height: 14px;
+    }
+  }
+
+  /* Over the page. */
+  .over {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 30;
+    width: calc(var(--uf-sidebar-width) + 24px);
+    background: var(--uf-panel);
+    box-shadow: var(--uf-shadow-pop);
+    transform: translateX(-110%);
+    visibility: hidden;
+    transition: width 0.2s, transform 0.2s, visibility 0.2s;
+
+    &.open {
       transform: none;
       visibility: visible;
     }
@@ -312,14 +406,20 @@
     .item {
       height: 40px;
     }
-    .shade {
-      display: block;
-      position: fixed;
-      inset: 0;
-      z-index: 25;
-      height: auto;
-      border-radius: 0;
-      background: var(--uf-scrim);
+  }
+  .shade {
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    height: auto;
+    border-radius: 0;
+    background: var(--uf-scrim);
+  }
+
+  /* A phone: the work's pages in reach of a thumb, the rest behind Menu. */
+  @media (max-width: 700px) {
+    aside {
+      padding-bottom: calc(var(--uf-tabbar) + var(--wa-space-s) + env(safe-area-inset-bottom));
     }
     .tabbar {
       position: fixed;

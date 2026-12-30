@@ -15,6 +15,7 @@
   import { compose, writing, type Field } from '#lib/ui/compose.svelte.ts'
   import Confirm from '#lib/ui/Confirm.svelte'
   import { asking } from '#lib/ui/confirm.svelte.ts'
+  import { phone } from '#lib/ui/menu.svelte.ts'
   import Sidebar from '#lib/ui/Sidebar.svelte'
 
   let { children } = $props()
@@ -55,7 +56,8 @@
 <svelte:document onmousedown={press} onclick={tapped} />
 
 <QueryClientProvider client={queryClient}>
-  <div class="app">
+  <div class="top"></div>
+  <div class={['app', phone.current ? undefined : prefs.menu]}>
     <Sidebar />
     <main>
       {#if connection.lost}<p class="lost small" role="status">Lost the connection to uniflow. What you see is {clock(since(connection.lost))} old; trying again.</p>{/if}
@@ -73,11 +75,20 @@
     display: grid;
     grid-template-columns: var(--uf-sidebar-width) minmax(0, 1fr);
     align-items: start;
+    transition: grid-template-columns 0.2s;
+  }
+  .app.icons {
+    grid-template-columns: var(--uf-sidebar-rail) minmax(0, 1fr);
+  }
+  .app.hidden {
+    grid-template-columns: var(--uf-shell-gap) minmax(0, 1fr);
   }
   main {
+    /* Also while the menu is over the page, and not beside it. */
+    grid-column: 2;
     min-width: 0;
-    min-height: calc(100dvh - 2 * var(--uf-shell-gap));
-    margin: var(--uf-shell-gap) var(--uf-shell-gap) var(--uf-shell-gap) 0;
+    min-height: calc(100dvh - var(--uf-sticky-top) - var(--uf-shell-gap));
+    margin: var(--uf-sticky-top) var(--uf-shell-gap) var(--uf-shell-gap) 0;
     border-radius: var(--uf-radius-panel);
     background: var(--uf-panel-wash);
     box-shadow: var(--uf-shadow-panel);
@@ -92,6 +103,36 @@
     background: var(--uf-failed-fill);
     color: var(--uf-failed-text);
   }
+  /* What scrolls away melts into the system's bar, which is solid, or, where
+     the page goes under it, is seen through it as through glass. At the
+     page's top there is nothing to melt. */
+  .top {
+    display: none;
+  }
+  @supports (animation-timeline: scroll()) {
+    @media (max-width: 700px), (pointer: coarse) {
+      .top {
+        position: fixed;
+        inset: 0 0 auto;
+        z-index: 19;
+        display: block;
+        height: calc(env(safe-area-inset-top) + var(--wa-space-xl));
+        background: linear-gradient(var(--uf-top), color-mix(in oklab, var(--uf-top) 35%, transparent) calc(env(safe-area-inset-top) + var(--wa-space-s)));
+        -webkit-backdrop-filter: blur(7px) saturate(1.5);
+        backdrop-filter: blur(7px) saturate(1.5);
+        mask-image: linear-gradient(black calc(env(safe-area-inset-top) + var(--wa-space-3xs)), transparent);
+        pointer-events: none;
+        animation: melt linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 40px;
+      }
+    }
+  }
+  @keyframes melt {
+    from {
+      opacity: 0;
+    }
+  }
   @media (max-width: 700px) {
     .lost {
       top: env(safe-area-inset-top);
@@ -101,6 +142,7 @@
       grid-template-columns: minmax(0, 1fr);
     }
     main {
+      grid-column: 1;
       min-height: 100dvh;
       margin: 0;
       padding: env(safe-area-inset-top) 0 calc(var(--uf-tabbar) + env(safe-area-inset-bottom));

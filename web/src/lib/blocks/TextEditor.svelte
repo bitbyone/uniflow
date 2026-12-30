@@ -1,8 +1,8 @@
 <script lang="ts">
   // The words an agent is told. A placeholder in them is a badge, filled in
   // at a run; an @ names a skill, a document or a folder. Both are dragged
-  // in from beside it, put in by a click, or written. On a phone, writing
-  // takes the whole screen (Full).
+  // in from beside it, put in by a click, or written. On a phone or a
+  // tablet, writing takes the whole screen (Full).
   import { createQuery } from '@tanstack/svelte-query'
   import { untrack } from 'svelte'
   import type { EditorView } from '@codemirror/view'
@@ -215,6 +215,19 @@
     background: none;
     box-shadow: none;
     outline: none;
+  }
+  @media (min-width: 701px) {
+    :global([data-full]) .editor :global {
+      .cm-scroller {
+        font-size: var(--wa-font-size-m);
+      }
+      .cm-content {
+        padding-block: var(--wa-space-m);
+      }
+      .cm-line {
+        padding-inline: var(--wa-space-l);
+      }
+    }
   }
   /* iOS zooms into smaller letters. */
   @supports (-webkit-touch-callout: none) {

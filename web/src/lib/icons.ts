@@ -42,6 +42,8 @@ import eye from '@fortawesome/fontawesome-free/svgs/solid/eye.svg?raw'
 import plug from '@fortawesome/fontawesome-free/svgs/solid/plug.svg?raw'
 import chevronUp from '@fortawesome/fontawesome-free/svgs/solid/chevron-up.svg?raw'
 import chevronDown from '@fortawesome/fontawesome-free/svgs/solid/chevron-down.svg?raw'
+import chevronLeft from '@fortawesome/fontawesome-free/svgs/solid/chevron-left.svg?raw'
+import thumbtack from '@fortawesome/fontawesome-free/svgs/solid/thumbtack.svg?raw'
 import chevronRight from '@fortawesome/fontawesome-free/svgs/solid/chevron-right.svg?raw'
 import magnifyingGlass from '@fortawesome/fontawesome-free/svgs/solid/magnifying-glass.svg?raw'
 import ellipsis from '@fortawesome/fontawesome-free/svgs/solid/ellipsis.svg?raw'
@@ -110,7 +112,9 @@ const icons: Record<string, string> = {
   'slack': slack,
   'chevron-up': chevronUp,
   'chevron-down': chevronDown,
+  'chevron-left': chevronLeft,
   'chevron-right': chevronRight,
+  'thumbtack': thumbtack,
   'magnifying-glass': magnifyingGlass,
   'ellipsis': ellipsis,
   'bolt': bolt,

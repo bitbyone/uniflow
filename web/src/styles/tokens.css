@@ -49,6 +49,8 @@
 
   /* Sizes */
   --uf-sidebar-width: 236px;
+  /* With its icons only. */
+  --uf-sidebar-rail: 56px;
   --uf-side-width: 23rem;
   --uf-control: 34px;
   --uf-control-s: 30px;
@@ -73,7 +75,7 @@
   --uf-dialog-l: 48rem;
   --uf-dialog-xl: 62rem;
   /* Where a sticky side or bar stops under the window's edge. */
-  --uf-sticky-top: var(--uf-shell-gap);
+  --uf-sticky-top: calc(var(--uf-shell-gap) + env(safe-area-inset-top));
   --wa-form-control-height: var(--uf-control);
   --wa-form-control-padding-inline: 11px;
   --wa-form-control-label-font-weight: 500;
@@ -136,6 +138,8 @@
 .wa-light {
   color-scheme: light;
   --uf-page: oklch(96.5% 0.012 262);
+  /* The system's bar over the page: theme-color, in prefs.svelte.ts. */
+  --uf-top: #eaeffe;
   --uf-panel: oklch(98.6% 0.004 262);
   --uf-card: white;
   /* A wash on a card: a table's head, code, a well. */
@@ -190,6 +194,7 @@
   color-scheme: dark;
   /* Greys, a step up from black. */
   --uf-page: oklch(26.5% 0.008 285);
+  --uf-top: #322d3c;
   --uf-panel: oklch(29% 0.008 285);
   --uf-card: oklch(33.5% 0.009 285);
   --uf-sunken: oklch(30.8% 0.008 285);

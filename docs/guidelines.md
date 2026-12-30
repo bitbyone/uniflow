@@ -69,6 +69,10 @@ The stack is described in [ADR 0007](adr/0007-web-ui-stack.md).
   `.beside`). A component's `<style>` is for its own layout only.
   What a page, a card or a form does stands at its right end, the main
   button last: on a phone that is where the thumb is.
+- **Where a finger writes** (`onTouch`: a phone, a tablet) a field opens
+  larger over the keyboard, by itself: `Composer`, and `Full` for the
+  editor of a long text. The menu (`#lib/ui/menu.svelte.ts`) is kept whole,
+  as icons or hidden, and is over the page while one picks in it.
 - **Icons:** `<wa-icon name="…">` with a name registered in
   `#lib/icons.ts`. Add new ones there; nothing is loaded from a CDN.
 - **Copy:** short labels in sentence case, and quiet hints under fields
