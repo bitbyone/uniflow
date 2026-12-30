@@ -67,6 +67,12 @@ func TestAThreadLivesThroughItsWholeLifeInPostgres(t *testing.T) {
 	if got := call(t, d, run, protocol.ToolReadMessages, `{}`); got != "jan (human): and add tests [attachment 1: a.log, text/plain, 1 KB] [attachment 2: b.log, text/plain, 1 KB]" {
 		t.Fatalf("read_messages %q", got)
 	}
+	if m, err := d.Threads.MessageBySlack(ctx, "C1", "1.2"); err != nil || m.Text != "and add tests" {
+		t.Fatalf("by Slack %+v, %v", m, err)
+	}
+	if _, err := d.Threads.MessageBySlack(ctx, "C2", "1.2"); !errors.Is(err, core.ErrNotFound) {
+		t.Fatalf("another channel's: %v", err)
+	}
 	if a, err := d.Runs.Attachment(ctx, "w1", run, 2); err != nil || a.Name != "b.log" || string(a.Data) != "two!" || a.Size != 4 {
 		t.Fatalf("attachment %+v, %v", a, err)
 	}

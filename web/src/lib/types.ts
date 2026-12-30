@@ -38,7 +38,7 @@ export interface Message {
   // The persona it is for, '' for the thread; and what it is between
   // personas: a handoff, a result, or a note only the web UI shows.
   to: string
-  kind: '' | 'handoff' | 'result' | 'note'
+  kind: '' | 'handoff' | 'result' | 'note' | 'notice'
   created_at: string
 }
 

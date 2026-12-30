@@ -83,6 +83,12 @@ func (s *Store) GetMessage(ctx context.Context, id int64) (threads.Message, erro
 	return one(rows, err, scanMessage, "message", id)
 }
 
+func (s *Store) MessageBySlack(ctx context.Context, channel, ts string) (threads.Message, error) {
+	rows, err := s.q(ctx).Query(ctx, `SELECT `+messageCols+` FROM messages
+		WHERE slack_ts = $2 AND $2 <> '' AND thread_id IN (SELECT id FROM threads WHERE slack_channel = $1) ORDER BY id LIMIT 1`, channel, ts)
+	return one(rows, err, scanMessage, "Slack message", channel+"/"+ts)
+}
+
 func (s *Store) UpdateMessage(ctx context.Context, m threads.Message) error {
 	tag, err := s.q(ctx).Exec(ctx, `UPDATE messages SET text = $2, slack_ts = $3 WHERE id = $1`, m.ID, m.Text, m.SlackTS)
 	return affected(tag, err, "message", m.ID)

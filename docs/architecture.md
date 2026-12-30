@@ -99,7 +99,7 @@ flowchart LR
 | `internal/server/hub` | worker WebSocket connections, dropping one that no longer answers |
 | `internal/server/bus` | in-process live events (SSE, Slack) |
 | `internal/server/api` | REST, SSE, the embedded SPA |
-| `internal/server/slack` | Slack adapter: thread ↔ Slack thread, persona posts, buttons, status message; makes the personas' own Slack apps (ADR 0033) |
+| `internal/server/slack` | Slack adapter: thread ↔ Slack thread, persona posts, buttons, how a thread stands as reactions, a cross that ends it (ADR 0038); makes the personas' own Slack apps (ADR 0033) |
 | `internal/server/gitrepo` | reads the repositories skills and documents come from, with the machine's git |
 | `internal/server/mcpclient` | speaks to MCP servers, signs in to them with OAuth, searches the public MCP registry |
 | `internal/server/render` | Kroki client |

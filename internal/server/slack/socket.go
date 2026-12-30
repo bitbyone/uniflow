@@ -87,6 +87,12 @@ func (a *Adapter) incoming(ctx context.Context, sm *socketmode.Client, evt socke
 		if !ok {
 			return
 		}
+		if r, ok := ev.InnerEvent.Data.(*slackevents.ReactionAddedEvent); ok {
+			if err := a.HandleReaction(ctx, r.Item.Channel, r.Item.Timestamp, r.Reaction, r.User); err != nil {
+				a.log.Warn("slack reaction", "channel", r.Item.Channel, "err", err)
+			}
+			return
+		}
 		msg, ok := ev.InnerEvent.Data.(*slackevents.MessageEvent)
 		if !ok || msg.BotID != "" || (msg.SubType != "" && msg.SubType != slack.MsgSubTypeFileShare) {
 			return // ours, a bot's, or an edit

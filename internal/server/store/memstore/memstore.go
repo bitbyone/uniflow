@@ -370,6 +370,17 @@ func (s *Store) CreateMessage(ctx context.Context, m *threads.Message) error {
 	})
 }
 
+func (s *Store) MessageBySlack(ctx context.Context, channel, ts string) (threads.Message, error) {
+	return with(s, ctx, func(d *data) (threads.Message, error) {
+		for _, m := range d.messages {
+			if ts != "" && m.SlackTS == ts && d.threads[m.ThreadID].SlackChannel == channel {
+				return m, nil
+			}
+		}
+		return threads.Message{}, fmt.Errorf("message %s/%s of Slack: %w", channel, ts, core.ErrNotFound)
+	})
+}
+
 func (s *Store) GetMessage(ctx context.Context, id int64) (threads.Message, error) {
 	return with(s, ctx, func(d *data) (threads.Message, error) { return get(d.messages, id, "message") })
 }

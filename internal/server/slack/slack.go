@@ -1,6 +1,6 @@
 // Package slack mirrors threads to Slack: a project is a channel, a
 // thread is one there. Messages and button clicks come in as the same calls the web
-// UI makes; the thread, the status message and questions go out.
+// UI makes; the thread, how it stands as reactions, and questions go out.
 package slack
 
 import (
@@ -27,6 +27,9 @@ import (
 type API interface {
 	PostMessageContext(ctx context.Context, channel string, opts ...slack.MsgOption) (string, string, error)
 	UpdateMessageContext(ctx context.Context, channel, ts string, opts ...slack.MsgOption) (string, string, string, error)
+	DeleteMessageContext(ctx context.Context, channel, ts string) (string, string, error)
+	AddReactionContext(ctx context.Context, name string, item slack.ItemRef) error
+	RemoveReactionContext(ctx context.Context, name string, item slack.ItemRef) error
 	UploadFileContext(ctx context.Context, p slack.UploadFileParameters) (*slack.FileSummary, error)
 	GetFileContext(ctx context.Context, url string, w io.Writer) error
 	GetUserInfoContext(ctx context.Context, user string, opts ...slack.GetUserInfoOption) (*slack.User, error)
@@ -55,7 +58,8 @@ type Guard interface {
 // actionAnswer.
 const (
 	actionAnswer = "uniflow_answer"
-	actionClose  = "uniflow_close"
+	// Under the status messages of before; they may still be clicked.
+	actionClose = "uniflow_close"
 )
 
 type Adapter struct {
@@ -69,12 +73,13 @@ type Adapter struct {
 	public   func() string // where Slack reaches config.OwnFaces, if it does
 	log      *slog.Logger
 
-	mu     sync.Mutex
-	names  map[string]string       // Slack user id → display name
-	status map[int64]string        // thread → status text last shown
-	me     *slack.AuthTestResponse // uniflow itself, and its workspace
-	seen   map[string]seenChannel
-	apps   map[string]*dialed // the personas' own, by persona
+	mu      sync.Mutex
+	names   map[string]string       // Slack user id → display name
+	shown   map[string]string       // channel/message → uniflow's reaction on it
+	crossed map[int64]bool          // threads a person's reaction ended
+	me      *slack.AuthTestResponse // uniflow itself, and its workspace
+	seen    map[string]seenChannel
+	apps    map[string]*dialed // the personas' own, by persona
 	// running is what uniflow's connection lives by, nil before it.
 	running context.Context
 
@@ -97,7 +102,7 @@ type Deps struct {
 
 func New(d Deps) *Adapter {
 	return &Adapter{api: d.API, manager: d.Manager, personas: d.Personas, dial: d.Dial, threads: d.Threads, projects: d.Projects, guard: d.Guard, public: d.Public, log: d.Log,
-		names: map[string]string{}, status: map[int64]string{}, seen: map[string]seenChannel{}, apps: map[string]*dialed{}}
+		names: map[string]string{}, shown: map[string]string{}, crossed: map[int64]bool{}, seen: map[string]seenChannel{}, apps: map[string]*dialed{}}
 }
 
 // Incoming is a person's message in a channel.
@@ -327,9 +332,13 @@ func (a *Adapter) HandleAction(ctx context.Context, actionID, value, user string
 func (a *Adapter) Sync(ctx context.Context, e core.LiveEvent) error {
 	switch e.Kind {
 	case core.LiveMessageCreated:
-		return a.postMessage(ctx, e.ID)
+		if err := a.postMessage(ctx, e.ID); err != nil {
+			return err
+		}
+		// A person's is what the state shows on from now on.
+		return a.syncReactions(ctx, e.ThreadID)
 	case core.LiveThreadUpdated:
-		return a.syncStatus(ctx, e.ThreadID)
+		return a.syncReactions(ctx, e.ThreadID)
 	case core.LiveConfigUpdated:
 		return a.followPersonas(ctx)
 	case core.LiveQuestionUpdated:
@@ -346,8 +355,8 @@ func (a *Adapter) postMessage(ctx context.Context, id int64) error {
 	if m.QuestionID != nil && m.Author.Kind == threads.AuthorHuman {
 		return nil // the answer shows on the question itself
 	}
-	if m.Kind == threads.KindNote {
-		return nil // between agents: the web UI shows it
+	if m.Kind.OnlyInWeb() {
+		return nil // between agents, or what a reaction says: the web UI shows it
 	}
 	t, ok, err := a.thread(ctx, m.ThreadID)
 	if err != nil || !ok {
@@ -405,37 +414,6 @@ func (a *Adapter) postMessage(ctx context.Context, id int64) error {
 		}
 	}
 	return a.threads.LinkSlackMessage(ctx, m.ID, ts)
-}
-
-// syncStatus keeps one status message per thread, edited in place.
-func (a *Adapter) syncStatus(ctx context.Context, threadID int64) error {
-	t, ok, err := a.thread(ctx, threadID)
-	if err != nil || !ok {
-		return err
-	}
-	text := statusText(t)
-	a.mu.Lock()
-	same := a.status[t.ID] == text
-	a.status[t.ID] = text
-	a.mu.Unlock()
-	if same && t.SlackStatusTS != "" {
-		return nil
-	}
-	blocks := []slack.Block{slack.NewSectionBlock(slack.NewTextBlockObject(slack.MarkdownType, text, false, false), nil, nil)}
-	if t.State.Active() {
-		blocks = append(blocks, slack.NewActionBlock("", slack.NewButtonBlockElement(actionClose, strconv.FormatInt(t.ID, 10),
-			slack.NewTextBlockObject(slack.PlainTextType, "Close thread", false, false))))
-	}
-	opts := []slack.MsgOption{slack.MsgOptionText(text, false), slack.MsgOptionBlocks(blocks...)}
-	if t.SlackStatusTS != "" {
-		_, _, _, err = a.api.UpdateMessageContext(ctx, t.SlackChannel, t.SlackStatusTS, opts...)
-		return err
-	}
-	_, ts, err := a.api.PostMessageContext(ctx, t.SlackChannel, append(opts, slack.MsgOptionTS(t.SlackThreadTS))...)
-	if err != nil {
-		return err
-	}
-	return a.threads.LinkSlackStatus(ctx, t.ID, ts)
 }
 
 // syncQuestion takes the buttons off a question once it is answered.
@@ -620,18 +598,6 @@ func cut(s string, n int) string {
 		return string(r[:n-1]) + "…"
 	}
 	return s
-}
-
-func statusText(t threads.Thread) string {
-	state := map[threads.State]string{
-		threads.StateQueued: ":hourglass: waiting for a worker", threads.StateRunning: ":gear: working",
-		threads.StateWaitingHuman: ":raising_hand: waiting for you", threads.StateDone: ":white_check_mark: done",
-		threads.StateFailed: ":x: failed",
-	}[t.State]
-	if t.StatusText != "" && t.State.Active() {
-		return state + " · " + t.StatusText
-	}
-	return state
 }
 
 func cmpOr(vals ...string) string {
